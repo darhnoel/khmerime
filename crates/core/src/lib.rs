@@ -7,6 +7,7 @@
 
 mod composer;
 mod decoder;
+mod english;
 mod roman_lookup;
 mod segment_refine;
 mod utils;
@@ -21,6 +22,7 @@ pub use crate::decoder::{
 // tests in dependent crates (e.g. `khmerime_session`) can assert the per-keystroke decode budget —
 // one recompute must not decode twice. Not part of the engine's real API; do not call from adapters.
 pub use crate::decoder::{reset_weighted_span_decode_calls, weighted_span_decode_calls};
+pub use crate::english::{english_completions, EnglishLexicon};
 pub use crate::roman_lookup::{
     AppliedSuggestion, Entry, LexiconError, Result, SharedTransliteratorData, Transliterator,
 };

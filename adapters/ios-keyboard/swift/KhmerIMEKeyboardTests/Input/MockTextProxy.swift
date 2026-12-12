@@ -12,9 +12,14 @@ final class MockTextProxy: TextProxy {
 
     var text = ""
     var autoSpaceAfterInsert = false
+    // Device behaviour: documentContextBeforeInput lags one edit behind the
+    // keyboard's own insert/delete (it is fresh again by textDidChange()).
+    var contextLags = false
+    private var textBeforeLastEdit = ""
     private var pendingDeletes = 0
 
     func insertText(_ s: String) {
+        textBeforeLastEdit = text
         // iOS only appends the autocorrect space for word replacements, not for
         // newlines, spaces, or other non-word inserts.
         if autoSpaceAfterInsert && pendingDeletes > 0 && !s.hasSuffix("\n") && s != " " {
@@ -27,9 +32,10 @@ final class MockTextProxy: TextProxy {
 
     func deleteBackward() {
         guard !text.isEmpty else { return }
+        textBeforeLastEdit = text
         text.removeLast()
         pendingDeletes += 1
     }
 
-    var documentContextBeforeInput: String? { text }
+    var documentContextBeforeInput: String? { contextLags ? textBeforeLastEdit : text }
 }

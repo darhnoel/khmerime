@@ -43,6 +43,7 @@ enum KeyboardChrome {
         case hidden
         case charPickQuickAccess
         case charPickCandidates
+        case englishSuggestions
         case quickAccess
         case composition
 
@@ -50,7 +51,7 @@ enum KeyboardChrome {
             switch self {
             case .hidden:
                 return 0
-            case .charPickQuickAccess, .charPickCandidates:
+            case .charPickQuickAccess, .charPickCandidates, .englishSuggestions:
                 return 1
             case .quickAccess, .composition:
                 return 2
@@ -61,7 +62,7 @@ enum KeyboardChrome {
             switch self {
             case .hidden:
                 return .none
-            case .charPickQuickAccess, .charPickCandidates:
+            case .charPickQuickAccess, .charPickCandidates, .englishSuggestions:
                 return .candidateOnly
             case .quickAccess, .composition:
                 return .stripAndCandidate
@@ -75,7 +76,7 @@ enum KeyboardChrome {
         romanHint: String,
         state: IosRenderState
     ) -> Presentation {
-        if isEnglish { return .hidden }
+        if isEnglish { return .englishSuggestions }
         if keyboardState == .charPick {
             return state.candidates.isEmpty ? .charPickQuickAccess : .charPickCandidates
         }

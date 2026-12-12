@@ -82,7 +82,17 @@ final class KeyboardInputHandler {
     private(set) var isEnglishMode = false {
         // Shift belongs to English mode; leaving it drops Shift silently
         // (onEnglishModeChanged redraws the keycaps anyway).
-        didSet { if !isEnglishMode { shift.reset() } }
+        didSet {
+            guard oldValue != isEnglishMode else { return }
+            if isEnglishMode {
+                englishWord = Self.currentEnglishWord(proxy.documentContextBeforeInput ?? "")
+                refreshEnglishSuggestions()
+            } else {
+                shift.reset()
+                englishWord = ""
+                onEnglishSuggestions?([])
+            }
+        }
     }
     private let shift = ShiftLatch()
     var shiftState: ShiftState { shift.state }
@@ -116,6 +126,18 @@ final class KeyboardInputHandler {
     var onEnglishModeChanged: ((Bool) -> Void)?
     // Fired when English-mode Shift turns on/off/locks, so keycaps can redraw.
     var onShiftChanged: ((ShiftState) -> Void)?
+    // English mode: completions for the word before the cursor, refreshed after
+    // every English edit. Empty = nothing to suggest (or English mode left).
+    var onEnglishSuggestions: (([String]) -> Void)?
+    // Swappable for tests; defaults to the Rust core's word list.
+    var completeEnglish: (String) -> [String] = { englishCompletions(typed: $0, limit: 3) }
+    // Set after a suggestion is inserted as "word ": some apps add their own space
+    // after deleteBackward×N + insertText, so textDidChange() trims a double space.
+    private var pendingEnglishDoubleSpaceCheck = false
+    // The English word being typed, tracked per keystroke: on a device
+    // documentContextBeforeInput lags the keyboard's own edits until UIKit calls
+    // textDidChange(), which re-reads the field (cursor moves, paste, clear).
+    private var englishWord = ""
 
     // MARK: - Init
 
@@ -143,6 +165,17 @@ final class KeyboardInputHandler {
     }
 
     func textDidChange() {
+        if pendingEnglishDoubleSpaceCheck {
+            pendingEnglishDoubleSpaceCheck = false
+            if (proxy.documentContextBeforeInput ?? "").hasSuffix("  ") {
+                proxy.deleteBackward()
+            }
+        }
+        if isEnglishMode {
+            englishWord = Self.currentEnglishWord(proxy.documentContextBeforeInput ?? "")
+            refreshEnglishSuggestions()
+        }
+
         // Remove the iOS autocorrect auto-space appended after deleteBackward×N +
         // insertText(Khmer). documentContextBeforeInput is now fresh. A commit
         // never inserts "\n" in the same tap (⏎ with preedit commits only), so
@@ -202,6 +235,36 @@ final class KeyboardInputHandler {
         updateShift { shift.tap(now: now) }
     }
 
+    // Tapping an English suggestion: replace the word being typed with it, then a space.
+    func selectEnglishSuggestion(_ word: String) {
+        guard isEnglishMode else { return }
+        for _ in englishWord { proxy.deleteBackward() }
+        proxy.insertText(word + " ")
+        if !englishWord.isEmpty { pendingEnglishDoubleSpaceCheck = true }
+        englishWord = ""
+        refreshEnglishSuggestions()
+    }
+
+    // Letters extend the word, an apostrophe inside a word continues it (don't),
+    // anything else (space, punctuation, digits) ends it.
+    static func extendEnglishWord(_ word: String, with typed: String) -> String {
+        if typed.allSatisfy({ $0.isASCII && $0.isLetter }) { return word + typed }
+        if typed == "'" && !word.isEmpty { return word + typed }
+        return ""
+    }
+
+    // The word being typed: the letters/apostrophes right before the cursor
+    // (a leading quote mark is not part of the word).
+    static func currentEnglishWord(_ before: String) -> String {
+        let tail = before.reversed().prefix { ($0.isASCII && $0.isLetter) || $0 == "'" }
+        return String(String(tail.reversed()).drop { $0 == "'" })
+    }
+
+    private func refreshEnglishSuggestions() {
+        guard let onEnglishSuggestions, isEnglishMode else { return }
+        onEnglishSuggestions(englishWord.isEmpty ? [] : completeEnglish(englishWord))
+    }
+
     private func updateShift(_ change: () -> Void) {
         let before = shift.state
         change()
@@ -243,8 +306,11 @@ final class KeyboardInputHandler {
             return
         }
         if isEnglishMode {
-            proxy.insertText(shift.apply(ch))
+            let typed = shift.apply(ch)
+            proxy.insertText(typed)
+            englishWord = Self.extendEnglishWord(englishWord, with: typed)
             updateShift { shift.letterTyped() }
+            refreshEnglishSuggestions()
             return
         }
         trailingSpace = false
@@ -284,6 +350,9 @@ final class KeyboardInputHandler {
         trailingSpace = false
         if isEnglishMode || keyboardState == .charPick || romanBuffer.isEmpty {
             proxy.insertText(text)
+            // An apostrophe continues a word (don't); other keycaps end it.
+            if isEnglishMode { englishWord = Self.extendEnglishWord(englishWord, with: text) }
+            refreshEnglishSuggestions()
             return
         }
         commitComposition(suffix: text)
@@ -331,6 +400,8 @@ final class KeyboardInputHandler {
     func spaceTapped() {
         if isEnglishMode {
             proxy.insertText(" ")
+            englishWord = ""
+            refreshEnglishSuggestions()
             return
         }
         // Delete roman immediately, then let session resolve the Khmer commit.
@@ -360,6 +431,8 @@ final class KeyboardInputHandler {
     func returnTapped() {
         if isEnglishMode {
             proxy.insertText("\n")
+            englishWord = ""
+            refreshEnglishSuggestions()
             return
         }
         if keyboardState == .charPick {
@@ -392,7 +465,7 @@ final class KeyboardInputHandler {
     }
 
     func backspaceHoldFired() {
-        if isEnglishMode { proxy.deleteBackward(); return }
+        if isEnglishMode { proxy.deleteBackward(); _ = englishWord.popLast(); refreshEnglishSuggestions(); return }
         trailingSpace = false
         if keyboardState == .charPick { proxy.deleteBackward(); return }
         if !romanBuffer.isEmpty {
@@ -431,6 +504,8 @@ final class KeyboardInputHandler {
     func backspaceTapped() {
         if isEnglishMode {
             proxy.deleteBackward()
+            _ = englishWord.popLast()
+            refreshEnglishSuggestions()
             return
         }
         // Backspace changes the same Composition as forward typing. Invalidate any queued

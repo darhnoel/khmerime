@@ -27,10 +27,12 @@ class KhmerInputChromeTest {
                 KhmerInputChromePresentation.Composition,
                 KhmerInputChromePresentation.CharPickQuickAccess,
                 KhmerInputChromePresentation.CharPickCandidates,
-                KhmerInputChromePresentation.Hidden,
+                // English mode keeps one row for word suggestions, empty between words,
+                // so the keyboard height does not jump at every space.
+                KhmerInputChromePresentation.EnglishSuggestions,
             ),
             presentations,
         )
-        assertEquals(listOf(2, 2, 1, 1, 0), presentations.map { it.rowCount })
+        assertEquals(listOf(2, 2, 1, 1, 1), presentations.map { it.rowCount })
     }
 }

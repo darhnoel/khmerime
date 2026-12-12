@@ -345,6 +345,14 @@ impl KhmerIMESession {
 //   digit outside composition → auto-commits as Khmer numeral (build_segmented
 //     session returns None for a single digit, so should_auto_commit fires)
 
+/// English-mode word completions (stateless; see `khmerime_core::english`): the
+/// word being typed in, up to `limit` words out, most common first and cased like
+/// the input ("Th" → "The"). Fast enough to call on the main thread.
+#[uniffi::export]
+pub fn english_completions(typed: String, limit: u32) -> Vec<String> {
+    khmerime_core::english_completions(&typed, limit as usize)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

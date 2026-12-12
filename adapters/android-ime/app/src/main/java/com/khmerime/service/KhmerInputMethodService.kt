@@ -120,6 +120,7 @@ class KhmerInputMethodService : InputMethodService() {
                 h.onTransition = ::renderKeyboardState
                 h.onSuggestCharacterReset = ::resetSuggestCharacterSuggestions
                 h.onShiftChange = { relabelKeyboardLayer() }
+                h.onEnglishSuggestions = ::renderEnglishSuggestions
                 h.focusIn()
             }
         }, mainHandler)
@@ -505,7 +506,10 @@ class KhmerInputMethodService : InputMethodService() {
             renderQuickAccessMarks()
             return
         }
-        if (presentation == KhmerInputChromePresentation.Hidden) return
+        // English mode: the row belongs to English suggestions (renderEnglishSuggestions).
+        if (presentation == KhmerInputChromePresentation.Hidden ||
+            presentation == KhmerInputChromePresentation.EnglishSuggestions
+        ) return
 
         preeditStrip?.render(state, romanHint)
 
@@ -539,6 +543,21 @@ class KhmerInputMethodService : InputMethodService() {
         }
         setCandidateInteractionEnabled(true)
         showingIdleKhmerTray = false
+    }
+
+    // English mode word completions, as plain text like the Khmer suggestions.
+    // A tap replaces the word being typed and adds a space.
+    private fun renderEnglishSuggestions(words: List<String>) {
+        if (handler?.keyboardState != KeyboardState.English) return
+        val chips = candidateChipPool.sync(words.size)
+        words.forEachIndexed { index, word ->
+            chips[index].update(
+                text = word,
+                style = SuggestionStyle.Plain,
+                onClick = { handler?.selectEnglishSuggestion(word) },
+            )
+        }
+        setCandidateInteractionEnabled(true)
     }
 
     private fun renderIdleKhmerTray() {

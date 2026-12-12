@@ -15,6 +15,7 @@ class KhmerInputHandler(
     private val proxy: TextProxy,
     private val session: KhmerImeSession,
     private val dispatcher: KhmerDispatcher = QueuedDispatcher(),
+    private val englishCompletions: (String) -> List<String> = { EnglishSuggest.completions(it) },
 ) {
 
     private var romanBuffer = ""
@@ -63,6 +64,10 @@ class KhmerInputHandler(
     var onShiftChange: ((ShiftState) -> Unit)? = null
 
     private val shift = ShiftLatch()
+
+    // English mode: completions for the word before the cursor, refreshed after
+    // every English edit. Empty list = nothing to suggest (or English mode left).
+    var onEnglishSuggestions: ((List<String>) -> Unit)? = null
     val shiftState: ShiftState get() = shift.state
 
     // ── Lifecycle ─────────────────────────────────────────────────────────────
@@ -127,6 +132,7 @@ class KhmerInputHandler(
             romanBuffer.isEmpty()
         ) {
             proxy.insertText(text)
+            refreshEnglishSuggestions()
             return
         }
         commitComposition(suffix = text)
@@ -136,6 +142,7 @@ class KhmerInputHandler(
         if (keyboardState == KeyboardState.English) {
             proxy.insertText(shift.apply(ch))
             updateShift { shift.letterTyped() }
+            refreshEnglishSuggestions()
             return
         }
         if (keyboardState == KeyboardState.SuggestCharacter) {
@@ -203,6 +210,7 @@ class KhmerInputHandler(
         }
         if (keyboardState == KeyboardState.English) {
             proxy.deleteBackward()
+            refreshEnglishSuggestions()
             return
         }
         trailingSpace = false
@@ -236,6 +244,7 @@ class KhmerInputHandler(
     fun backspaceHoldFired() {
         if (keyboardState == KeyboardState.English) {
             proxy.deleteBackward()
+            refreshEnglishSuggestions()
             return
         }
         trailingSpace = false
@@ -266,6 +275,7 @@ class KhmerInputHandler(
     fun sendSpace() {
         if (keyboardState == KeyboardState.English) {
             proxy.insertText(" ")
+            refreshEnglishSuggestions()
             return
         }
         commitComposition()
@@ -279,6 +289,7 @@ class KhmerInputHandler(
             // searches/sends rather than dropping a newline (which a single-line
             // field renders as a space — the Google Search bug).
             performEnterTerminal()
+            refreshEnglishSuggestions()
             return
         }
         if (keyboardState == KeyboardState.SuggestCharacter) {
@@ -363,6 +374,15 @@ class KhmerInputHandler(
         updateShift { shift.tap(nowMs) }
     }
 
+    // Tapping an English suggestion: replace the word being typed with it, then a space.
+    fun selectEnglishSuggestion(word: String) {
+        if (keyboardState != KeyboardState.English) return
+        val typed = EnglishSuggest.currentWord(proxy.textBeforeCursor ?: "")
+        if (typed.isNotEmpty()) proxy.deleteBackward(typed.length)
+        proxy.insertText("$word ")
+        refreshEnglishSuggestions()
+    }
+
     fun toggleEnglish() {
         when (keyboardState) {
             KeyboardState.English -> transitionTo(KeyboardState.Qwerty)
@@ -414,6 +434,13 @@ class KhmerInputHandler(
         if (keyboardState == KeyboardState.Panel) transitionTo(KeyboardState.Qwerty)
     }
 
+    private fun refreshEnglishSuggestions() {
+        val callback = onEnglishSuggestions ?: return
+        if (keyboardState != KeyboardState.English) return
+        val word = EnglishSuggest.currentWord(proxy.textBeforeCursor ?: "")
+        callback(if (word.isEmpty()) emptyList() else englishCompletions(word))
+    }
+
     private fun updateShift(change: () -> Unit) {
         val before = shift.state
         change()
@@ -429,9 +456,12 @@ class KhmerInputHandler(
         if (keyboardState == state) return
         // Shift belongs to English mode; leaving it drops Shift silently (the
         // transition redraws the whole layout anyway).
-        if (keyboardState == KeyboardState.English) shift.reset()
+        val leavingEnglish = keyboardState == KeyboardState.English
+        if (leavingEnglish) shift.reset()
         keyboardState = state
         onTransition?.invoke(state)
+        if (leavingEnglish) onEnglishSuggestions?.invoke(emptyList())
+        if (state == KeyboardState.English) refreshEnglishSuggestions()
     }
 
     // Mirrors Rust `is_single_keycap_char`: an ASCII graphic that is not a letter — digits,
