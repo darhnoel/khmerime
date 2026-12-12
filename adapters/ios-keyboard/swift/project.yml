@@ -65,6 +65,7 @@ targets:
       # Shared with the keyboard extension: the app's Settings toggle writes this preference; the
       # extension reads it. Both compile the same source; the App Group makes the value shared.
       - path: KhmerIMEKeyboard/Input/SmartModePreference.swift
+      - path: KhmerIMEKeyboard/Input/KeyboardAppearancePreference.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.khmerime.KhmerIME
@@ -115,6 +116,7 @@ targets:
       - path: KhmerIMEKeyboard/Input/KeyboardState.swift
       - path: KhmerIMEKeyboard/Input/ShiftLatch.swift
       - path: KhmerIMEKeyboard/Input/SmartModePreference.swift
+      - path: KhmerIMEKeyboard/Input/KeyboardAppearancePreference.swift
       - path: KhmerIMEKeyboard/Input/TextProxy.swift
       - path: KhmerIMEKeyboard/Controller/KeyboardResourceTeardown.swift
       - path: KhmerIMEKeyboard/Layout/KeyboardChrome.swift

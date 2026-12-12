@@ -7,17 +7,19 @@ import UIKit
 final class SettingsViewController: UITableViewController {
 
     private struct Item {
+        // What sits at the trailing edge of the row.
+        enum Kind { case detail, smartModeSwitch, appearanceChoice }
+
         let title: String
         let detail: String
         let isMuted: Bool
-        // A switch row (Standard/Smart toggle) instead of a detail-text row.
-        let isSwitch: Bool
+        let kind: Kind
 
-        init(title: String, detail: String, isMuted: Bool, isSwitch: Bool = false) {
+        init(title: String, detail: String, isMuted: Bool, kind: Kind = .detail) {
             self.title = title
             self.detail = detail
             self.isMuted = isMuted
-            self.isSwitch = isSwitch
+            self.kind = kind
         }
     }
     private struct Section {
@@ -26,11 +28,16 @@ final class SettingsViewController: UITableViewController {
     }
 
     private let smartMode = SmartModePreference()
+    private let appearance = KeyboardAppearancePreference()
+    // Segment order of the appearance control.
+    private static let appearances: [KeyboardAppearance] = [.system, .light, .dark]
 
     private lazy var sections: [Section] = [
+        Section(header: "",
+                items: [Item(title: String(localized: "settings.item.appearance"), detail: "", isMuted: false, kind: .appearanceChoice)]),
         Section(header: String(localized: "settings.section.prediction"),
                 items: [
-                    Item(title: String(localized: "settings.item.smartMode"), detail: "", isMuted: false, isSwitch: true),
+                    Item(title: String(localized: "settings.item.smartMode"), detail: "", isMuted: false, kind: .smartModeSwitch),
                     Item(title: String(localized: "settings.item.nextWord"), detail: String(localized: "settings.comingSoon"), isMuted: true),
                 ]),
         Section(header: String(localized: "settings.section.words"),
@@ -61,7 +68,7 @@ final class SettingsViewController: UITableViewController {
     }
 
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        sections[section].header
+        sections[section].header.isEmpty ? nil : sections[section].header
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
@@ -73,13 +80,32 @@ final class SettingsViewController: UITableViewController {
         cell.detailTextLabel?.text = item.detail
         cell.detailTextLabel?.textColor = Brand.ivoryDim
         cell.selectionStyle = .none
-        if item.isSwitch {
+        switch item.kind {
+        case .detail:
+            break
+        case .smartModeSwitch:
             let toggle = UISwitch()
             toggle.isOn = smartMode.isEnabled
             toggle.addTarget(self, action: #selector(smartModeToggled(_:)), for: .valueChanged)
             cell.accessoryView = toggle
+        case .appearanceChoice:
+            let choice = UISegmentedControl(items: [
+                String(localized: "settings.appearance.system"),
+                String(localized: "settings.appearance.light"),
+                String(localized: "settings.appearance.dark"),
+            ])
+            choice.selectedSegmentIndex = Self.appearances.firstIndex(of: appearance.appearance) ?? 0
+            choice.addTarget(self, action: #selector(appearanceChanged(_:)), for: .valueChanged)
+            choice.sizeToFit()
+            cell.accessoryView = choice
         }
         return cell
+    }
+
+    // Saved for the keyboard, which reads it the next time it appears.
+    @objc private func appearanceChanged(_ sender: UISegmentedControl) {
+        guard Self.appearances.indices.contains(sender.selectedSegmentIndex) else { return }
+        appearance.set(Self.appearances[sender.selectedSegmentIndex])
     }
 
     @objc private func smartModeToggled(_ sender: UISwitch) {

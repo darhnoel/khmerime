@@ -35,6 +35,10 @@
     <string name="settings_section_data">មុខងារទិន្នន័យ</string>
     <string name="settings_section_about">អំពី</string>
     <string name="settings_smart_mode">បញ្ញាសិប្បនិម្មិត</string>
+    <string name="settings_appearance">រូបរាង</string>
+    <string name="settings_appearance_system">តាមទូរស័ព្ទ</string>
+    <string name="settings_appearance_light">ភ្លឺ</string>
+    <string name="settings_appearance_dark">ងងឹត</string>
     <string name="settings_next_word">ការទស្សន៍ទាយពាក្យបន្ទាប់</string>
     <string name="settings_custom_words">ពាក្យផ្ទាល់ខ្លួន</string>
     <string name="settings_clear_history">សម្អាតប្រវត្តិពាក្យ</string>
