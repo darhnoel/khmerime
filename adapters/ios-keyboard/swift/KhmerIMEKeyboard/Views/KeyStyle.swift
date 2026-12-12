@@ -98,7 +98,20 @@ class GlassKeyButton: UIButton {
             dx: -bounds.width * marginFraction,
             dy: -bounds.height * marginFraction
         )
-        return expanded.contains(point)
+        if expanded.contains(point) { return true }
+        // A touch between keys that the key area routes here (nearest key) is
+        // also "inside", so touchUpInside still fires for 123 / space / ⏎.
+        guard let area = keyArea else { return false }
+        return area.nearestKey(to: convert(point, to: area)) === self
+    }
+
+    private var keyArea: KeyAreaView? {
+        var current = superview
+        while let view = current {
+            if let area = view as? KeyAreaView { return area }
+            current = view.superview
+        }
+        return nil
     }
 
     override func layoutSubviews() {
