@@ -513,4 +513,26 @@ mod tests {
         assert_eq!(snapshot.segment_preview.len(), before_len);
         assert_eq!(snapshot.segment_preview[0].input, "khnhomtov");
     }
+
+    #[test]
+    fn deferred_typing_in_segment_edit_mode_survives_recompute_now() {
+        // Android types through the deferred path and runs `recompute_now` once typing pauses.
+        // In Segment Edit Mode the keystroke already decoded the edited segment, so the pause
+        // must keep the edit and the pinned siblings instead of re-decoding the whole roman.
+        let mut session = session();
+        type_ascii(&mut session, "khnhomtov");
+        let sibling = session.snapshot().segment_preview[1].clone();
+        assert!(session.process_key_event(0xFF09, 0, 0).consumed);
+
+        for ch in "sok".chars() {
+            session.process_printable_deferred(ch);
+            session.recompute_now();
+        }
+
+        let snapshot = session.snapshot();
+        assert!(snapshot.segment_edit_active);
+        assert_eq!(snapshot.segment_preview[0].input, "sok");
+        assert_eq!(snapshot.segment_preview[1], sibling);
+        assert_eq!(snapshot.raw_preedit, format!("sok{}", sibling.input));
+    }
 }

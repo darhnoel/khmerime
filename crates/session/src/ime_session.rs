@@ -436,8 +436,11 @@ impl ImeSession {
     // Run the candidate decode for the current composition. Pairs with
     // `process_printable_deferred`: call this once typing pauses so the UI can
     // replace its preserved suggestions with current candidates and segments.
+    // In Segment Edit Mode each keystroke already decoded the edited segment
+    // (`handle_segment_edit_printable`), so there is nothing deferred to run; a full
+    // recompute would re-segment the roman and drop the edit and its pinned siblings.
     pub fn recompute_now(&mut self) -> SessionResult {
-        if self.composition_raw.is_empty() {
+        if self.composition_raw.is_empty() || self.segment_edit_state.is_some() {
             return SessionResult::default();
         }
         self.recompute_composition_state();

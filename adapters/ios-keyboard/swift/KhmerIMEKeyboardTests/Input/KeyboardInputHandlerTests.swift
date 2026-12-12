@@ -308,6 +308,24 @@ final class KeyboardInputHandlerTests: XCTestCase {
             "entering Segment Edit Mode must replace the proxy with the edit segment's roman input")
     }
 
+    // The first key in Segment Edit Mode replaces the segment's roman, so the field must
+    // show the new roman ("sok"), not the old one with the keys appended ("khnhomsok").
+    func test_typingInSegmentEditMode_showsTheRewrittenSegmentInTheField() {
+        let (handler, proxy) = makeHandler()
+        type("khnhomtov", into: handler)
+        guard let state = handler.lastState, !state.segments.isEmpty else {
+            XCTFail("khnhomtov must produce segments"); return
+        }
+        let focused = state.focusedSegmentIndex.map { Int($0) } ?? 0
+        handler.chipTapped(at: focused)   // enters Segment Edit Mode
+
+        type("sok", into: handler)
+
+        XCTAssertTrue(handler.lastState?.segmentEditActive == true)
+        XCTAssertEqual(handler.lastState?.segments[focused].input, "sok")
+        XCTAssertEqual(proxy.text, "sok")
+    }
+
     func test_segmentEditMode_selectCandidate_exitEditModeAndPinsSegment() {
         let (handler, _) = makeHandler()
         type("khnhomtov", into: handler)

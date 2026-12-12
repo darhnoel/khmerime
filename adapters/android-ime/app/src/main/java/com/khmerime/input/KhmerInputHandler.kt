@@ -154,6 +154,16 @@ class KhmerInputHandler(
         }
         if (keyboardState == KeyboardState.Panel) transitionTo(KeyboardState.Qwerty)
         trailingSpace = false
+        if (lastState?.segmentEditActive == true) {
+            // Segment Edit Mode rewrites one segment inside the composition, so the key
+            // is not appended to the field; render() puts the session's roman there. The
+            // session decodes only that segment, so the eager call stays cheap.
+            dispatcher.onSession {
+                val state = session.processCharacter(ch)
+                dispatcher.onMain { render(state) }
+            }
+            return
+        }
         // A standalone single-keycap char (digit/symbol on the "123"/"#+=" layer) does not compose:
         // it auto-commits to its own Khmer form (e.g. "1" -> "១"). Inserting the raw key
         // optimistically would paint the Latin glyph, then the deferred call deletes it and inserts
@@ -449,7 +459,17 @@ class KhmerInputHandler(
 
     private fun render(state: KhmerRenderState) {
         lastState = state
+        if (state.segmentEditActive) showRomanInField(state.segments.joinToString("") { it.input })
         onRender?.invoke(state)
+    }
+
+    // Replace the roman in the field with `roman`. Segment Edit Mode changes the middle of
+    // the composition, which the per-key appends and deletes cannot express.
+    private fun showRomanInField(roman: String) {
+        if (roman == romanBuffer) return
+        if (romanBuffer.isNotEmpty()) proxy.deleteBackward(romanBuffer.length)
+        if (roman.isNotEmpty()) proxy.insertText(roman)
+        romanBuffer = roman
     }
 
     private fun transitionTo(state: KeyboardState) {
