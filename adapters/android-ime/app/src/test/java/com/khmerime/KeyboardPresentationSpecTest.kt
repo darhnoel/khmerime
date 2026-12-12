@@ -4,6 +4,7 @@ import com.khmerime.input.KhmerPhraseCandidate
 import com.khmerime.input.KhmerRenderState
 import com.khmerime.input.KhmerSegmentEntry
 import com.khmerime.input.KeyboardState
+import com.khmerime.input.ShiftState
 import com.khmerime.layout.KeyboardKey
 import com.khmerime.layout.KeyboardKeyAction
 import com.khmerime.layout.KeyboardLayer
@@ -193,6 +194,22 @@ class KeyboardPresentationSpecTest {
             "✦ key must be active via isKeyActive when state is SuggestCharacter",
             KeyboardPresentationSpec.isKeyActive(key, KeyboardState.SuggestCharacter),
         )
+    }
+
+    @Test
+    fun shiftKeyLightsUpWhileShiftIsOn() {
+        val key = KeyboardKey("⇧", KeyboardKeyAction.Shift)
+        assertFalse(KeyboardPresentationSpec.isKeyActive(key, KeyboardState.English, ShiftState.Off))
+        assertTrue(KeyboardPresentationSpec.isKeyActive(key, KeyboardState.English, ShiftState.Once))
+        assertTrue(KeyboardPresentationSpec.isKeyActive(key, KeyboardState.English, ShiftState.Locked))
+    }
+
+    @Test
+    fun englishModeLayoutCarriesShiftStateOthersDoNot() {
+        assertEquals(ShiftState.Once,
+            KeyboardPresentationSpec.layoutShift(KeyboardState.English, ShiftState.Once))
+        assertNull(KeyboardPresentationSpec.layoutShift(KeyboardState.Qwerty, ShiftState.Once))
+        assertNull(KeyboardPresentationSpec.layoutShift(KeyboardState.SuggestCharacter, ShiftState.Off))
     }
 
     @Test

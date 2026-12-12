@@ -17,8 +17,8 @@ import android.view.ViewConfiguration
 
 open class GlassKeyView(
     context: Context,
-    private val key: KeyboardKey,
-    private val isActive: Boolean = false,
+    private var key: KeyboardKey,
+    private var isActive: Boolean = false,
     private val onClick: () -> Unit,
 ) : View(context) {
 
@@ -83,6 +83,17 @@ open class GlassKeyView(
     }
 
     val previewLabel: String get() = key.label
+
+    // Redraw with a new keycap in place (English Shift flips letter case and the
+    // ⇧/⇪ glyph). The view stays attached, so a finger already down on another
+    // key during fast typing keeps its touch.
+    fun relabel(newKey: KeyboardKey, active: Boolean) {
+        if (newKey == key && active == isActive) return
+        if (newKey.iconRes != key.iconRes) iconDrawable = null
+        key = newKey
+        isActive = active
+        invalidate()
+    }
 
     fun copyVisualBounds(out: Rect) {
         out.set(

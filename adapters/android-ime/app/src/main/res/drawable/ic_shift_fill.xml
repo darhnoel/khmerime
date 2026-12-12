@@ -1,0 +1,13 @@
+<!-- English Shift, on for one letter: filled arrow (iOS "shift.fill"). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineJoin="round"
+        android:pathData="M12,3.5L20,12H15.5V19.5H8.5V12H4Z" />
+</vector>

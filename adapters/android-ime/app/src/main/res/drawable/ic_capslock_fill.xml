@@ -1,0 +1,16 @@
+<!-- English caps lock: filled arrow over a bar (iOS "capslock.fill"). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineJoin="round"
+        android:pathData="M12,2.5L20,10.5H15.5V16H8.5V10.5H4Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M8.5,18.3H15.5A0.8,0.8 0,0 1,16.3 19.1V20.2A0.8,0.8 0,0 1,15.5 21H8.5A0.8,0.8 0,0 1,7.7 20.2V19.1A0.8,0.8 0,0 1,8.5 18.3Z" />
+</vector>

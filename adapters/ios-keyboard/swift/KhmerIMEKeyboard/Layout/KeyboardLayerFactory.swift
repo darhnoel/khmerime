@@ -20,8 +20,9 @@ import UIKit
 // Key row anatomy:
 //   QWERTY row 1: q w e r t y u i o p       (10 letter keys, fillEqually)
 //   QWERTY row 2:   a s d f g h j k l       (9 letter keys, fillEqually, inset)
-//   QWERTY row 3: 123 z x c v b n m ⌫        (special | letters | special)
-//   Bottom row:   ✦ | space (flex) | . | ⏎
+//   QWERTY row 3: ✦ z x c v b n m ⌫          (special | letters | special)
+//                 English mode: ✦ becomes ⇧ (see applyEnglishShift)
+//   Bottom row:   globe | 123 | space (flex) | EN | ⏎
 //
 //   123 row 3:    #+= | . , ? ! ' | ⌫
 //   #+= row 3:    123 | . , ? ! ' | ⌫
@@ -34,6 +35,7 @@ struct KeyboardLayerActions {
     let space: Selector
     let returnKey: Selector
     let togglePanel: Selector
+    let shift: Selector
     let toggleEnglish: Selector
     let numeric: Selector
     let symbols: Selector
@@ -61,7 +63,7 @@ struct KeyboardLayerFactory {
             makeLetterRow(["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"]),
             makeQwertyRow2(),
             makeQwertyRow3(),
-            makeBottomRow(leftLabel: "✦", leftAction: actions.togglePanel, includePeriod: true),
+            makeBottomRow(leftLabel: "123", leftAction: actions.numeric, includePeriod: true),
         ])
     }
 
@@ -81,6 +83,48 @@ struct KeyboardLayerFactory {
             makeSpecialSideRow(leftLabel: "123", leftAction: actions.numeric, leftWidth: wideSpecialKeyW),
             makeBottomRow(leftLabel: "ABC", leftAction: actions.abc, includePeriod: false),
         ])
+    }
+
+    // MARK: - English Shift
+
+    // Tags for the keys English mode redraws in place (no rebuild, so a finger
+    // already down on another key during fast typing keeps its touch).
+    static let letterKeyTag = 996
+    static let shiftSlotKeyTag = 997
+
+    // `shift` is non-nil only in English mode: the ✦ key becomes Shift (outline,
+    // filled, or caps-lock symbol) and the letter keycaps follow the Shift state.
+    // nil restores Khmer mode: ✦ and capital keycaps.
+    func applyEnglishShift(_ shift: ShiftState?, to root: UIView) {
+        for case let key as GlassKeyButton in root.allDescendants(tag: Self.letterKeyTag) {
+            guard let base = key.title(for: .normal)?.lowercased() else { continue }
+            let label = shift == .off ? base : base.uppercased()
+            key.setTitle(label, for: .normal)
+            key.previewLabel = label
+        }
+        for case let key as GlassKeyButton in root.allDescendants(tag: Self.shiftSlotKeyTag) {
+            key.removeTarget(nil, action: nil, for: .touchUpInside)
+            guard let shift else {
+                key.setImage(nil, for: .normal)
+                key.setTitle("✦", for: .normal)
+                key.accessibilityLabel = nil
+                key.isGlassActive = false
+                key.addTarget(target, action: actions.togglePanel, for: .touchUpInside)
+                continue
+            }
+            let symbol: String
+            switch shift {
+            case .off: symbol = "shift"
+            case .once: symbol = "shift.fill"
+            case .locked: symbol = "capslock.fill"
+            }
+            let config = UIImage.SymbolConfiguration(pointSize: isIPad ? 19 : 17, weight: .medium)
+            key.setTitle(nil, for: .normal)
+            key.setImage(UIImage(systemName: symbol, withConfiguration: config), for: .normal)
+            key.accessibilityLabel = shift == .locked ? "Caps Lock" : "Shift"
+            key.isGlassActive = shift != .off
+            key.addTarget(target, action: actions.shift, for: .touchUpInside)
+        }
     }
 
     // MARK: - Shared Bottom Row
@@ -138,7 +182,8 @@ struct KeyboardLayerFactory {
     }
 
     private func makeQwertyRow3() -> UIView {
-        let toggleBtn = makeSpecialKey("123", action: actions.numeric)
+        let toggleBtn = makeSpecialKey("✦", action: actions.togglePanel)
+        toggleBtn.tag = Self.shiftSlotKeyTag
         let letters = ["z", "x", "c", "v", "b", "n", "m"].map { makeLetterKey($0) }
         let backBtn = makeBackspaceButton()
 
@@ -202,6 +247,7 @@ struct KeyboardLayerFactory {
         let btn = GlassKeyButton(frame: .zero)
         btn.setTitle(letter.uppercased(), for: .normal)
         btn.previewLabel = letter.uppercased()
+        btn.tag = Self.letterKeyTag
         KeyStyle.applyLetter(btn, isIPad: isIPad)
         btn.onPress = { [weak target, weak btn] in
             _ = target?.perform(actions.letter, with: btn)

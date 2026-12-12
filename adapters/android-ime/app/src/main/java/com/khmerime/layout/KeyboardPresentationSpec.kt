@@ -2,6 +2,7 @@ package com.khmerime.layout
 
 import com.khmerime.input.KhmerRenderState
 import com.khmerime.input.KeyboardState
+import com.khmerime.input.ShiftState
 
 // One selectable card in the Phrase Wheel: the phrase text plus its index into the
 // render state's phraseCandidates (so a tap maps to selectPhrase).
@@ -56,11 +57,20 @@ object KeyboardPresentationSpec {
     fun focusedSegmentIndex(state: KhmerRenderState): Int? =
         if (state.segments.isEmpty()) null else state.focusedSegmentIndex
 
-    fun isKeyActive(key: KeyboardKey, keyboardState: KeyboardState): Boolean = when (key.action) {
+    fun isKeyActive(
+        key: KeyboardKey,
+        keyboardState: KeyboardState,
+        shift: ShiftState = ShiftState.Off,
+    ): Boolean = when (key.action) {
         KeyboardKeyAction.TogglePanel -> keyboardState == KeyboardState.SuggestCharacter
         KeyboardKeyAction.ToggleEnglish -> keyboardState == KeyboardState.English
+        KeyboardKeyAction.Shift -> shift != ShiftState.Off
         else -> false
     }
+
+    // The Shift state the key layout should draw: only English mode has a Shift key.
+    fun layoutShift(keyboardState: KeyboardState?, shift: ShiftState): ShiftState? =
+        if (keyboardState == KeyboardState.English) shift else null
 
     // Suggest Character is tap-based: suppress the session's default selection so
     // no chip is highlighted (parity with iOS CharPick). Other modes pass through.

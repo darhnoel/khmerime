@@ -132,6 +132,7 @@ private final class ActionTarget: NSObject {
         space: #selector(spaceTapped),
         returnKey: #selector(returnTapped),
         togglePanel: #selector(togglePanelTapped),
+        shift: #selector(shiftTapped),
         toggleEnglish: #selector(toggleEnglishTapped),
         numeric: #selector(numericTapped),
         symbols: #selector(symbolsTapped),
@@ -144,6 +145,7 @@ private final class ActionTarget: NSObject {
     @objc func spaceTapped() {}
     @objc func returnTapped() {}
     @objc func togglePanelTapped() {}
+    @objc func shiftTapped() {}
     @objc func toggleEnglishTapped() {}
     @objc func numericTapped() {}
     @objc func symbolsTapped() {}

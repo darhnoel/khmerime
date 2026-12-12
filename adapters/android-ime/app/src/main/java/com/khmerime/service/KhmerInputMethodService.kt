@@ -10,6 +10,7 @@ import com.khmerime.input.SmartModePreference
 import com.khmerime.input.KhmerImeSession
 import com.khmerime.input.KhmerRenderState
 import com.khmerime.input.KeyboardState
+import com.khmerime.input.ShiftState
 import com.khmerime.layout.KeyboardKey
 import com.khmerime.layout.KeyboardKeyAction
 import com.khmerime.layout.KeyboardLayer
@@ -34,8 +35,10 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Build
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.LinearLayout
@@ -116,6 +119,7 @@ class KhmerInputMethodService : InputMethodService() {
                 h.onPendingDecode = ::renderPendingDecode
                 h.onTransition = ::renderKeyboardState
                 h.onSuggestCharacterReset = ::resetSuggestCharacterSuggestions
+                h.onShiftChange = { relabelKeyboardLayer() }
                 h.focusIn()
             }
         }, mainHandler)
@@ -240,11 +244,11 @@ class KhmerInputMethodService : InputMethodService() {
         val container = keyboardLayer ?: return
         container.removeAllViews()
 
-        val factory: KeyViewFactory = GlassKeyViewFactory(
-            handler?.keyboardState ?: KeyboardState.Qwerty,
-        )
+        val state = handler?.keyboardState ?: KeyboardState.Qwerty
+        val shift = handler?.shiftState ?: ShiftState.Off
+        val factory: KeyViewFactory = GlassKeyViewFactory(state, shift)
 
-        val rows = KeyboardLayerSpec.rows(layer)
+        val rows = KeyboardLayerSpec.rows(layer, KeyboardPresentationSpec.layoutShift(state, shift))
         rows.forEachIndexed { rowIndex, keys ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -257,6 +261,25 @@ class KhmerInputMethodService : InputMethodService() {
             }
             addGridRow(row, keys, factory, isQwertyLetterRow(layer, rowIndex, keys))
             container.addView(row)
+        }
+    }
+
+    // English Shift changed: update keycaps in place rather than rebuilding, so a
+    // second finger already down (fast typing) is not cut off mid-tap.
+    private fun relabelKeyboardLayer() {
+        val container = keyboardLayer ?: return
+        val state = handler?.keyboardState ?: KeyboardState.Qwerty
+        val shift = handler?.shiftState ?: ShiftState.Off
+        val keys = KeyboardLayerSpec.rows(currentLayer, KeyboardPresentationSpec.layoutShift(state, shift)).flatten()
+        val views = (0 until container.childCount)
+            .mapNotNull { container.getChildAt(it) as? ViewGroup }
+            .flatMap { row -> (0 until row.childCount).mapNotNull { row.getChildAt(it) as? GlassKeyView } }
+        if (views.size != keys.size) {
+            renderKeyboardLayer(currentLayer)
+            return
+        }
+        views.zip(keys).forEach { (view, key) ->
+            view.relabel(key, KeyboardPresentationSpec.isKeyActive(key, state, shift))
         }
     }
 
@@ -346,6 +369,7 @@ class KhmerInputMethodService : InputMethodService() {
             KeyboardKeyAction.SwitchToNumeric -> renderKeyboardLayer(KeyboardLayer.Numeric)
             KeyboardKeyAction.SwitchToSymbols -> renderKeyboardLayer(KeyboardLayer.Symbols)
             KeyboardKeyAction.TogglePanel -> handler?.toggleSuggestCharacter()
+            KeyboardKeyAction.Shift -> handler?.tapShift(SystemClock.uptimeMillis())
             KeyboardKeyAction.ToggleEnglish -> handler?.toggleEnglish()
             KeyboardKeyAction.NextKeyboard -> switchToNextKeyboard()
         }

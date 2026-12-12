@@ -25,10 +25,62 @@ final class KeyboardLayerFactoryTests: XCTestCase {
         XCTAssertEqual(rows.count, 4)
         XCTAssertEqual(buttonTitles(in: rows[0]), ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"])
         XCTAssertEqual(buttonTitles(in: rows[1]), ["A", "S", "D", "F", "G", "H", "J", "K", "L"])
-        XCTAssertEqual(buttonTitles(in: rows[2]), ["123", "Z", "X", "C", "V", "B", "N", "M", "⌫"])
+        // ✦ sits in the shift slot (Android parity) so English mode can turn it
+        // into Shift in place; 123 lives in the bottom row in both modes.
+        XCTAssertEqual(buttonTitles(in: rows[2]), ["✦", "Z", "X", "C", "V", "B", "N", "M", "⌫"])
         // Globe uses an SF Symbol image, so it has no title (empty slot). Row is
-        // [globe][✦][space][EN][⏎] (ADR-0022 rebalance); "." dropped.
-        XCTAssertEqual(buttonTitles(in: rows[3]), ["", "✦", "space", "EN", "⏎"])
+        // [globe][123][space][EN][⏎] (ADR-0022 rebalance); "." dropped.
+        XCTAssertEqual(buttonTitles(in: rows[3]), ["", "123", "space", "EN", "⏎"])
+    }
+
+    // English mode: ✦ becomes Shift in place, giving Apple's English layout.
+    // Letters show lowercase until Shift is on.
+    func test_englishShiftOff_turnsSparkleIntoShift() {
+        let layer = factory.buildQwertyView()
+        factory.applyEnglishShift(.off, to: layer)
+        let rows = standardRows(in: layer)
+
+        XCTAssertEqual(buttonTitles(in: rows[0]), ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"])
+        XCTAssertEqual(buttonTitles(in: rows[2]), ["", "z", "x", "c", "v", "b", "n", "m", "⌫"])
+        XCTAssertEqual(buttonTitles(in: rows[3]), ["", "123", "space", "EN", "⏎"])
+
+        let shiftKey = firstButton(in: rows[2])
+        XCTAssertNotNil(shiftKey.image(for: .normal), "Shift is drawn as an SF Symbol")
+        XCTAssertEqual(shiftKey.accessibilityLabel, "Shift")
+        XCTAssertEqual(actionNames(of: shiftKey), ["shiftTapped"])
+        XCTAssertFalse((shiftKey as? GlassKeyButton)?.isGlassActive ?? true)
+        XCTAssertEqual(actionNames(of: buttonsByTitle(in: rows[3])["123"]!), ["numericTapped"])
+    }
+
+    func test_englishShiftOnce_showsCapitalsAndLightsShift() {
+        let layer = factory.buildQwertyView()
+        factory.applyEnglishShift(.once, to: layer)
+        let rows = standardRows(in: layer)
+
+        XCTAssertEqual(buttonTitles(in: rows[1]), ["A", "S", "D", "F", "G", "H", "J", "K", "L"])
+        XCTAssertTrue((firstButton(in: rows[2]) as? GlassKeyButton)?.isGlassActive ?? false)
+    }
+
+    func test_englishCapsLock_usesCapsLockSymbol() {
+        let layer = factory.buildQwertyView()
+        factory.applyEnglishShift(.locked, to: layer)
+        let shiftKey = firstButton(in: standardRows(in: layer)[2])
+        XCTAssertEqual(shiftKey.accessibilityLabel, "Caps Lock")
+        XCTAssertTrue((shiftKey as? GlassKeyButton)?.isGlassActive ?? false)
+    }
+
+    func test_leavingEnglish_restoresKhmerLayout() {
+        let layer = factory.buildQwertyView()
+        factory.applyEnglishShift(.locked, to: layer)
+        factory.applyEnglishShift(nil, to: layer)
+        let rows = standardRows(in: layer)
+
+        XCTAssertEqual(buttonTitles(in: rows[0]), ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"])
+        XCTAssertEqual(buttonTitles(in: rows[2]), ["✦", "Z", "X", "C", "V", "B", "N", "M", "⌫"])
+        XCTAssertEqual(buttonTitles(in: rows[3]), ["", "123", "space", "EN", "⏎"])
+        XCTAssertNil(firstButton(in: rows[2]).image(for: .normal))
+        XCTAssertEqual(actionNames(of: firstButton(in: rows[2])), ["togglePanelTapped"])
+        XCTAssertEqual(actionNames(of: buttonsByTitle(in: rows[3])["123"]!), ["numericTapped"])
     }
 
     func test_numericAndSymbolsLayersBuildExpectedModeSwitchRows() {
@@ -146,7 +198,8 @@ final class KeyboardLayerFactoryTests: XCTestCase {
 
         XCTAssertEqual(buttons["A"]?.bounds.width ?? 0, buttons["Q"]?.bounds.width ?? 0, accuracy: 0.001)
         XCTAssertEqual(buttons["Z"]?.bounds.width ?? 0, buttons["Q"]?.bounds.width ?? 0, accuracy: 0.001)
-        XCTAssertEqual(buttons["123"]?.bounds.width ?? 0, buttons["⌫"]?.bounds.width ?? 0, accuracy: 0.5)
+        // ✦ is the row-3 edge control (123 moved to the bottom row).
+        XCTAssertEqual(buttons["✦"]?.bounds.width ?? 0, buttons["⌫"]?.bounds.width ?? 0, accuracy: 0.5)
         XCTAssertGreaterThan(buttons["⌫"]?.bounds.width ?? 0, buttons["Q"]?.bounds.width ?? 0)
         XCTAssertGreaterThan(buttons["A"]?.frame.minX ?? 0, buttons["Q"]?.frame.minX ?? 0)
     }
@@ -166,6 +219,14 @@ final class KeyboardLayerFactoryTests: XCTestCase {
             return []
         }
         return stack.arrangedSubviews
+    }
+
+    private func firstButton(in row: UIView) -> UIButton {
+        (row as! UIStackView).arrangedSubviews.first as! UIButton
+    }
+
+    private func actionNames(of button: UIButton) -> [String] {
+        button.actions(forTarget: target, forControlEvent: .touchUpInside) ?? []
     }
 
     private func buttonTitles(in view: UIView) -> [String] {
@@ -200,6 +261,7 @@ private final class ActionTarget: NSObject {
         space: #selector(spaceTapped),
         returnKey: #selector(returnTapped),
         togglePanel: #selector(togglePanelTapped),
+        shift: #selector(shiftTapped),
         toggleEnglish: #selector(toggleEnglishTapped),
         numeric: #selector(numericTapped),
         symbols: #selector(symbolsTapped),
@@ -214,6 +276,7 @@ private final class ActionTarget: NSObject {
     @objc func spaceTapped() {}
     @objc func returnTapped() {}
     @objc func togglePanelTapped() {}
+    @objc func shiftTapped() {}
     @objc func toggleEnglishTapped() {}
     @objc func numericTapped() {}
     @objc func symbolsTapped() {}

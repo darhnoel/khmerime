@@ -7,6 +7,7 @@ import com.khmerime.input.KhmerInputHandler
 import com.khmerime.input.KhmerImeSession
 import com.khmerime.input.KhmerRenderState
 import com.khmerime.input.KeyboardState
+import com.khmerime.input.ShiftState
 import com.khmerime.input.SynchronousDispatcher
 import org.junit.Assert.*
 import org.junit.Test
@@ -202,6 +203,70 @@ class KhmerInputHandlerBehaviorTest {
             EditorInfo.IME_ACTION_SEARCH,
             textField.lastEditorAction,
         )
+    }
+
+    // ── English Shift ─────────────────────────────────────────────────────────
+
+    @Test
+    fun englishShiftCapitalisesOnlyTheNextLetter() {
+        val (handler, textField) = makeHandler()
+        handler.toggleEnglish()
+
+        handler.tapShift(nowMs = 0)
+        type("ok", into = handler)
+
+        assertEquals("Ok", textField.text)
+        assertEquals(ShiftState.Off, handler.shiftState)
+    }
+
+    @Test
+    fun englishCapsLockCapitalisesUntilTurnedOff() {
+        val (handler, textField) = makeHandler()
+        handler.toggleEnglish()
+
+        handler.tapShift(nowMs = 0)
+        handler.tapShift(nowMs = 100)
+        type("ok", into = handler)
+        handler.tapShift(nowMs = 5_000)
+        type("a", into = handler)
+
+        assertEquals("OKa", textField.text)
+    }
+
+    @Test
+    fun shiftChangesAreReportedSoKeycapsCanRedraw() {
+        val (handler, _) = makeHandler()
+        val seen = mutableListOf<ShiftState>()
+        handler.onShiftChange = { seen += it }
+        handler.toggleEnglish()
+
+        handler.tapShift(nowMs = 0)
+        type("a", into = handler)
+        type("b", into = handler)
+
+        assertEquals("no report when a letter leaves Shift unchanged",
+            listOf(ShiftState.Once, ShiftState.Off), seen)
+    }
+
+    @Test
+    fun leavingEnglishModeTurnsShiftOff() {
+        val (handler, textField) = makeHandler()
+        handler.toggleEnglish()
+        handler.tapShift(nowMs = 0)
+        handler.tapShift(nowMs = 100)
+
+        handler.toggleEnglish()
+        handler.toggleEnglish()
+        type("a", into = handler)
+
+        assertEquals("a", textField.text)
+    }
+
+    @Test
+    fun shiftDoesNothingOutsideEnglishMode() {
+        val (handler, _) = makeHandler()
+        handler.tapShift(nowMs = 0)
+        assertEquals(ShiftState.Off, handler.shiftState)
     }
 
     @Test

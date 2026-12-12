@@ -4,6 +4,28 @@ import UIKit
 
 final class GlassKeyButtonTests: XCTestCase {
 
+    // MARK: - icon visibility
+
+    // English Shift swaps a laid-out text key (✦) to an SF Symbol. UIKit adds the
+    // new image view at the back, under the frosted blur, which hid the arrow on
+    // device. The blur must stay the bottom-most subview.
+    func test_imageAddedAfterLayout_staysAboveTheFrostedBackground() {
+        let btn = GlassKeyButton(frame: CGRect(x: 0, y: 0, width: 60, height: 44))
+        btn.setTitle("✦", for: .normal)
+        btn.layoutIfNeeded()
+
+        btn.setTitle(nil, for: .normal)
+        btn.setImage(UIImage(systemName: "shift"), for: .normal)
+        btn.layoutIfNeeded()
+
+        let blurIndex = btn.subviews.firstIndex { $0 is UIVisualEffectView }
+        let imageIndex = btn.subviews.firstIndex { $0 === btn.imageView }
+        XCTAssertNotNil(blurIndex)
+        XCTAssertNotNil(imageIndex)
+        XCTAssertLessThan(blurIndex ?? .max, imageIndex ?? .min,
+            "the blur must sit behind the icon, not cover it")
+    }
+
     // MARK: - rapid-tap registration
 
     // Verifies that every touchesBegan fires onPress, regardless of whether

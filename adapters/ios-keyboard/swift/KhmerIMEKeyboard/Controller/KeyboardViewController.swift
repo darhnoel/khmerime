@@ -14,7 +14,8 @@ import os
 //
 // Keyboard states
 // ---------------
-//   .qwerty    Default roman-input view. 123 in shift slot, ✦/space/./⏎ bottom.
+//   .qwerty    Default roman-input view. ✦ in shift slot (⇧ in English mode),
+//              globe/123/space/EN/⏎ bottom.
 //   .numeric   123 layer: 1–0, punctuation, #+=, ABC/space/⏎.
 //   .symbols   #+= layer: []{}#%^*+=, currencies, 123/space/⏎.
 //   .charPick  CharPick mode: qwerty stays visible, ✦ highlighted, letter keys
@@ -69,6 +70,7 @@ class KeyboardViewController: UIInputViewController {
             space: #selector(spaceTapped),
             returnKey: #selector(returnTapped),
             togglePanel: #selector(togglePanelTapped),
+            shift: #selector(shiftTapped),
             toggleEnglish: #selector(toggleEnglishTapped),
             numeric: #selector(numericTapped),
             symbols: #selector(symbolsTapped),
@@ -222,6 +224,7 @@ class KeyboardViewController: UIInputViewController {
         handler?.onRender = nil
         handler?.onStripClear = nil
         handler?.onEnglishModeChanged = nil
+        handler?.onShiftChanged = nil
 
         if let rootView {
             KeyboardResourceTeardown.releaseInteractions(in: rootView)
@@ -269,8 +272,10 @@ class KeyboardViewController: UIInputViewController {
             self.view.allDescendants(tag: Self.enKeyTag)
                 .compactMap { $0 as? GlassKeyButton }
                 .forEach { $0.isGlassActive = isEnglish }
+            self.applyEnglishShift()
             self.renderChrome(state: Self.emptyRenderState, romanHint: "")
         }
+        handler.onShiftChanged = { [weak self] _ in self?.applyEnglishShift() }
     }
 
     private func renderChrome(state: IosRenderState, romanHint: String) {
@@ -322,6 +327,21 @@ class KeyboardViewController: UIInputViewController {
     @objc func spaceTapped()       { handler?.spaceTapped() }
     @objc func returnTapped()      { handler?.returnTapped() }
     @objc func togglePanelTapped() { handler?.togglePanel() }
+    @objc func shiftTapped()       { handler?.tapShift(now: ProcessInfo.processInfo.systemUptime) }
+
+    // English mode turns ✦ into Shift and follows its case on the letter keys;
+    // Khmer mode restores ✦ and capital keycaps. Redrawn in place.
+    private func applyEnglishShift() {
+        guard let qwertyView, let handler else { return }
+        KeyboardLayerFactory(
+            metrics: layoutMetrics,
+            isIPad: isIPad,
+            target: self,
+            globeKeyTag: Self.globeKeyTag,
+            enKeyTag: Self.enKeyTag,
+            actions: layerActions
+        ).applyEnglishShift(handler.isEnglishMode ? handler.shiftState : nil, to: qwertyView)
+    }
     @objc func numericTapped()     { handler?.switchLayer(to: .numeric) }
     @objc func symbolsTapped()     { handler?.switchLayer(to: .symbols) }
     @objc func abcTapped()         { handler?.switchLayer(to: .qwerty) }
@@ -407,26 +427,4 @@ class KeyboardViewController: UIInputViewController {
 // the user's keyboard-feedback setting; otherwise it silently no-ops.
 extension KeyboardViewController: UIInputViewAudioFeedback {
     var enableInputClicksWhenVisible: Bool { true }
-}
-
-// MARK: - UIView helper
-
-private extension UIView {
-    func allDescendants(tag: Int) -> [UIView] {
-        var result: [UIView] = []
-        for sv in subviews {
-            if sv.tag == tag { result.append(sv) }
-            result += sv.allDescendants(tag: tag)
-        }
-        return result
-    }
-
-    func allDescendants<T: UIView>(ofType _: T.Type) -> [T] {
-        var result: [T] = []
-        for sv in subviews {
-            if let typed = sv as? T { result.append(typed) }
-            result += sv.allDescendants(ofType: T.self)
-        }
-        return result
-    }
 }
