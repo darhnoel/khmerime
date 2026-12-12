@@ -295,7 +295,8 @@ struct KeyboardLayerFactory {
     // Wraps an array of row views in a vertical UIStackView with standard
     // keyboard insets. All three standard layers share this container.
     private func buildStandardView(rows: [UIView]) -> UIView {
-        let container = UIView()
+        // KeyAreaView hands taps that land between keys to the nearest key.
+        let container = KeyAreaView()
         let stack = UIStackView(arrangedSubviews: rows)
         stack.axis = .vertical
         stack.spacing = metrics.rowSpacing

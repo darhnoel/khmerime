@@ -29,6 +29,7 @@ import com.khmerime.views.KeyPreviewPopup
 import com.khmerime.views.PreeditStripView
 import com.khmerime.views.SuggestionChipView
 import com.khmerime.views.SuggestionStyle
+import com.khmerime.views.TouchForwardingSpacer
 import com.khmerime.views.ViewPool
 import com.khmerime.R
 import android.graphics.Color
@@ -304,10 +305,12 @@ class KhmerInputMethodService : InputMethodService() {
 
         if (gridRow && letterCount == 9) {
             // Row 2: center 9 constant-width letters with an inset spacer each side.
+            // The side margins hand their taps to A and L (no dead zone).
             val insetWeight = grid.row2SideInset / grid.characterKeyWidth
-            row.addView(spacer(insetWeight))
-            keys.forEach { row.addView(gridKeyView(factory, it, 1f)) }
-            row.addView(spacer(insetWeight))
+            val keyViews = keys.map { gridKeyView(factory, it, 1f) }
+            row.addView(forwardingSpacer(insetWeight) { keyViews.first() })
+            keyViews.forEach { row.addView(it) }
+            row.addView(forwardingSpacer(insetWeight) { keyViews.last() })
             return
         }
         if (gridRow && letterCount == 7) {
@@ -354,8 +357,8 @@ class KhmerInputMethodService : InputMethodService() {
         return view
     }
 
-    private fun spacer(weight: Float): View =
-        View(this).apply {
+    private fun forwardingSpacer(weight: Float, key: () -> View): View =
+        TouchForwardingSpacer(this, key).apply {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, weight)
         }
 
