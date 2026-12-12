@@ -100,6 +100,15 @@ class KeyboardViewController: UIInputViewController {
         logMemory("deinit vc=\(debugID) active=\(Self.activeDebugControllerCount)")
     }
 
+    // The light/dark choice from Settings, read each time the keyboard appears. `.unspecified`
+    // follows the phone; light and dark win over the phone and over the host field's request.
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        let appearance = KeyboardAppearancePreference().appearance
+        overrideUserInterfaceStyle = appearance.interfaceStyle
+        view.backgroundColor = appearance.backdropColor ?? .clear
+    }
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         ensureKeyboardResources()

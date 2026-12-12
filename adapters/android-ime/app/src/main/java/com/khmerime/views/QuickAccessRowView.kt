@@ -19,7 +19,7 @@ class QuickAccessRowView @JvmOverloads constructor(
     attrs: AttributeSet? = null,
 ) : LinearLayout(context, attrs) {
 
-    private var isDark = isNight(resources.configuration)
+    private var isDark = isKeyboardDark(context, resources.configuration)
 
     init {
         orientation = HORIZONTAL
@@ -39,7 +39,7 @@ class QuickAccessRowView @JvmOverloads constructor(
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        isDark = isNight(newConfig)
+        isDark = isKeyboardDark(context, newConfig)
         for (index in 0 until childCount) (getChildAt(index) as TextView).setTextColor(textColor())
     }
 
@@ -63,7 +63,4 @@ class QuickAccessRowView @JvmOverloads constructor(
     }
 
     private fun textColor(): Int = if (isDark) 0xFFFFFFFF.toInt() else 0xFF111111.toInt()
-
-    private fun isNight(config: Configuration): Boolean =
-        (config.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 }

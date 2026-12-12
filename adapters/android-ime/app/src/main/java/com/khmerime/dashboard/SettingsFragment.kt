@@ -6,9 +6,12 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.RadioGroup
 import android.widget.Switch
 import android.widget.TextView
 import androidx.fragment.app.Fragment
+import com.khmerime.input.KeyboardAppearance
+import com.khmerime.input.KeyboardAppearancePreference
 import com.khmerime.input.SmartModePreference
 
 class SettingsFragment : Fragment() {
@@ -27,6 +30,22 @@ class SettingsFragment : Fragment() {
             val ctx = view.context
             toggle.isChecked = SmartModePreference.isEnabled(ctx)
             toggle.setOnCheckedChangeListener { _, checked -> SmartModePreference.setEnabled(ctx, checked) }
+        }
+
+        // Keyboard light/dark choice. The keyboard reads it the next time it opens.
+        view.findViewById<RadioGroup>(R.id.settingsAppearanceGroup)?.let { group ->
+            val ctx = view.context
+            val buttons = mapOf(
+                KeyboardAppearance.System to R.id.settingsAppearanceSystem,
+                KeyboardAppearance.Light to R.id.settingsAppearanceLight,
+                KeyboardAppearance.Dark to R.id.settingsAppearanceDark,
+            )
+            group.check(buttons.getValue(KeyboardAppearancePreference.get(ctx)))
+            group.setOnCheckedChangeListener { _, checkedId ->
+                buttons.entries.firstOrNull { it.value == checkedId }?.let {
+                    KeyboardAppearancePreference.set(ctx, it.key)
+                }
+            }
         }
     }
 

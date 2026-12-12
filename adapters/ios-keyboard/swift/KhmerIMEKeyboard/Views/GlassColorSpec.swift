@@ -50,3 +50,17 @@ enum GlassColorSpec {
 
     static func keyCornerRadius(height: CGFloat) -> CGFloat { height * 0.22 }
 }
+
+// Keyboard-only (the app's Settings compiles KeyboardAppearance without GlassColorSpec).
+extension KeyboardAppearance {
+    // iOS draws the backdrop behind a custom keyboard from the host app's appearance, which
+    // `overrideUserInterfaceStyle` cannot change. A fixed choice paints its own backdrop;
+    // follow-phone keeps the system one (nil = transparent).
+    var backdropColor: UIColor? {
+        switch self {
+        case .system: return nil
+        case .light: return GlassColorSpec.keyboardBackground(isDark: false)
+        case .dark: return GlassColorSpec.keyboardBackground(isDark: true)
+        }
+    }
+}

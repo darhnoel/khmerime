@@ -78,6 +78,39 @@
         }
       }
     },
+    "settings.appearance.dark": {
+      "extractionState": "manual",
+      "localizations": {
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ងងឹត"
+          }
+        }
+      }
+    },
+    "settings.appearance.light": {
+      "extractionState": "manual",
+      "localizations": {
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ភ្លឺ"
+          }
+        }
+      }
+    },
+    "settings.appearance.system": {
+      "extractionState": "manual",
+      "localizations": {
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "តាមទូរស័ព្ទ"
+          }
+        }
+      }
+    },
     "settings.comingSoon": {
       "extractionState": "manual",
       "localizations": {
@@ -85,6 +118,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "នឹងមកដល់ឆាប់ៗ"
+          }
+        }
+      }
+    },
+    "settings.item.appearance": {
+      "extractionState": "manual",
+      "localizations": {
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "រូបរាង"
           }
         }
       }

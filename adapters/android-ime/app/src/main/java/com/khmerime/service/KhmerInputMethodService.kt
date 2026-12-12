@@ -2,11 +2,15 @@ package com.khmerime.service
 
 import com.khmerime.views.QuickAccessRowView
 import com.khmerime.views.GlassColorSpec
+import android.content.Context
 import android.content.res.Configuration
 import com.khmerime.input.InputConnectionProxy
 import com.khmerime.input.resolveEnterBehavior
 import com.khmerime.input.KhmerInputHandler
 import com.khmerime.input.SmartModePreference
+import com.khmerime.input.KeyboardAppearance
+import com.khmerime.input.KeyboardAppearancePreference
+import com.khmerime.views.keyboardContext
 import com.khmerime.input.KhmerImeSession
 import com.khmerime.input.KhmerRenderState
 import com.khmerime.input.KeyboardState
@@ -38,6 +42,7 @@ import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.SystemClock
 import android.view.Gravity
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -80,10 +85,13 @@ class KhmerInputMethodService : InputMethodService() {
     private var quickAccessRow: QuickAccessRowView? = null
     private var showingIdleKhmerTray = false
     private var currentLayer = KeyboardLayer.Qwerty
+    // The light/dark mode the current input view was built in, and the context its views use.
+    private var keyboardDark = false
+    private var keyboardContext: Context = this
 
     private val candidateChipPool = ViewPool<SuggestionChipView>(
         createChild = {
-            SuggestionChipView(this).apply {
+            SuggestionChipView(keyboardContext).apply {
                 // WRAP_CONTENT width: the chip sizes to its text so a whole-phrase card
                 // shows the full phrase (SuggestionChipView.onMeasure); no fixed width.
                 layoutParams = LinearLayout.LayoutParams(
@@ -160,11 +168,15 @@ class KhmerInputMethodService : InputMethodService() {
         // chips to the new candidate strip instead of leaving them on the old.
         candidateChipPool.clear()
         applyWindowBlur()
-        val root = layoutInflater.inflate(R.layout.keyboard, null)
+        // Every keyboard view is built from a context in the light/dark mode the user chose
+        // in Settings (follow phone by default).
+        // Follow phone keeps the plain service context, which tracks the phone as before.
+        val appearance = KeyboardAppearancePreference.get(this)
+        keyboardDark = appearance.isDark(systemDark())
+        keyboardContext = if (appearance == KeyboardAppearance.System) this else keyboardContext(this, keyboardDark)
+        val root = LayoutInflater.from(keyboardContext).inflate(R.layout.keyboard, null)
         // Tint over the window blur, like the iOS keyboard backdrop material.
-        val isDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
-        root.setBackgroundColor(GlassColorSpec.keyboardBackground(isDark))
+        root.setBackgroundColor(GlassColorSpec.keyboardBackground(keyboardDark))
         preeditStrip = root.findViewById<PreeditStripView>(R.id.preedit_strip).also { strip ->
             strip.onSegmentFocused = { index -> handler?.focusSegment(index) }
         }
@@ -173,7 +185,7 @@ class KhmerInputMethodService : InputMethodService() {
         quickAccessRow = root.findViewById(R.id.quick_access_row)
         keyboardLayer = root.findViewById(R.id.keyboard_layer)
         keyPreviewPopup?.hideImmediately()
-        keyPreviewPopup = KeyPreviewPopup(this)
+        keyPreviewPopup = KeyPreviewPopup(keyboardContext)
         systemBottomSpacer = root.findViewById(R.id.system_bottom_spacer)
         applySystemBottomSpacing(root)
         // The initial empty render can arrive from focusIn before this hierarchy
@@ -182,6 +194,18 @@ class KhmerInputMethodService : InputMethodService() {
         renderKeyboardState(handler?.keyboardState ?: KeyboardState.Qwerty)
         return root
     }
+
+    // The light/dark choice may have changed in Settings since the view was built; the
+    // framework keeps the input view across openings, so rebuild it when the mode differs.
+    override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        if (resolveKeyboardDark() != keyboardDark) setInputView(onCreateInputView())
+    }
+
+    private fun resolveKeyboardDark(): Boolean = KeyboardAppearancePreference.get(this).isDark(systemDark())
+
+    private fun systemDark(): Boolean =
+        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
     override fun onFinishInputView(finishingInput: Boolean) {
         keyPreviewPopup?.hideImmediately()
@@ -252,7 +276,7 @@ class KhmerInputMethodService : InputMethodService() {
 
         val rows = KeyboardLayerSpec.rows(layer, KeyboardPresentationSpec.layoutShift(state, shift))
         rows.forEachIndexed { rowIndex, keys ->
-            val row = LinearLayout(this).apply {
+            val row = LinearLayout(keyboardContext).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(
@@ -327,7 +351,7 @@ class KhmerInputMethodService : InputMethodService() {
     }
 
     private fun gridKeyView(factory: KeyViewFactory, key: KeyboardKey, weight: Float): View {
-        val view = factory.makeKeyView(this, key) { handleKey(key) }
+        val view = factory.makeKeyView(keyboardContext, key) { handleKey(key) }
         if (view is BackspaceKeyView) {
             view.onHoldFire = { handler?.backspaceHoldFired() }
             view.onHoldEnd = { handler?.backspaceHoldEnded() }
@@ -358,7 +382,7 @@ class KhmerInputMethodService : InputMethodService() {
     }
 
     private fun forwardingSpacer(weight: Float, key: () -> View): View =
-        TouchForwardingSpacer(this, key).apply {
+        TouchForwardingSpacer(keyboardContext, key).apply {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, weight)
         }
 

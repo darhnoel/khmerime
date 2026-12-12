@@ -23,7 +23,7 @@ class PreeditStripView @JvmOverloads constructor(
 ) : LinearLayout(context, attrs) {
 
     private val romanRow = TextView(context)
-    private var isDark: Boolean = isNight(resources.configuration)
+    private var isDark: Boolean = isKeyboardDark(context, resources.configuration)
     private val khmerRow = LinearLayout(context)
     private val khmerRowPool = ViewPool<TextView>(
         createChild = {
@@ -202,7 +202,7 @@ class PreeditStripView @JvmOverloads constructor(
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        val dark = isNight(newConfig)
+        val dark = isKeyboardDark(context, newConfig)
         if (dark == isDark) return
         isDark = dark
         for (label in listOf(romanRow) + (0 until khmerRow.childCount).map { khmerRow.getChildAt(it) }) {
@@ -210,9 +210,6 @@ class PreeditStripView @JvmOverloads constructor(
             (label as TextView).setTextColor(colorFor(role))
         }
     }
-
-    private fun isNight(config: Configuration): Boolean =
-        (config.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
     private val Int.dp: Int
         get() = (this * resources.displayMetrics.density).toInt()
