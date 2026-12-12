@@ -59,6 +59,11 @@ class KhmerInputHandler(
     var onPendingDecode: ((String) -> Unit)? = null
     var onTransition: ((KeyboardState) -> Unit)? = null
     var onSuggestCharacterReset: (() -> Unit)? = null
+    // Fired when English-mode Shift turns on/off/locks, so keycaps can redraw.
+    var onShiftChange: ((ShiftState) -> Unit)? = null
+
+    private val shift = ShiftLatch()
+    val shiftState: ShiftState get() = shift.state
 
     // ── Lifecycle ─────────────────────────────────────────────────────────────
 
@@ -129,7 +134,8 @@ class KhmerInputHandler(
 
     fun sendChar(ch: String) {
         if (keyboardState == KeyboardState.English) {
-            proxy.insertText(ch)
+            proxy.insertText(shift.apply(ch))
+            updateShift { shift.letterTyped() }
             return
         }
         if (keyboardState == KeyboardState.SuggestCharacter) {
@@ -350,6 +356,13 @@ class KhmerInputHandler(
         }
     }
 
+    // English mode only: the ✦ slot is Shift there. `nowMs` tells a double tap
+    // (caps lock) from two separate taps.
+    fun tapShift(nowMs: Long) {
+        if (keyboardState != KeyboardState.English) return
+        updateShift { shift.tap(nowMs) }
+    }
+
     fun toggleEnglish() {
         when (keyboardState) {
             KeyboardState.English -> transitionTo(KeyboardState.Qwerty)
@@ -401,6 +414,12 @@ class KhmerInputHandler(
         if (keyboardState == KeyboardState.Panel) transitionTo(KeyboardState.Qwerty)
     }
 
+    private fun updateShift(change: () -> Unit) {
+        val before = shift.state
+        change()
+        if (shift.state != before) onShiftChange?.invoke(shift.state)
+    }
+
     private fun render(state: KhmerRenderState) {
         lastState = state
         onRender?.invoke(state)
@@ -408,6 +427,9 @@ class KhmerInputHandler(
 
     private fun transitionTo(state: KeyboardState) {
         if (keyboardState == state) return
+        // Shift belongs to English mode; leaving it drops Shift silently (the
+        // transition redraws the whole layout anyway).
+        if (keyboardState == KeyboardState.English) shift.reset()
         keyboardState = state
         onTransition?.invoke(state)
     }

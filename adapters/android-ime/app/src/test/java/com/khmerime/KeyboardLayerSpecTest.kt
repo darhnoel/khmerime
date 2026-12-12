@@ -1,5 +1,6 @@
 package com.khmerime
 
+import com.khmerime.input.ShiftState
 import com.khmerime.layout.KeyboardKey
 import com.khmerime.layout.KeyboardKeyAction
 import com.khmerime.layout.KeyboardLayer
@@ -28,6 +29,49 @@ class KeyboardLayerSpecTest {
             KeyboardLayerSpec.rows(KeyboardLayer.Qwerty)
                 .map { row -> row.filter { it.iconRes == null }.map { it.label } },
         )
+    }
+
+    // English mode: the ✦ slot (left of Z) becomes Shift. Letters show lowercase
+    // until Shift is on, so the keycaps say what the next tap will type.
+    @Test
+    fun englishModeReplacesSparkleWithShift() {
+        val row3 = KeyboardLayerSpec.rows(KeyboardLayer.Qwerty, ShiftState.Off)[2]
+        assertEquals(KeyboardKeyAction.Shift, row3.first().action)
+        assertEquals("⇧", row3.first().label)
+        assertEquals(listOf("z", "x", "c", "v", "b", "n", "m"),
+            row3.filter { it.action == KeyboardKeyAction.Insert }.map { it.label })
+    }
+
+    @Test
+    fun shiftedEnglishShowsCapitals() {
+        val once = KeyboardLayerSpec.rows(KeyboardLayer.Qwerty, ShiftState.Once)
+        assertEquals("Q", once[0][0].label)
+        assertEquals("⇧", once[2][0].label)
+        val locked = KeyboardLayerSpec.rows(KeyboardLayer.Qwerty, ShiftState.Locked)
+        assertEquals("Q", locked[0][0].label)
+        assertEquals("⇪", locked[2][0].label)
+    }
+
+    // Drawn as icons like iOS: outline when off, filled for one letter, arrow over a bar when locked.
+    @Test
+    fun shiftKeyIconTracksShiftState() {
+        fun icon(shift: ShiftState) = KeyboardLayerSpec.rows(KeyboardLayer.Qwerty, shift)[2][0].iconRes
+        assertEquals(com.khmerime.R.drawable.ic_shift, icon(ShiftState.Off))
+        assertEquals(com.khmerime.R.drawable.ic_shift_fill, icon(ShiftState.Once))
+        assertEquals(com.khmerime.R.drawable.ic_capslock_fill, icon(ShiftState.Locked))
+    }
+
+    @Test
+    fun englishLetterKeysStillSendLowercaseInput() {
+        // The handler applies Shift; the key itself always carries the base letter.
+        val keys = KeyboardLayerSpec.rows(KeyboardLayer.Qwerty, ShiftState.Locked).flatten()
+        assertEquals("q", keys.first { it.label == "Q" }.input)
+    }
+
+    @Test
+    fun khmerModeKeepsSparkleKey() {
+        val row3 = KeyboardLayerSpec.rows(KeyboardLayer.Qwerty, shift = null)[2]
+        assertEquals(KeyboardKeyAction.TogglePanel, row3.first().action)
     }
 
     @Test

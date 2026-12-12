@@ -1,8 +1,8 @@
 package com.khmerime.views
 
 import android.content.Context
-import android.graphics.Color
 import android.graphics.Rect
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.widget.PopupWindow
@@ -18,16 +18,19 @@ class KeyPreviewPopup(context: Context) {
     private val anchorLocation = IntArray(2)
     private val rootLocation = IntArray(2)
     private val sourceRect = Rect()
+    // iOS KeyPreviewPopupView: pressed-key fill with the key rim; corners follow
+    // the key shape (22% of the height), set per show() once the size is known.
+    private val bubble = GradientDrawable()
     private val label = TextView(context).apply {
         gravity = Gravity.CENTER
-        textSize = 26f
-        setTextColor(if (isDark(context)) Color.WHITE else 0xFF111111.toInt())
-        background = GradientDrawable().apply {
-            cornerRadius = 10f * density
-            setColor(if (isDark(context)) 0xFF3A3A3C.toInt() else Color.WHITE)
+        textSize = GlassColorSpec.keyPreviewLabelSizeSp()
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        setTextColor(GlassColorSpec.keyTextColor(isDark(context)))
+        background = bubble.apply {
+            setColor(GlassColorSpec.keyPreviewBackground(isDark(context)))
             setStroke(
                 density.roundToInt().coerceAtLeast(1),
-                if (isDark(context)) 0x33FFFFFF else 0x22000000,
+                GlassColorSpec.borderColor(isDark(context)),
             )
         }
     }
@@ -38,11 +41,17 @@ class KeyPreviewPopup(context: Context) {
         setIsLaidOutInScreen(true)
         inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
         elevation = 6f * density
+        // No window enter/exit/move animation: the preview must sit on the
+        // pressed key the instant it appears.
+        animationStyle = 0
     }
+
+    private val owner = PreviewOwner<GlassKeyView>()
 
     fun show(anchor: GlassKeyView, text: String) {
         val root = anchor.rootView
         if (anchor.width <= 0 || anchor.height <= 0 || root.width <= 0) return
+        owner.claim(anchor)
 
         anchor.copyVisualBounds(sourceRect)
         anchor.getLocationOnScreen(anchorLocation)
@@ -67,16 +76,21 @@ class KeyPreviewPopup(context: Context) {
         val y = frame.top.roundToInt()
         val width = frame.width.roundToInt()
         val height = frame.height.roundToInt()
-        if (window.isShowing) {
-            window.update(x, y, width, height)
-        } else {
-            window.width = width
-            window.height = height
-            window.showAtLocation(root, Gravity.TOP or Gravity.START, x, y)
-        }
+        // A fast second key lands while the first preview is still fading out.
+        // Moving that open window with update() made the system animate it from
+        // the old key to the new one (m → e looked like the bubble sliding over),
+        // so replace it in place instead of moving it.
+        bubble.cornerRadius = GlassColorSpec.keyCornerRadius(height.toFloat())
+        if (window.isShowing) window.dismiss()
+        window.width = width
+        window.height = height
+        window.showAtLocation(root, Gravity.TOP or Gravity.START, x, y)
     }
 
-    fun hide() {
+    // Only the key that opened the preview may hide it: with overlapping taps,
+    // lifting the older key must not close the newer key's preview.
+    fun hide(anchor: GlassKeyView) {
+        if (!owner.release(anchor)) return
         if (!window.isShowing) return
         label.animate().cancel()
         label.animate().alpha(0f).setDuration(HIDE_FADE_MS).withEndAction {

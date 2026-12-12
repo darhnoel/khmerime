@@ -151,6 +151,9 @@ class GlassKeyButton: UIButton {
     private func updateBlurViewLayout() {
         let radius = GlassColorSpec.keyCornerRadius(height: bounds.height)
         blurView.frame = bounds
+        // Keep the frost behind everything: an image set after first layout (the
+        // English Shift icon) is added at the back by UIKit and would sit under it.
+        if subviews.first !== blurView { sendSubviewToBack(blurView) }
         blurView.layer.cornerRadius = radius
         blurView.clipsToBounds = true
     }
@@ -200,6 +203,7 @@ enum KeyStyle {
                 ? GlassColorSpec.toggleActiveBackground(isDark: isDark)
                 : .clear
         btn.setTitleColor(isActive ? GlassColorSpec.toggleActiveTextColor() : .label, for: .normal)
+        btn.tintColor = isActive ? GlassColorSpec.toggleActiveTextColor() : .label  // SF Symbol keys (globe, shift)
         btn.layer.cornerRadius = GlassColorSpec.keyCornerRadius(height: btn.bounds.height)
         btn.layer.borderColor = GlassColorSpec.borderColor(isDark: isDark).cgColor
     }

@@ -1,5 +1,7 @@
 package com.khmerime.views
 
+import com.khmerime.R
+import android.content.res.Configuration
 import com.khmerime.input.KhmerRenderState
 import com.khmerime.layout.KeyboardPresentationSpec
 import com.khmerime.layout.QuickAccessItem
@@ -21,6 +23,7 @@ class PreeditStripView @JvmOverloads constructor(
 ) : LinearLayout(context, attrs) {
 
     private val romanRow = TextView(context)
+    private var isDark: Boolean = isNight(resources.configuration)
     private val khmerRow = LinearLayout(context)
     private val khmerRowPool = ViewPool<TextView>(
         createChild = {
@@ -49,7 +52,7 @@ class PreeditStripView @JvmOverloads constructor(
             LinearLayout.LayoutParams.WRAP_CONTENT,
         ).also { it.bottomMargin = 4.dp })
         romanRow.textSize = 12f
-        romanRow.setTextColor(secondaryTextColor())
+        setRole(romanRow, TextRole.Secondary)
         romanRow.gravity = Gravity.CENTER
         romanRow.setSingleLine(true)
         khmerRow.orientation = HORIZONTAL
@@ -88,7 +91,7 @@ class PreeditStripView @JvmOverloads constructor(
             label.gravity = Gravity.CENTER
             label.setPadding(0, 0, 0, 0)
             label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-            label.setTextColor(primaryTextColor())
+            setRole(label, TextRole.Primary)
             label.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
             label.paintFlags = label.paintFlags and Paint.UNDERLINE_TEXT_FLAG.inv()
             label.layoutParams = LinearLayout.LayoutParams(
@@ -148,7 +151,7 @@ class PreeditStripView @JvmOverloads constructor(
         restoreCompositionLabelLayout(label)
         label.text = text
         label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-        label.setTextColor(if (focused) primaryTextColor() else secondaryTextColor())
+        setRole(label, if (focused) TextRole.Primary else TextRole.Secondary)
         label.setTypeface(label.typeface, if (focused) Typeface.BOLD else Typeface.NORMAL)
         label.paintFlags = if (focused) {
             label.paintFlags or Paint.UNDERLINE_TEXT_FLAG
@@ -162,7 +165,7 @@ class PreeditStripView @JvmOverloads constructor(
         restoreCompositionLabelLayout(label)
         label.text = text
         label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-        label.setTextColor(primaryTextColor())
+        setRole(label, TextRole.Primary)
         label.setTypeface(label.typeface, Typeface.BOLD)
         label.paintFlags = label.paintFlags and Paint.UNDERLINE_TEXT_FLAG.inv()
         // A single word has no segments, so tapping it commits the shown candidate
@@ -182,16 +185,34 @@ class PreeditStripView @JvmOverloads constructor(
         )
     }
 
-    private fun isDark(): Boolean =
-        (resources.configuration.uiMode and
-                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-                android.content.res.Configuration.UI_MODE_NIGHT_YES
+    // Text colors follow the theme the view was last told about, not the one
+    // it saw when a label was filled in: a light→dark switch that lands after
+    // the idle digits were drawn otherwise leaves them black on the dark keyboard.
+    private enum class TextRole { Primary, Secondary }
 
-    private fun primaryTextColor(): Int =
-        if (isDark()) 0xFFFFFFFF.toInt() else 0xFF111111.toInt()
+    private fun setRole(label: TextView, role: TextRole) {
+        label.setTag(R.id.preedit_text_role, role)
+        label.setTextColor(colorFor(role))
+    }
 
-    private fun secondaryTextColor(): Int =
-        if (isDark()) 0xFFAAAAAA.toInt() else 0xFF666666.toInt()
+    private fun colorFor(role: TextRole): Int = when (role) {
+        TextRole.Primary -> if (isDark) 0xFFFFFFFF.toInt() else 0xFF111111.toInt()
+        TextRole.Secondary -> if (isDark) 0xFFAAAAAA.toInt() else 0xFF666666.toInt()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val dark = isNight(newConfig)
+        if (dark == isDark) return
+        isDark = dark
+        for (label in listOf(romanRow) + (0 until khmerRow.childCount).map { khmerRow.getChildAt(it) }) {
+            val role = label.getTag(R.id.preedit_text_role) as? TextRole ?: continue
+            (label as TextView).setTextColor(colorFor(role))
+        }
+    }
+
+    private fun isNight(config: Configuration): Boolean =
+        (config.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
     private val Int.dp: Int
         get() = (this * resources.displayMetrics.density).toInt()

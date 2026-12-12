@@ -3,7 +3,7 @@ package com.khmerime.views
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.RectF
+import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -12,7 +12,7 @@ import android.view.View
 class SuggestionChipView(context: Context) : View(context) {
 
     private var text: String = ""
-    private var isSelected: Boolean = false
+    private var style: SuggestionStyle = SuggestionStyle.Plain
     private var fromModel: Boolean = false
     private var lexiconVerified: Boolean = true
     private var onClick: () -> Unit = {}
@@ -27,13 +27,16 @@ class SuggestionChipView(context: Context) : View(context) {
     // is NOT lexicon-verified (out-of-Lexicon = unverified trust warning), else the normal color.
     fun update(
         text: String,
-        isSelected: Boolean,
+        style: SuggestionStyle,
         fromModel: Boolean = false,
         lexiconVerified: Boolean = true,
         onClick: () -> Unit,
     ) {
         this.text = text
-        this.isSelected = isSelected
+        this.style = style
+        textPaint.textSize = sp(style.textSizeSp)
+        markerPaint.textSize = sp(style.textSizeSp)
+        textPaint.typeface = if (style.bold) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
         this.fromModel = fromModel
         this.lexiconVerified = lexiconVerified
         this.onClick = onClick
@@ -58,21 +61,22 @@ class SuggestionChipView(context: Context) : View(context) {
         )
     }
 
-    private val horizontalPadding: Float =
-        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 14f, resources.displayMetrics)
+    // Half of the iOS gap between suggestions (13pt words, 16pt phrases), so
+    // neighbouring words sit that far apart with no chip drawn between them.
+    private val horizontalPadding: Float
+        get() = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            if (style == SuggestionStyle.Phrase) 8f else 6.5f,
+            resources.displayMetrics,
+        )
     private val minWidth: Int =
-        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 56f, resources.displayMetrics).toInt()
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 44f, resources.displayMetrics).toInt()
 
     private val isDark: Boolean
         get() = (resources.configuration.uiMode and
                 android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
                 android.content.res.Configuration.UI_MODE_NIGHT_YES
 
-    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = GlassColorSpec.candidateBorderWidth()
-    }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         textSize = TypedValue.applyDimension(
@@ -90,22 +94,15 @@ class SuggestionChipView(context: Context) : View(context) {
     }
     private val unverifiedMarkerColor = 0xFFE53935.toInt() // material red 600 — reads on light + dark
 
-    private val rect = RectF()
-    private val cornerRadius get() = height * 0.28f
+    private fun sp(value: Float): Float =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, resources.displayMetrics)
 
     override fun onDraw(canvas: Canvas) {
         val save = canvas.save()
         val scale = 1f - squish * 0.08f
         canvas.scale(scale, scale, width / 2f, height / 2f)
-        val dark = isDark
-        bgPaint.color = if (isSelected) GlassColorSpec.selectedCandidateBackground(dark)
-                        else GlassColorSpec.backgroundColor(dark)
-        borderPaint.color = GlassColorSpec.borderColor(dark)
-        textPaint.color = if (dark) 0xFFFFFFFF.toInt() else 0xFF111111.toInt()
-
-        rect.set(0f, 0f, width.toFloat(), height.toFloat())
-        canvas.drawRoundRect(rect, cornerRadius, cornerRadius, bgPaint)
-        canvas.drawRoundRect(rect, cornerRadius, cornerRadius, borderPaint)
+        // Plain text on the keyboard glass, as on iOS: no chip, no rim.
+        textPaint.color = style.textColor(isDark)
 
         val baseline = height / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
         if (fromModel) {

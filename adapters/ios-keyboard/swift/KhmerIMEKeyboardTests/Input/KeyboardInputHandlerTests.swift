@@ -543,6 +543,63 @@ final class KeyboardInputHandlerTests: XCTestCase {
         XCTAssertEqual(received, [true, false])
     }
 
+    // MARK: - English Shift
+
+    func test_englishShift_capitalisesOnlyTheNextLetter() {
+        let (handler, proxy) = makeHandler()
+        handler.toggleEnglish()
+
+        handler.tapShift(now: 0)
+        type("ok", into: handler)
+
+        XCTAssertEqual(proxy.text, "Ok")
+        XCTAssertEqual(handler.shiftState, .off)
+    }
+
+    func test_englishCapsLock_capitalisesUntilTurnedOff() {
+        let (handler, proxy) = makeHandler()
+        handler.toggleEnglish()
+
+        handler.tapShift(now: 0)
+        handler.tapShift(now: 0.1)
+        type("ok", into: handler)
+        handler.tapShift(now: 5)
+        type("a", into: handler)
+
+        XCTAssertEqual(proxy.text, "OKa")
+    }
+
+    func test_shiftChanges_areReportedSoKeycapsCanRedraw() {
+        let (handler, _) = makeHandler()
+        var seen: [ShiftState] = []
+        handler.onShiftChanged = { seen.append($0) }
+        handler.toggleEnglish()
+
+        handler.tapShift(now: 0)
+        type("ab", into: handler)
+
+        XCTAssertEqual(seen, [.once, .off], "no report when a letter leaves Shift unchanged")
+    }
+
+    func test_leavingEnglishMode_turnsShiftOff() {
+        let (handler, proxy) = makeHandler()
+        handler.toggleEnglish()
+        handler.tapShift(now: 0)
+        handler.tapShift(now: 0.1)
+
+        handler.toggleEnglish()
+        handler.toggleEnglish()
+        type("a", into: handler)
+
+        XCTAssertEqual(proxy.text, "a")
+    }
+
+    func test_shift_doesNothingOutsideEnglishMode() {
+        let (handler, _) = makeHandler()
+        handler.tapShift(now: 0)
+        XCTAssertEqual(handler.shiftState, .off)
+    }
+
     func test_sendChar_inEnglishMode_insertsDirectlyWithoutKhmerProcessing() {
         let (handler, proxy) = makeHandler()
         handler.toggleEnglish()

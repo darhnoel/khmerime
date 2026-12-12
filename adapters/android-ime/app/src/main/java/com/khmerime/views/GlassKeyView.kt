@@ -17,8 +17,8 @@ import android.view.ViewConfiguration
 
 open class GlassKeyView(
     context: Context,
-    private val key: KeyboardKey,
-    private val isActive: Boolean = false,
+    private var key: KeyboardKey,
+    private var isActive: Boolean = false,
     private val onClick: () -> Unit,
 ) : View(context) {
 
@@ -37,16 +37,22 @@ open class GlassKeyView(
 
     private val rect = RectF()
     private val visualInset = (2 * resources.displayMetrics.density).toInt()
-    private val cornerRadius get() = (height - visualInset * 2).coerceAtLeast(0) * 0.22f
+    private val cornerRadius get() = GlassColorSpec.keyCornerRadius((height - visualInset * 2).coerceAtLeast(0).toFloat())
 
     private val squishScale get() = 1f - squish * 0.08f
 
     private var squish = 0f
 
+    // Held down: draws the iOS pressed fill until release or cancel.
+    protected var isHeld = false
+        set(value) {
+            if (field != value) { field = value; invalidate() }
+        }
+
     // Drives the press "squish" as a draw-time effect, not a view transform.
     // Scaling the View via scaleX/scaleY shrinks its touch geometry too:
     // Android hit-tests a child through its inverse matrix, so a key held
-    // mid-squish (220 ms release) grows a ~4% dead ring on every edge, and
+    // mid-squish (90 ms release) grows a ~4% dead ring on every edge, and
     // off-beat rapid taps land in it and are silently dropped. Painting the
     // squish in onDraw keeps the hit rect full-size.
     protected fun applySquish(amount: Float) {
@@ -78,6 +84,17 @@ open class GlassKeyView(
 
     val previewLabel: String get() = key.label
 
+    // Redraw with a new keycap in place (English Shift flips letter case and the
+    // ⇧/⇪ glyph). The view stays attached, so a finger already down on another
+    // key during fast typing keeps its touch.
+    fun relabel(newKey: KeyboardKey, active: Boolean) {
+        if (newKey == key && active == isActive) return
+        if (newKey.iconRes != key.iconRes) iconDrawable = null
+        key = newKey
+        isActive = active
+        invalidate()
+    }
+
     fun copyVisualBounds(out: Rect) {
         out.set(
             visualInset,
@@ -107,12 +124,16 @@ open class GlassKeyView(
 
     override fun onDraw(canvas: Canvas) {
         val dark = isDark
-        bgPaint.color = if (isActive) GlassColorSpec.toggleActiveBackground(dark)
-                        else GlassColorSpec.backgroundColor(dark)
+        // Pressed wins while held, as on iOS (KeyStyle.updateGlassAppearance).
+        bgPaint.color = when {
+            isHeld -> GlassColorSpec.pressedBackground(dark)
+            isActive -> GlassColorSpec.toggleActiveBackground(dark)
+            else -> GlassColorSpec.backgroundColor(dark)
+        }
         borderPaint.color = GlassColorSpec.borderColor(dark)
         textPaint.color = if (isActive) GlassColorSpec.toggleActiveTextColor()
-                          else if (dark) 0xFFFFFFFF.toInt() else 0xFF111111.toInt()
-        val spSize = if (key.label.length > 1) 13f else 16f
+                          else GlassColorSpec.keyTextColor(dark)
+        val spSize = GlassColorSpec.keyLabelSizeSp(key.label)
         textPaint.textSize = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_SP, spSize, resources.displayMetrics,
         )
@@ -155,6 +176,7 @@ open class GlassKeyView(
             MotionEvent.ACTION_DOWN -> {
                 capturePressedBounds(event)
                 performKeyPressHaptic()
+                isHeld = true
                 animator.press()
                 onPreviewShow?.invoke(this)
                 if (onLongPress != null) {
@@ -165,6 +187,7 @@ open class GlassKeyView(
             }
             MotionEvent.ACTION_UP -> {
                 longPressHandler.removeCallbacks(longPressRunnable)
+                isHeld = false
                 animator.release()
                 onPreviewHide?.invoke()
                 val accepted = releaseIsInsidePressedBounds(event)
@@ -178,6 +201,7 @@ open class GlassKeyView(
             MotionEvent.ACTION_CANCEL -> {
                 longPressHandler.removeCallbacks(longPressRunnable)
                 clearPressedBounds()
+                isHeld = false
                 animator.release()
                 onPreviewHide?.invoke()
                 return true

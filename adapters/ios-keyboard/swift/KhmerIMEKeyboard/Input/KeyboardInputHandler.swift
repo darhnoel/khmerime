@@ -79,7 +79,13 @@ final class KeyboardInputHandler {
     // MARK: - State
 
     private(set) var keyboardState: KeyboardState = .qwerty
-    private(set) var isEnglishMode = false
+    private(set) var isEnglishMode = false {
+        // Shift belongs to English mode; leaving it drops Shift silently
+        // (onEnglishModeChanged redraws the keycaps anyway).
+        didSet { if !isEnglishMode { shift.reset() } }
+    }
+    private let shift = ShiftLatch()
+    var shiftState: ShiftState { shift.state }
     private var romanBuffer = ""
     private var trailingSpace = false
     private(set) var lastState: IosRenderState?
@@ -108,6 +114,8 @@ final class KeyboardInputHandler {
     var onRender: ((_ state: IosRenderState, _ romanHint: String) -> Void)?
     var onStripClear: (() -> Void)?
     var onEnglishModeChanged: ((Bool) -> Void)?
+    // Fired when English-mode Shift turns on/off/locks, so keycaps can redraw.
+    var onShiftChanged: ((ShiftState) -> Void)?
 
     // MARK: - Init
 
@@ -187,6 +195,19 @@ final class KeyboardInputHandler {
         onEnglishModeChanged?(isEnglishMode)
     }
 
+    // English mode only: the ✦ key left of Z is Shift there. `now` tells a
+    // double tap (caps lock) from two separate taps.
+    func tapShift(now: TimeInterval) {
+        guard isEnglishMode else { return }
+        updateShift { shift.tap(now: now) }
+    }
+
+    private func updateShift(_ change: () -> Void) {
+        let before = shift.state
+        change()
+        if shift.state != before { onShiftChanged?(shift.state) }
+    }
+
     // MARK: - Character Input
 
     // After a typing pause, re-decode with the model (Smart mode only). The model runs
@@ -222,7 +243,8 @@ final class KeyboardInputHandler {
             return
         }
         if isEnglishMode {
-            proxy.insertText(ch)
+            proxy.insertText(shift.apply(ch))
+            updateShift { shift.letterTyped() }
             return
         }
         trailingSpace = false

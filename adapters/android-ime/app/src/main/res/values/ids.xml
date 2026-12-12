@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- PreeditStripView: which theme color a label uses (primary/secondary). -->
+    <item name="preedit_text_role" type="id" />
+</resources>

@@ -17,8 +17,10 @@ class GlassKeyPressAnimator(
     fun release() = runner.run(squish, 0f, RELEASE_MS) { squish = it; onUpdate(it) }
 
     companion object {
-        private const val PRESS_MS = 80L
-        private const val RELEASE_MS = 220L
+        // Same as iOS: near-instant press, a release short enough to finish
+        // before the next keystroke during fast typing.
+        const val PRESS_MS = 40L
+        const val RELEASE_MS = 90L
 
         fun defaultRunner(): AnimatorRunner = AnimatorRunner { from, to, duration, onUpdate ->
             ValueAnimator.ofFloat(from, to).apply {

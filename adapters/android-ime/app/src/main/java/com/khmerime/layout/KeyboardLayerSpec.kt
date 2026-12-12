@@ -1,6 +1,7 @@
 package com.khmerime.layout
 
 import com.khmerime.R
+import com.khmerime.input.ShiftState
 
 enum class KeyboardLayer {
     Qwerty,
@@ -13,6 +14,7 @@ enum class KeyboardKeyAction {
     InsertLiteral,
     NextKeyboard,
     TogglePanel,
+    Shift,
     ToggleEnglish,
     Backspace,
     Space,
@@ -33,12 +35,15 @@ data class KeyboardKey(
 )
 
 object KeyboardLayerSpec {
-    fun rows(layer: KeyboardLayer): List<List<KeyboardKey>> = when (layer) {
+    // `shift` is non-null only in English mode: the ✦ slot becomes Shift and the
+    // letter keycaps follow the Shift state (lowercase when off, capitals when on).
+    // Khmer mode (null) keeps ✦ and the capital keycaps.
+    fun rows(layer: KeyboardLayer, shift: ShiftState? = null): List<List<KeyboardKey>> = when (layer) {
         KeyboardLayer.Qwerty -> listOf(
-            letters("qwertyuiop"),
-            letters("asdfghjkl"),
-            listOf(special("✦", KeyboardKeyAction.TogglePanel)) +
-                letters("zxcvbnm") +
+            letters("qwertyuiop", shift),
+            letters("asdfghjkl", shift),
+            listOf(sparkleOrShift(shift)) +
+                letters("zxcvbnm", shift) +
                 special("⌫", KeyboardKeyAction.Backspace),
             listOf(
                 // globe stays in the standard left position; En moves to the old
@@ -82,8 +87,19 @@ object KeyboardLayerSpec {
         )
     }
 
-    private fun letters(keys: String): List<KeyboardKey> =
-        keys.map { KeyboardKey(it.uppercase(), KeyboardKeyAction.Insert, it.toString()) }
+    private fun letters(keys: String, shift: ShiftState?): List<KeyboardKey> =
+        keys.map {
+            val label = if (shift == ShiftState.Off) it.toString() else it.uppercase()
+            KeyboardKey(label, KeyboardKeyAction.Insert, it.toString())
+        }
+
+    private fun sparkleOrShift(shift: ShiftState?): KeyboardKey = when (shift) {
+        null -> special("✦", KeyboardKeyAction.TogglePanel)
+        // Labels stay for accessibility / previews; the icon is what's drawn.
+        ShiftState.Off -> KeyboardKey("⇧", KeyboardKeyAction.Shift, iconRes = R.drawable.ic_shift)
+        ShiftState.Once -> KeyboardKey("⇧", KeyboardKeyAction.Shift, iconRes = R.drawable.ic_shift_fill)
+        ShiftState.Locked -> KeyboardKey("⇪", KeyboardKeyAction.Shift, iconRes = R.drawable.ic_capslock_fill)
+    }
 
     private fun inserts(keys: List<String>): List<KeyboardKey> =
         keys.map { KeyboardKey(it, KeyboardKeyAction.InsertLiteral) }
