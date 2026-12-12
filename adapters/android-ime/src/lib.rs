@@ -515,3 +515,22 @@ mod tests {
         );
     }
 }
+
+// ── English suggestions ───────────────────────────────────────────────────────
+
+// English-mode word completions (stateless; see khmerime_core::english). Returned
+// as one newline-separated string so no Java array crosses JNI; words never
+// contain newlines. Backs `com.khmerime.input.EnglishSuggest.nativeCompletions`.
+#[no_mangle]
+pub extern "C" fn Java_com_khmerime_input_EnglishSuggest_nativeCompletions(
+    mut env: JNIEnv,
+    _obj: JObject,
+    typed: JString,
+    limit: jint,
+) -> jstring {
+    let typed: String = env.get_string(&typed).map(Into::into).unwrap_or_default();
+    let words = khmerime_core::english_completions(&typed, limit.max(0) as usize);
+    env.new_string(words.join("\n"))
+        .expect("new_string must not fail")
+        .into_raw()
+}

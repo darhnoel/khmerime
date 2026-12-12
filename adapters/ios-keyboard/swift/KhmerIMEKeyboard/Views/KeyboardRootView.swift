@@ -151,6 +151,12 @@ final class KeyboardRootView: UIView {
         candidateRowDisplay.showQuickAccess(QuickAccessSpec.marks, onSelected: onSelected)
     }
 
+    // English mode: word completions as plain text in the candidate row.
+    func showEnglishSuggestions(_ words: [String], onSelected: @escaping (String) -> Void) {
+        stripDisplay.clear()
+        candidateRowDisplay.showQuickAccess(words.map { QuickAccessItem($0) }) { onSelected($0.commitText) }
+    }
+
     func clearStrip() {
         stripDisplay.clear()
         candidateRowDisplay.clear()

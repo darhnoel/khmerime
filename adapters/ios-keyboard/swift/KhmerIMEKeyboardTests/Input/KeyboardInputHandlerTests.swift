@@ -600,6 +600,98 @@ final class KeyboardInputHandlerTests: XCTestCase {
         XCTAssertEqual(handler.shiftState, .off)
     }
 
+    // MARK: - English suggestions
+
+    private final class SuggestionLog { var latest: [String] = [] }
+
+    private func makeEnglishHandler(autoSpace: Bool = false) -> (KeyboardInputHandler, MockTextProxy, SuggestionLog) {
+        let proxy = MockTextProxy()
+        proxy.autoSpaceAfterInsert = autoSpace
+        let handler = KeyboardInputHandler(proxy: proxy, session: KeyboardSession(), dispatcher: SynchronousDispatcher())
+        handler.focusIn()
+        let log = SuggestionLog()
+        handler.onEnglishSuggestions = { log.latest = $0 }
+        handler.toggleEnglish()
+        return (handler, proxy, log)
+    }
+
+    func test_englishTyping_offersMostCommonCompletions() {
+        let (handler, _, log) = makeEnglishHandler()
+        type("th", into: handler)
+        XCTAssertEqual(log.latest, ["the", "that", "this"])
+    }
+
+    func test_capitalisedEnglishWord_getsCapitalisedSuggestions() {
+        let (handler, _, log) = makeEnglishHandler()
+        handler.tapShift(now: 0)
+        type("th", into: handler)
+        XCTAssertEqual(log.latest, ["The", "That", "This"])
+    }
+
+    func test_pickingASuggestion_replacesTheWordAndAddsASpace() {
+        let (handler, proxy, log) = makeEnglishHandler()
+        type("hi wh", into: handler)
+
+        handler.selectEnglishSuggestion("what")
+        handler.textDidChange()
+
+        XCTAssertEqual(proxy.text, "hi what ")
+        XCTAssertEqual(log.latest, [], "a finished word leaves nothing to complete")
+    }
+
+    func test_pickingASuggestion_whereIOSAddsItsOwnSpace_leavesOneSpace() {
+        let (handler, proxy, _) = makeEnglishHandler(autoSpace: true)
+        type("hi wh", into: handler)
+
+        handler.selectEnglishSuggestion("what")
+        handler.textDidChange()
+
+        XCTAssertEqual(proxy.text, "hi what ")
+    }
+
+    // On a device documentContextBeforeInput lags the keyboard's own insertions
+    // until UIKit calls textDidChange(); suggestions must follow the keystrokes.
+    func test_englishSuggestions_followKeystrokesWhenFieldContextLags() {
+        let (handler, proxy, log) = makeEnglishHandler()
+        proxy.contextLags = true
+
+        type("th", into: handler)
+
+        XCTAssertEqual(log.latest, ["the", "that", "this"])
+    }
+
+    func test_englishSuggestions_resyncWithTheFieldOnTextDidChange() {
+        let (handler, proxy, log) = makeEnglishHandler()
+        type("th", into: handler)
+
+        proxy.text = "wh"          // the host changed the text (cursor moved, paste…)
+        handler.textDidChange()
+
+        XCTAssertEqual(log.latest, ["what", "when", "who"])
+    }
+
+    func test_englishSpace_endsTheWordAndClearsSuggestions() {
+        let (handler, _, log) = makeEnglishHandler()
+        type("th", into: handler)
+        handler.spaceTapped()
+        XCTAssertEqual(log.latest, [])
+    }
+
+    func test_englishBackspace_updatesSuggestions() {
+        let (handler, _, log) = makeEnglishHandler()
+        type("thq", into: handler)
+        XCTAssertEqual(log.latest, [])
+        handler.backspaceTapped()
+        XCTAssertEqual(log.latest, ["the", "that", "this"])
+    }
+
+    func test_leavingEnglish_clearsSuggestions() {
+        let (handler, _, log) = makeEnglishHandler()
+        type("th", into: handler)
+        handler.toggleEnglish()
+        XCTAssertEqual(log.latest, [])
+    }
+
     func test_sendChar_inEnglishMode_insertsDirectlyWithoutKhmerProcessing() {
         let (handler, proxy) = makeHandler()
         handler.toggleEnglish()

@@ -37,13 +37,15 @@ final class KeyboardChromeTests: XCTestCase {
         XCTAssertEqual(
             presentations,
             [.quickAccess, .quickAccess, .quickAccess, .composition,
-             .charPickQuickAccess, .charPickCandidates, .hidden]
+             .charPickQuickAccess, .charPickCandidates, .englishSuggestions]
         )
-        XCTAssertEqual(presentations.map(\.rowCount), [2, 2, 2, 2, 1, 1, 0])
+        // English keeps one row for word suggestions, empty between words, so the
+        // keyboard height does not jump at every space (Android parity).
+        XCTAssertEqual(presentations.map(\.rowCount), [2, 2, 2, 2, 1, 1, 1])
         XCTAssertEqual(
             presentations.map(\.rows),
             [.stripAndCandidate, .stripAndCandidate, .stripAndCandidate, .stripAndCandidate,
-             .candidateOnly, .candidateOnly, .none]
+             .candidateOnly, .candidateOnly, .candidateOnly]
         )
         XCTAssertEqual(
             KeyboardChrome.presentation(

@@ -269,6 +269,67 @@ class KhmerInputHandlerBehaviorTest {
         assertEquals(ShiftState.Off, handler.shiftState)
     }
 
+    // ── English suggestions ───────────────────────────────────────────────────
+
+    private fun englishHandler(): Triple<KhmerInputHandler, InMemoryTextProxy, () -> List<String>> {
+        val (handler, textField) = makeHandler()
+        var latest = emptyList<String>()
+        handler.onEnglishSuggestions = { latest = it }
+        handler.toggleEnglish()
+        return Triple(handler, textField) { latest }
+    }
+
+    @Test
+    fun englishTypingOffersMostCommonCompletions() {
+        val (handler, _, suggestions) = englishHandler()
+        type("th", into = handler)
+        assertEquals(listOf("the", "that", "this"), suggestions())
+    }
+
+    @Test
+    fun capitalisedEnglishWordGetsCapitalisedSuggestions() {
+        val (handler, _, suggestions) = englishHandler()
+        handler.tapShift(nowMs = 0)
+        type("th", into = handler)
+        assertEquals(listOf("The", "That", "This"), suggestions())
+    }
+
+    @Test
+    fun pickingASuggestionReplacesTheWordAndAddsASpace() {
+        val (handler, textField, suggestions) = englishHandler()
+        type("hi wh", into = handler)
+
+        handler.selectEnglishSuggestion("what")
+
+        assertEquals("hi what ", textField.text)
+        assertTrue("a finished word leaves nothing to complete", suggestions().isEmpty())
+    }
+
+    @Test
+    fun spaceEndsTheWordAndClearsSuggestions() {
+        val (handler, _, suggestions) = englishHandler()
+        type("th", into = handler)
+        handler.sendSpace()
+        assertTrue(suggestions().isEmpty())
+    }
+
+    @Test
+    fun backspaceUpdatesSuggestions() {
+        val (handler, _, suggestions) = englishHandler()
+        type("thq", into = handler)
+        assertTrue(suggestions().isEmpty())
+        handler.sendBackspace()
+        assertEquals(listOf("the", "that", "this"), suggestions())
+    }
+
+    @Test
+    fun leavingEnglishClearsSuggestions() {
+        val (handler, _, suggestions) = englishHandler()
+        type("th", into = handler)
+        handler.toggleEnglish()
+        assertTrue(suggestions().isEmpty())
+    }
+
     @Test
     fun returnInEnglishModePerformsEditorActionWhenFieldDeclaresOne() {
         val (handler, textField) = makeHandler()

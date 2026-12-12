@@ -41,6 +41,7 @@ class KeyboardViewController: UIInputViewController {
     private var handler: KeyboardInputHandler!
     private var latestRenderState = KeyboardViewController.emptyRenderState
     private var latestRomanHint = ""
+    private var englishSuggestions: [String] = []
 
     // MARK: - Layout
 
@@ -225,6 +226,7 @@ class KeyboardViewController: UIInputViewController {
         handler?.onStripClear = nil
         handler?.onEnglishModeChanged = nil
         handler?.onShiftChanged = nil
+        handler?.onEnglishSuggestions = nil
 
         if let rootView {
             KeyboardResourceTeardown.releaseInteractions(in: rootView)
@@ -276,6 +278,11 @@ class KeyboardViewController: UIInputViewController {
             self.renderChrome(state: Self.emptyRenderState, romanHint: "")
         }
         handler.onShiftChanged = { [weak self] _ in self?.applyEnglishShift() }
+        handler.onEnglishSuggestions = { [weak self] words in
+            guard let self else { return }
+            self.englishSuggestions = words
+            self.renderChrome(state: self.latestRenderState, romanHint: self.latestRomanHint)
+        }
     }
 
     private func renderChrome(state: IosRenderState, romanHint: String) {
@@ -297,6 +304,10 @@ class KeyboardViewController: UIInputViewController {
         case .charPickQuickAccess:
             rootView?.showQuickAccess(charPickOnly: true) { [weak self] item in
                 self?.handler?.insertQuickAccess(item.commitText)
+            }
+        case .englishSuggestions:
+            rootView?.showEnglishSuggestions(englishSuggestions) { [weak self] word in
+                self?.handler?.selectEnglishSuggestion(word)
             }
         case .composition, .charPickCandidates:
             rootView?.render(state, romanHint: romanHint, keyboardState: keyboardState)
