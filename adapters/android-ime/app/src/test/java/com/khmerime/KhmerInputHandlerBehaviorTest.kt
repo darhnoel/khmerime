@@ -641,6 +641,61 @@ class KhmerInputHandlerBehaviorTest {
         )
     }
 
+    // Typing in Segment Edit Mode rewrites that segment inside the composition, so the
+    // roman in the field must be the session's whole roman, not the old roman with the
+    // new keys appended at the end ("khnhomtov" + "sok" -> "khnhomtovsok").
+    @Test
+    fun typingInSegmentEditModeRewritesTheSegmentInTheField() {
+        val (handler, textField) = makeHandler()
+        type("khnhomtov", into = handler)
+        var lastRendered: KhmerRenderState? = null
+        handler.onRender = { state -> lastRendered = state }
+        handler.focusSegment(0)
+        handler.focusSegment(0)
+        val sibling = lastRendered!!.segments[1].input
+
+        type("sok", into = handler)
+
+        val state = lastRendered!!
+        assertTrue("still editing the segment", state.segmentEditActive)
+        assertEquals("sok", state.segments[0].input)
+        assertEquals("sok$sibling", textField.text)
+    }
+
+    @Test
+    fun backspaceInSegmentEditModeDeletesFromTheEditedSegmentInTheField() {
+        val (handler, textField) = makeHandler()
+        type("khnhomtov", into = handler)
+        var lastRendered: KhmerRenderState? = null
+        handler.onRender = { state -> lastRendered = state }
+        handler.focusSegment(0)
+        handler.focusSegment(0)
+        val segments = lastRendered!!.segments
+        val edited = segments[0].input
+        val sibling = segments[1].input
+
+        handler.sendBackspace()
+
+        assertEquals(edited.dropLast(1), lastRendered!!.segments[0].input)
+        assertEquals(edited.dropLast(1) + sibling, textField.text)
+    }
+
+    @Test
+    fun enterAfterSegmentEditLeavesOnlyTheKhmerInTheField() {
+        val (handler, textField) = makeHandler()
+        type("khnhomtov", into = handler)
+        var lastRendered: KhmerRenderState? = null
+        handler.onRender = { state -> lastRendered = state }
+        handler.focusSegment(0)
+        handler.focusSegment(0)
+        type("sok", into = handler)
+        val khmer = lastRendered!!.segments.joinToString("") { it.output }
+
+        handler.sendReturn()
+
+        assertEquals(khmer, textField.text)
+    }
+
     @Test
     fun focusSegmentNavigatesBetweenSegmentsWithoutEnteringEditMode() {
         val (handler, _) = makeHandler()

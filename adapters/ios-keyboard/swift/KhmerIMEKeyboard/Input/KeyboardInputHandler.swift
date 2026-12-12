@@ -676,19 +676,20 @@ final class KeyboardInputHandler {
     // MARK: - Private
 
     private func render(_ state: IosRenderState) {
-        let wasEditActive = lastState?.segmentEditActive ?? false
         lastState = state
 
-        // On the transition into Segment Edit Mode, replace the proxy's roman
-        // buffer with just the edit segment's roman input so that subsequent
-        // backspaces and keystrokes operate at the correct cursor position.
-        if !wasEditActive && state.segmentEditActive,
+        // In Segment Edit Mode the field shows just the edit segment's roman, kept in
+        // step with the session: entering the mode swaps it in, and the first key
+        // replaces the segment's roman rather than appending to it.
+        if state.segmentEditActive,
            let editIndex = state.segmentEditIndex.map({ Int($0) }),
            editIndex < state.segments.count {
             let editRoman = state.segments[editIndex].input
-            for _ in romanBuffer { proxy.deleteBackward() }
-            proxy.insertText(editRoman)
-            romanBuffer = editRoman
+            if editRoman != romanBuffer {
+                for _ in romanBuffer { proxy.deleteBackward() }
+                proxy.insertText(editRoman)
+                romanBuffer = editRoman
+            }
         }
 
         onRender?(state, romanBuffer)
