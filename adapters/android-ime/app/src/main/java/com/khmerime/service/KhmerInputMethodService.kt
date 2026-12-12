@@ -1,5 +1,8 @@
 package com.khmerime.service
 
+import com.khmerime.views.QuickAccessRowView
+import com.khmerime.views.GlassColorSpec
+import android.content.res.Configuration
 import com.khmerime.input.InputConnectionProxy
 import com.khmerime.input.resolveEnterBehavior
 import com.khmerime.input.KhmerInputHandler
@@ -24,6 +27,7 @@ import com.khmerime.views.GlassKeyView
 import com.khmerime.views.KeyPreviewPopup
 import com.khmerime.views.PreeditStripView
 import com.khmerime.views.SuggestionChipView
+import com.khmerime.views.SuggestionStyle
 import com.khmerime.views.ViewPool
 import com.khmerime.R
 import android.graphics.Color
@@ -69,6 +73,7 @@ class KhmerInputMethodService : InputMethodService() {
     private var preeditStrip: PreeditStripView? = null
     private var systemBottomSpacer: View? = null
     private var candidateScroll: View? = null
+    private var quickAccessRow: QuickAccessRowView? = null
     private var showingIdleKhmerTray = false
     private var currentLayer = KeyboardLayer.Qwerty
 
@@ -81,8 +86,6 @@ class KhmerInputMethodService : InputMethodService() {
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.MATCH_PARENT,
                 ).apply {
-                    marginStart = 4.dp()
-                    marginEnd = 4.dp()
                     topMargin = 4.dp()
                     bottomMargin = 4.dp()
                 }
@@ -152,12 +155,16 @@ class KhmerInputMethodService : InputMethodService() {
         candidateChipPool.clear()
         applyWindowBlur()
         val root = layoutInflater.inflate(R.layout.keyboard, null)
-        root.setBackgroundColor(Color.TRANSPARENT)
+        // Tint over the window blur, like the iOS keyboard backdrop material.
+        val isDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        root.setBackgroundColor(GlassColorSpec.keyboardBackground(isDark))
         preeditStrip = root.findViewById<PreeditStripView>(R.id.preedit_strip).also { strip ->
             strip.onSegmentFocused = { index -> handler?.focusSegment(index) }
         }
         candidateStrip = root.findViewById(R.id.candidate_strip)
         candidateScroll = root.findViewById(R.id.candidate_scroll)
+        quickAccessRow = root.findViewById(R.id.quick_access_row)
         keyboardLayer = root.findViewById(R.id.keyboard_layer)
         keyPreviewPopup?.hideImmediately()
         keyPreviewPopup = KeyPreviewPopup(this)
@@ -313,7 +320,7 @@ class KhmerInputMethodService : InputMethodService() {
                 handler?.keyTouchBegan()
                 keyPreviewPopup?.show(it, it.previewLabel)
             }
-            view.onPreviewHide = { keyPreviewPopup?.hide() }
+            view.onPreviewHide = { keyPreviewPopup?.hide(view) }
         }
         view.layoutParams = LinearLayout.LayoutParams(
             0,
@@ -425,6 +432,13 @@ class KhmerInputMethodService : InputMethodService() {
             KhmerInputChromePresentation.Hidden -> View.GONE
             else -> View.VISIBLE
         }
+        // Idle marks draw as plain text over the (empty) candidate row; while
+        // composing, the suggestion chips own it.
+        quickAccessRow?.visibility = when (presentation) {
+            KhmerInputChromePresentation.QuickAccess,
+            KhmerInputChromePresentation.CharPickQuickAccess -> View.VISIBLE
+            else -> View.GONE
+        }
     }
 
     private fun resetSuggestCharacterSuggestions() {
@@ -479,7 +493,7 @@ class KhmerInputMethodService : InputMethodService() {
             alternatives.forEachIndexed { chipIndex, alternative ->
                 chips[chipIndex].update(
                     text = KeyboardPresentationSpec.candidateDisplayLabel(alternative.text),
-                    isSelected = false,
+                    style = SuggestionStyle.Phrase,
                     // ✦ marks a model-contributed phrase; red when unverified (ADR-0016), as on iOS.
                     fromModel = alternative.fromModel,
                     lexiconVerified = alternative.lexiconVerified,
@@ -494,7 +508,7 @@ class KhmerInputMethodService : InputMethodService() {
             candidates.forEachIndexed { index, candidate ->
                 chips[index].update(
                     text = KeyboardPresentationSpec.candidateDisplayLabel(candidate),
-                    isSelected = index == selectedIndex,
+                    style = SuggestionStyle.forCandidate(index, selectedIndex),
                     onClick = { handler?.selectCandidate(index) },
                 )
             }
@@ -516,15 +530,10 @@ class KhmerInputMethodService : InputMethodService() {
     private fun renderQuickAccessMarks() {
         showingIdleKhmerTray = true
         candidateScroll?.visibility = View.VISIBLE
-        val marks = QuickAccessSpec.marks
-        val chips = candidateChipPool.sync(marks.size)
-        marks.forEachIndexed { index, item ->
-            chips[index].update(
-                text = item.displayText,
-                isSelected = false,
-                onClick = { handler?.insertQuickAccess(item.commitText) },
-            )
-            chips[index].contentDescription = item.accessibilityLabel ?: item.displayText
+        candidateChipPool.sync(0)
+        quickAccessRow?.visibility = View.VISIBLE
+        quickAccessRow?.show(QuickAccessSpec.marks) { item ->
+            handler?.insertQuickAccess(item.commitText)
         }
         setCandidateInteractionEnabled(true)
     }

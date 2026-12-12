@@ -63,4 +63,12 @@ class GlassKeyPressAnimatorTest {
 
         assertEquals("squish must end at 0f after release", 0f, updates.last(), 0f)
     }
+
+    @Test
+    fun pressTimingsMatchIos() {
+        // iOS GlassKeyPressAnimator: press 40 ms, release 90 ms. A slower release
+        // trails the finger during fast typing.
+        assertEquals(40L, GlassKeyPressAnimator.PRESS_MS)
+        assertEquals(90L, GlassKeyPressAnimator.RELEASE_MS)
+    }
 }

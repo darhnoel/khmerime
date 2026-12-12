@@ -38,11 +38,13 @@ class BackspaceKeyView(
             MotionEvent.ACTION_DOWN -> {
                 capturePressedBounds(event)
                 performKeyPressHaptic()
+                isHeld = true
                 pressAnimator.press()
                 repeater.beginHold()
                 return true
             }
             MotionEvent.ACTION_UP -> {
+                isHeld = false
                 pressAnimator.release()
                 if (repeater.hasFired) {
                     onHoldEnd?.invoke()
@@ -55,6 +57,7 @@ class BackspaceKeyView(
             }
             MotionEvent.ACTION_CANCEL -> {
                 clearPressedBounds()
+                isHeld = false
                 pressAnimator.release()
                 if (repeater.hasFired) onHoldEnd?.invoke()
                 repeater.endHold()

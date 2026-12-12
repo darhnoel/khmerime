@@ -17,23 +17,34 @@
         android:visibility="invisible"
         android:background="@android:color/transparent" />
 
-    <!-- Candidate strip -->
-    <HorizontalScrollView
-        android:id="@+id/candidate_scroll"
+    <!-- Candidate row: suggestion chips while typing, plain marks when idle -->
+    <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:visibility="invisible"
-        android:background="@android:color/transparent"
-        android:fillViewport="true"
-        android:scrollbars="none">
+        android:layout_height="wrap_content">
 
-        <LinearLayout
-            android:id="@+id/candidate_strip"
-            android:orientation="horizontal"
-            android:layout_width="wrap_content"
+        <HorizontalScrollView
+            android:id="@+id/candidate_scroll"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:visibility="invisible"
+            android:background="@android:color/transparent"
+            android:fillViewport="true"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/candidate_strip"
+                android:orientation="horizontal"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:gravity="center_horizontal" />
+        </HorizontalScrollView>
+
+        <com.khmerime.views.QuickAccessRowView
+            android:id="@+id/quick_access_row"
+            android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:gravity="center_horizontal" />
-    </HorizontalScrollView>
+            android:visibility="gone" />
+    </FrameLayout>
 
     <LinearLayout
         android:id="@+id/keyboard_layer"
