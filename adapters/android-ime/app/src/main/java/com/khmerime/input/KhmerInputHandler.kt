@@ -14,7 +14,8 @@ package com.khmerime.input
 class KhmerInputHandler(
     private val proxy: TextProxy,
     private val session: KhmerImeSession,
-    private val dispatcher: KhmerDispatcher = QueuedDispatcher(),
+    // Shared by every handler on the same session, so session work stays in order across fields.
+    private val dispatcher: KhmerDispatcher,
     private val englishCompletions: (String) -> List<String> = { EnglishSuggest.completions(it) },
 ) {
 
@@ -61,6 +62,11 @@ class KhmerInputHandler(
     // landed yet.
     private var commitsInFlight = 0
 
+    // Roman that EN left in the field as text while a commit was still on its way. It sits where
+    // that commit's Khmer goes, so each landing moves it behind the Khmer with the letters typed
+    // since.
+    private var leftAsTextSince = ""
+
     var keyboardState: KeyboardState = KeyboardState.Qwerty
         private set
 
@@ -88,7 +94,11 @@ class KhmerInputHandler(
     // ── Lifecycle ─────────────────────────────────────────────────────────────
 
     fun focusIn() {
-        render(session.focusIn())
+        // Behind the previous field's work on the same session queue.
+        dispatcher.onSession {
+            val state = session.focusIn()
+            dispatcher.onMain { render(state) }
+        }
     }
 
     fun focusOut() {
@@ -163,9 +173,12 @@ class KhmerInputHandler(
 
     fun sendChar(ch: String) {
         if (keyboardState == KeyboardState.English) {
-            proxy.insertText(shift.apply(ch))
+            val text = shift.apply(ch)
             updateShift { shift.letterTyped() }
-            refreshEnglishSuggestions()
+            afterPendingCommits {
+                proxy.insertText(text)
+                refreshEnglishSuggestions()
+            }
             return
         }
         if (keyboardState == KeyboardState.SuggestCharacter) {
@@ -256,8 +269,10 @@ class KhmerInputHandler(
             return
         }
         if (keyboardState == KeyboardState.English) {
-            proxy.deleteBackward()
-            refreshEnglishSuggestions()
+            afterPendingCommits {
+                proxy.deleteBackward()
+                refreshEnglishSuggestions()
+            }
             return
         }
         trailingSpace = false
@@ -298,8 +313,10 @@ class KhmerInputHandler(
 
     fun backspaceHoldFired() {
         if (keyboardState == KeyboardState.English) {
-            proxy.deleteBackward()
-            refreshEnglishSuggestions()
+            afterPendingCommits {
+                proxy.deleteBackward()
+                refreshEnglishSuggestions()
+            }
             return
         }
         trailingSpace = false
@@ -334,8 +351,10 @@ class KhmerInputHandler(
 
     fun sendSpace() {
         if (keyboardState == KeyboardState.English) {
-            proxy.insertText(" ")
-            refreshEnglishSuggestions()
+            afterPendingCommits {
+                proxy.insertText(" ")
+                refreshEnglishSuggestions()
+            }
             return
         }
         if (keyboardState == KeyboardState.SuggestCharacter) {
@@ -352,8 +371,10 @@ class KhmerInputHandler(
             // Passthrough mode still honors the field's Editor Action, so Enter
             // searches/sends rather than dropping a newline (which a single-line
             // field renders as a space — the Google Search bug).
-            performEnterTerminal()
-            refreshEnglishSuggestions()
+            afterPendingCommits {
+                performEnterTerminal()
+                refreshEnglishSuggestions()
+            }
             return
         }
         if (keyboardState == KeyboardState.SuggestCharacter) {
@@ -442,10 +463,12 @@ class KhmerInputHandler(
     // Tapping an English suggestion: replace the word being typed with it, then a space.
     fun selectEnglishSuggestion(word: String) {
         if (keyboardState != KeyboardState.English) return
-        val typed = EnglishSuggest.currentWord(proxy.textBeforeCursor ?: "")
-        if (typed.isNotEmpty()) proxy.deleteBackward(typed.length)
-        proxy.insertText("$word ")
-        refreshEnglishSuggestions()
+        afterPendingCommits {
+            val typed = EnglishSuggest.currentWord(proxy.textBeforeCursor ?: "")
+            if (typed.isNotEmpty()) proxy.deleteBackward(typed.length)
+            proxy.insertText("$word ")
+            refreshEnglishSuggestions()
+        }
     }
 
     fun toggleEnglish() {
@@ -455,6 +478,7 @@ class KhmerInputHandler(
                 dispatcher.onSession { session.processEnter() }
                 // The roman stays in the field as literal text, with the caret after it.
                 moveCaretToRomanEnd()
+                if (commitsInFlight > 0) leftAsTextSince += romanBuffer
                 romanBuffer = ""
                 trailingSpace = false
                 transitionTo(KeyboardState.English)
@@ -603,29 +627,38 @@ class KhmerInputHandler(
         lastState = null
         commitsInFlight++
         dispatcher.onSession {
-            if (decode) session.recomputeNow()
-            val state = session.processEnter()
-            dispatcher.onMain {
-                commitsInFlight--
-                val khmer = if (state.segments.isEmpty()) {
-                    state.commitText ?: ""
-                } else {
-                    state.segments.joinToString(separator = "") { it.output }
-                }
-                // Letters typed since the commit went into the field first; the Khmer belongs
-                // before them.
-                val typedSince = romanBuffer
-                if (typedSince.isNotEmpty()) proxy.deleteBackward(typedSince.length)
-                if (khmer.isNotEmpty()) proxy.insertText(khmer)
-                if (suffix != null) proxy.insertText(suffix)
-                if (typedSince.isNotEmpty()) {
-                    proxy.insertText(typedSince)
-                } else {
-                    render(state)
-                }
-                if (keyboardState == KeyboardState.Panel) transitionTo(KeyboardState.Qwerty)
+            var state: KhmerRenderState? = null
+            try {
+                if (decode) session.recomputeNow()
+                state = session.processEnter()
+            } finally {
+                // A commit that fails still leaves the queue, so later edits stop waiting for it.
+                val landed = state
+                dispatcher.onMain { landCommit(landed, suffix) }
             }
         }
+    }
+
+    // A commit's Khmer (then `suffix`) goes into the field; null when the commit failed.
+    private fun landCommit(state: KhmerRenderState?, suffix: String?) {
+        commitsInFlight--
+        if (state != null) {
+            val khmer = if (state.segments.isEmpty()) {
+                state.commitText ?: ""
+            } else {
+                state.segments.joinToString(separator = "") { it.output }
+            }
+            // Text typed since the commit went into the field first; the Khmer belongs before it.
+            val typedSince = leftAsTextSince + romanBuffer
+            if (typedSince.isNotEmpty()) proxy.deleteBackward(typedSince.length)
+            if (khmer.isNotEmpty()) proxy.insertText(khmer)
+            if (suffix != null) proxy.insertText(suffix)
+            if (typedSince.isNotEmpty()) proxy.insertText(typedSince)
+            // A new composition keeps its own strip.
+            if (romanBuffer.isEmpty()) render(state)
+            if (keyboardState == KeyboardState.Panel) transitionTo(KeyboardState.Qwerty)
+        }
+        if (commitsInFlight == 0) leftAsTextSince = ""
     }
 
     // Runs a field edit outside the roman after every commit still on its way, so the field

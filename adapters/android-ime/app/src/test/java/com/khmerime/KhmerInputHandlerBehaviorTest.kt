@@ -148,6 +148,8 @@ class KhmerInputHandlerBehaviorTest {
     fun sendCharRunsSessionWorkThroughInjectedDispatcher() {
         val recorder = RecordingDispatcher()
         val (handler, _) = makeHandler(dispatcher = recorder)
+        recorder.onSessionCalls = 0                      // focusIn's own session work
+        recorder.onMainCalls = 0
 
         handler.sendChar("n")
 
@@ -603,6 +605,8 @@ class KhmerInputHandlerBehaviorTest {
     fun backspaceHoldEndedWithNoPendingTicksIsNoOp() {
         val recorder = RecordingDispatcher()
         val (handler, _) = makeHandler(dispatcher = recorder)
+        recorder.onSessionCalls = 0                      // focusIn's own session work
+        recorder.onMainCalls = 0
 
         handler.backspaceHoldEnded()
 
@@ -770,6 +774,93 @@ class KhmerInputHandlerBehaviorTest {
         dispatcher.drain()
 
         assertEquals("ka", target?.roman)
+    }
+
+    @Test
+    fun englishTypedBeforeTheCommitLandsGoesAfterTheKhmer() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        type("khnhom", into = handler)
+        handler.sendSpace()
+        handler.toggleEnglish()
+        type("abc", into = handler)
+
+        dispatcher.drain()
+
+        assertEquals("ខ្ញុំ abc", textField.text)
+    }
+
+    @Test
+    fun englishBackspaceBeforeTheCommitLandsDeletesTheSpace() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        type("khnhom", into = handler)
+        handler.sendSpace()
+        handler.toggleEnglish()
+        handler.sendBackspace()
+
+        dispatcher.drain()
+
+        assertEquals("ខ្ញុំ", textField.text)
+    }
+
+    @Test
+    fun romanLeftByEnglishBeforeTheCommitLandsStaysAfterTheKhmer() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        type("khnhom", into = handler)
+        handler.sendSpace()
+        type("tov", into = handler)
+        handler.toggleEnglish()
+
+        dispatcher.drain()
+
+        assertEquals("ខ្ញុំ tov", textField.text)
+    }
+
+    @Test
+    fun backToKhmerBeforeTheCommitLandsComposesOnlyTheNewWord() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        type("khnhom", into = handler)
+        handler.sendSpace()
+        type("tov", into = handler)
+        handler.toggleEnglish()
+        handler.toggleEnglish()
+        type("ka", into = handler)
+
+        dispatcher.drain()
+
+        assertEquals("ខ្ញុំ tovka", textField.text)
+        var target: com.khmerime.input.SpellTarget? = null
+        handler.spellTarget { target = it }
+        dispatcher.drain()
+        assertEquals("ka", target?.roman)
+    }
+
+    // The service builds a handler per field around one session and one session queue, so
+    // the old field's reset runs before the next field's keys.
+    @Test
+    fun theNextFieldKeepsItsWordWhenTheOldFieldResetIsStillQueued() {
+        val dispatcher = QueuedTestDispatcher()
+        val session = KhmerImeSession()
+        val oldField = InMemoryTextProxy()
+        val old = KhmerInputHandler(oldField, session, dispatcher)
+        old.focusIn()
+        type("nhom", into = old)
+        old.focusOut()
+        val newField = InMemoryTextProxy()
+        val next = KhmerInputHandler(newField, session, dispatcher)
+        next.focusIn()
+        type("ka", into = next)
+
+        dispatcher.drain()
+
+        var target: com.khmerime.input.SpellTarget? = null
+        next.spellTarget { target = it }
+        dispatcher.drain()
+        assertEquals("ka", target?.roman)
+        assertEquals("ka", newField.text)
     }
 
     @Test

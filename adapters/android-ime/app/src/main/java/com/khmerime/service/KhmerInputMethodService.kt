@@ -15,7 +15,9 @@ import com.khmerime.input.SmartModePreference
 import com.khmerime.input.KeyboardAppearance
 import com.khmerime.input.KeyboardAppearancePreference
 import com.khmerime.views.keyboardContext
+import com.khmerime.input.KhmerDispatcher
 import com.khmerime.input.KhmerImeSession
+import com.khmerime.input.QueuedDispatcher
 import com.khmerime.input.KhmerRenderState
 import com.khmerime.input.KeyboardState
 import com.khmerime.input.ShiftState
@@ -142,9 +144,10 @@ class KhmerInputMethodService : InputMethodService() {
         ensureSession({ s ->
             // still focused on the same editor?
             val ic = currentInputConnection ?: return@ensureSession
-            s.setModelMode(SmartModePreference.isEnabled(this))
+            val smart = SmartModePreference.isEnabled(this)
+            sessionDispatcher.onSession { s.setModelMode(smart) }
             val proxy = InputConnectionProxy(ic)
-            handler = KhmerInputHandler(proxy, s).also { h ->
+            handler = KhmerInputHandler(proxy, s, sessionDispatcher).also { h ->
                 h.enterBehavior = resolveEnterBehavior(info.imeOptions, info.inputType)
                 h.onRender = ::renderState
                 h.onPendingDecode = ::renderPendingDecode
@@ -498,6 +501,10 @@ class KhmerInputMethodService : InputMethodService() {
         //      main thread. Building it off-thread lets the keyboard open
         //      instantly; onStartInput wires the handler once the session lands.
         @Volatile private var sharedSession: KhmerImeSession? = null
+
+        // The one queue for the shared session's work. Every handler gets it, so an old field's
+        // queued reset runs before the next field's focus and keys.
+        private val sessionDispatcher: KhmerDispatcher by lazy { QueuedDispatcher() }
         private val sessionWaiters = java.util.concurrent.CopyOnWriteArrayList<(KhmerImeSession) -> Unit>()
 
         // Kick the build once, off the main thread. Idempotent.
