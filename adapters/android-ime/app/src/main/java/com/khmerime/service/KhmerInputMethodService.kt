@@ -563,7 +563,7 @@ class KhmerInputMethodService : InputMethodService() {
             candidateChipPool.sync(0)
             showingIdleKhmerTray = false
         }
-        preeditStrip?.showPendingRoman(roman)
+        preeditStrip?.showPendingRoman(roman, handler?.romanCursor)
         // Don't shrink the chrome mid-composition. The real decode alternates between
         // StripOnly and StripAndCandidate. Reserve both rows immediately so a decode
         // cannot add the candidate row while another fast tap is still held.
@@ -598,7 +598,7 @@ class KhmerInputMethodService : InputMethodService() {
             presentation == KhmerInputChromePresentation.EnglishSuggestions
         ) return
 
-        preeditStrip?.render(state, romanHint)
+        preeditStrip?.render(state, romanHint, handler?.romanCursor)
 
         if (candidateStrip == null) return
         if (KeyboardPresentationSpec.showsPhraseWheel(keyboardState, state)) {

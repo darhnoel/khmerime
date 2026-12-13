@@ -60,8 +60,24 @@ object KeyboardPresentationSpec {
         val parts = state.segments.mapIndexed { i, seg ->
             if (i == editIndex) "[${seg.input}]" else seg.input
         }
-        val joined = parts.joinToString(" · ")
+        val joined = parts.joinToString(ROMAN_ROW_SEPARATOR)
         return if (state.segmentEditActive) "✏ $joined" else joined
+    }
+
+    // Where the roman cursor's caret goes in romanRowText: a char offset into that text. The
+    // cursor counts roman letters only, so each " · " before it adds to the offset; a cursor on a
+    // segment boundary sits after the letter it follows. Null when there is no cursor, in Segment
+    // Edit Mode, or when the cursor is past the roman the row shows.
+    fun romanRowCaretOffset(state: KhmerRenderState, romanBuffer: String, cursor: Int?): Int? {
+        if (cursor == null || cursor < 0 || state.segmentEditActive) return null
+        if (state.segments.isEmpty()) return if (cursor <= romanBuffer.length) cursor else null
+        var start = 0
+        state.segments.forEachIndexed { i, seg ->
+            val end = start + seg.input.length
+            if (cursor <= end) return cursor + i * ROMAN_ROW_SEPARATOR.length
+            start = end
+        }
+        return null
     }
 
     // True when the reading the strip shows is a saved personal word, so the strip draws its ★
@@ -114,6 +130,7 @@ object KeyboardPresentationSpec {
     fun candidateDisplayLabel(candidate: String): String =
         if (candidate.firstOrNull() == COENG_SIGN) "$DOTTED_CIRCLE$candidate" else candidate
 
+    private const val ROMAN_ROW_SEPARATOR = " · "
     private const val COENG_SIGN = '្'
     private const val DOTTED_CIRCLE = "◌"
 
