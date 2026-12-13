@@ -7,6 +7,8 @@ import com.khmerime.input.KhmerInputHandler
 import com.khmerime.input.KhmerImeSession
 import com.khmerime.input.KhmerRenderState
 import com.khmerime.input.KeyboardState
+import com.khmerime.input.NextWordKind
+import com.khmerime.input.NextWordRow
 import com.khmerime.input.ShiftState
 import com.khmerime.input.SynchronousDispatcher
 import org.junit.Assert.*
@@ -24,9 +26,9 @@ class KhmerInputHandlerBehaviorTest {
 
     private fun makeHandler(
         dispatcher: KhmerDispatcher = SynchronousDispatcher(),
+        session: KhmerImeSession = KhmerImeSession(),
     ): Pair<KhmerInputHandler, InMemoryTextProxy> {
         val textField = InMemoryTextProxy()
-        val session = KhmerImeSession()
         val handler = KhmerInputHandler(textField, session, dispatcher)
         handler.focusIn()
         return Pair(handler, textField)
@@ -1676,5 +1678,136 @@ class KhmerInputHandlerBehaviorTest {
 
         assertTrue(called)
         assertEquals("nothing is composing any more, so ✎ opens nothing", null, target)
+    }
+
+    // ── Next-word row ─────────────────────────────────────────────────────────
+
+    private class RowHandler(
+        val handler: KhmerInputHandler,
+        val textField: InMemoryTextProxy,
+        val session: KhmerImeSession,
+        val rows: MutableList<NextWordRow>,
+    )
+
+    private fun rowHandler(session: KhmerImeSession = KhmerImeSession()): RowHandler {
+        val (handler, textField) = makeHandler(session = session)
+        val rows = mutableListOf<NextWordRow>()
+        handler.onNextWordRow = { rows.add(it) }
+        return RowHandler(handler, textField, session, rows)
+    }
+
+    @Test
+    fun commit_emitsNextWordRow_forCommittedWord() {
+        val h = rowHandler()
+        type("khnhom", into = h.handler)
+
+        h.handler.sendSpace()
+
+        val row = h.rows.last()
+        assertEquals(NextWordKind.Next, row.kind)
+        assertTrue("row after ខ្ញុំ: ${row.items}", row.items.any { it.text == "ចង់" })
+    }
+
+    @Test
+    fun acceptPrediction_afterSpaceCommit_joinsWithoutSpace() {
+        val h = rowHandler()
+        type("khnhom", into = h.handler)
+        h.handler.sendSpace()
+        val rowsBefore = h.rows.size
+
+        h.handler.acceptPrediction("ទៅ")
+
+        assertEquals("ខ្ញុំទៅ", h.textField.text)
+        assertTrue("accepting emits the row after the word", h.rows.size > rowsBefore)
+    }
+
+    @Test
+    fun acceptPrediction_queuedBehindCommit_landsAfterTheCommittedWord() {
+        val dispatcher = QueuedTestDispatcher()
+        val session = KhmerImeSession()
+        val (handler, textField) = makeHandler(dispatcher, session)
+        dispatcher.drain()
+        type("khnhom", into = handler)
+
+        handler.sendSpace()
+        handler.acceptPrediction("ទៅ")
+        dispatcher.drain()
+
+        assertEquals("ខ្ញុំទៅ", textField.text)
+    }
+
+    @Test
+    fun spaceWhilePredictionsShow_typesSpace() {
+        val h = rowHandler()
+        type("khnhom", into = h.handler)
+        h.handler.sendSpace()
+
+        h.handler.sendSpace()
+
+        assertTrue("Space types a space: '${h.textField.text}'", h.textField.text.endsWith(" "))
+        assertEquals("no prediction goes in", "ខ្ញុំ", h.textField.text.trimEnd())
+
+        h.handler.sendReturn()
+
+        assertTrue("Enter types a newline: '${h.textField.text}'", h.textField.text.endsWith("\n"))
+    }
+
+    @Test
+    fun committedAndAcceptedWords_areLearned() {
+        val h = rowHandler()
+        type("khnhom", into = h.handler)
+        h.handler.sendSpace()
+
+        h.handler.acceptPrediction("ទៅ")
+
+        assertTrue(h.session.learnedWordsTsv(), h.session.learnedWordsTsv().contains("\tទៅ\t"))
+    }
+
+    @Test
+    fun passwordField_commit_learnsNothing() {
+        val h = rowHandler()
+        h.handler.setLearningEnabled(false)
+        type("khnhom", into = h.handler)
+        h.handler.sendSpace()
+
+        h.handler.acceptPrediction("ទៅ")
+
+        assertEquals("", h.session.learnedWordsTsv())
+    }
+
+    @Test
+    fun caretMovedAfterWord_refreshesRowForThatWord() {
+        val h = rowHandler()
+        h.textField.insertText("សួស្តីខ្ញុំ")
+        h.rows.clear()
+
+        h.handler.externalTextDidChange()
+
+        assertEquals(NextWordKind.Next, h.rows.last().kind)
+    }
+
+    @Test
+    fun emptyField_focus_emitsWaysToStart() {
+        val h = rowHandler()
+
+        h.handler.focusIn()
+
+        assertEquals(NextWordKind.Start, h.rows.last().kind)
+    }
+
+    @Test
+    fun modelModeSwitch_keepsLearnedPairs() {
+        val session = KhmerImeSession()
+        val learned = "p\tខ្ញុំ\tទៅ\t3\n"
+        session.setLearnedWords(learned)
+        session.setLearningEnabled(false)
+
+        session.setModelMode(true)
+
+        assertEquals("the rebuilt session keeps the learned pairs", learned, session.learnedWordsTsv())
+        val h = rowHandler(session)
+        type("khnhom", into = h.handler)
+        h.handler.sendSpace()
+        assertEquals("the rebuilt session keeps learning off", learned, session.learnedWordsTsv())
     }
 }

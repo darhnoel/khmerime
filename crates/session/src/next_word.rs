@@ -146,6 +146,11 @@ impl ImeSession {
         self.learning_enabled = enabled;
     }
 
+    /// Whether commits and accepted predictions learn.
+    pub fn learning_enabled(&self) -> bool {
+        self.learning_enabled
+    }
+
     /// The next-word row for the stored context.
     pub fn next_word_row(&self) -> NextWordRow {
         match self.next_word_context.as_deref() {

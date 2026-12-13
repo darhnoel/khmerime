@@ -183,10 +183,15 @@ fn set_model_mode(session: &mut ImeSession, smart: bool) {
     if session.visible_refiner_active() == smart {
         return;
     }
-    // Saved personal words belong to the person, not the engine: carry them into the new session.
+    // Saved personal words, the learned words and the field's learning setting belong to the
+    // person, not the engine: carry them into the new session.
     let personal_words = session.personal_words().to_vec();
+    let learned_words = session.learned_words_tsv();
+    let learning_enabled = session.learning_enabled();
     *session = build_session(smart);
     session.set_personal_words(personal_words);
+    session.set_learned_words(&learned_words);
+    session.set_learning_enabled(learning_enabled);
 }
 
 /// Debounced model refine: re-decode the composition with the Model-mode visible refiner, OFF the
@@ -1090,6 +1095,19 @@ mod tests {
         assert_eq!(s.personal_words(), words.as_slice());
         set_model_mode(&mut s, false);
         assert_eq!(s.personal_words(), words.as_slice());
+    }
+
+    #[test]
+    fn set_model_mode_keeps_learned_words_and_learning_setting() {
+        let mut s = build_session(false);
+        let learned = "h\tខ្ញុំ\t2\np\tខ្ញុំ\tទៅ\t3\n";
+        s.set_learned_words(learned);
+        s.set_learning_enabled(false);
+
+        set_model_mode(&mut s, true);
+
+        assert_eq!(s.learned_words_tsv(), learned);
+        assert!(!s.learning_enabled());
     }
 
     #[test]

@@ -8,6 +8,9 @@ import com.khmerime.input.InputConnectionProxy
 import com.khmerime.input.resolveEnterBehavior
 import com.khmerime.input.KhmerInputHandler
 import com.khmerime.input.KhmerSpellEditor
+import com.khmerime.input.LearnedWordsStore
+import com.khmerime.input.LearningPolicy
+import com.khmerime.input.NextWordRow
 import com.khmerime.input.PersonalWordsStore
 import com.khmerime.input.SpellSnapshot
 import com.khmerime.input.SpellTarget
@@ -104,6 +107,10 @@ class KhmerInputMethodService : InputMethodService() {
     private val personalWords by lazy { PersonalWordsStore(filesDir) }
     private var spelling: Spelling? = null
 
+    // Learned words (filesDir/learned_words.tsv) and the next-word row the handler emitted last.
+    private val learnedWords by lazy { LearnedWordsStore(filesDir) }
+    private var nextWordRow: NextWordRow? = null
+
     private class Spelling(val target: SpellTarget, val editor: KhmerSpellEditor, val keys: SpellKeyAreaView) {
         var snapshot: SpellSnapshot = editor.snapshot()
         // A line the strip shows in place of the roman (a failed Save); the next edit clears it.
@@ -146,6 +153,7 @@ class KhmerInputMethodService : InputMethodService() {
             val ic = currentInputConnection ?: return@ensureSession
             val smart = SmartModePreference.isEnabled(this)
             sessionDispatcher.onSession { s.setModelMode(smart) }
+            syncLearnedWords(s)
             val proxy = InputConnectionProxy(ic)
             handler = KhmerInputHandler(proxy, s, sessionDispatcher).also { h ->
                 h.enterBehavior = resolveEnterBehavior(info.imeOptions, info.inputType)
@@ -155,6 +163,8 @@ class KhmerInputMethodService : InputMethodService() {
                 h.onSuggestCharacterReset = ::resetSuggestCharacterSuggestions
                 h.onShiftChange = { relabelKeyboardLayer() }
                 h.onEnglishSuggestions = ::renderEnglishSuggestions
+                h.onNextWordRow = ::storeNextWordRow
+                h.setLearningEnabled(LearningPolicy.allowsLearning(info.inputType, info.imeOptions))
                 h.focusIn()
             }
             syncPersonalWords()
@@ -168,6 +178,7 @@ class KhmerInputMethodService : InputMethodService() {
         leaveSpellMode()
         handler?.focusOut()
         handler = null
+        saveLearnedWords()
         super.onFinishInput()
     }
 
@@ -249,6 +260,42 @@ class KhmerInputMethodService : InputMethodService() {
             null
         } ?: return
         h.setPersonalWords(PersonalWordsStore.serialize(words))
+    }
+
+    // Hand the shared session the learned words when the file changed since this service last
+    // looked (first look included; the app's Forget card may have edited it).
+    private fun syncLearnedWords(s: KhmerImeSession) {
+        val tsv = try {
+            learnedWords.loadIfChanged()
+        } catch (_: java.io.IOException) {
+            null
+        } ?: return
+        sessionDispatcher.onSession { s.setLearnedWords(tsv) }
+    }
+
+    // Write the learned words when they changed since the last write. A file changed on disk
+    // since the last look (the Forget card) wins: the session takes its contents instead.
+    private fun saveLearnedWords() {
+        val s = sharedSession ?: return
+        sessionDispatcher.onSession {
+            if (!s.takeLearnedChanged()) return@onSession
+            val tsv = s.learnedWordsTsv()
+            sessionDispatcher.onMain {
+                val current = try {
+                    learnedWords.save(tsv)
+                } catch (_: java.io.IOException) {
+                    null
+                } ?: return@onMain
+                sessionDispatcher.onSession { s.setLearnedWords(current) }
+            }
+        }
+    }
+
+    // Keeps the latest row for the candidate row. A row follows each commit, accepted word and
+    // caret move, so the learned words are written here too.
+    private fun storeNextWordRow(row: NextWordRow) {
+        nextWordRow = row
+        saveLearnedWords()
     }
 
     private fun resolveKeyboardDark(): Boolean = KeyboardAppearancePreference.get(this).isDark(systemDark())

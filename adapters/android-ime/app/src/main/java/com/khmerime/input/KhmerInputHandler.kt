@@ -94,6 +94,10 @@ class KhmerInputHandler(
     var onEnglishSuggestions: ((List<String>) -> Unit)? = null
     val shiftState: ShiftState get() = shift.state
 
+    // The next-word row: after each commit and accepted prediction, on focus, and when the caret
+    // moves with nothing composing.
+    var onNextWordRow: ((NextWordRow) -> Unit)? = null
+
     // ── Lifecycle ─────────────────────────────────────────────────────────────
 
     fun focusIn() {
@@ -102,6 +106,7 @@ class KhmerInputHandler(
             val state = session.focusIn()
             dispatcher.onMain { render(state) }
         }
+        refreshNextWordRow()
     }
 
     fun focusOut() {
@@ -116,8 +121,12 @@ class KhmerInputHandler(
     // roman buffer but the text before the cursor no longer ends with it, the
     // field was cleared/changed outside the keyboard: reset the composition and
     // clear the suggestion strip. Mirrors iOS KeyboardInputHandler.textDidChange.
+    // With nothing composing, the caret may have moved to another word: the next-word row follows.
     fun externalTextDidChange() {
-        if (romanBuffer.isEmpty()) return
+        if (romanBuffer.isEmpty()) {
+            refreshNextWordRow()
+            return
+        }
         // The app's caret sits at the roman cursor, so if the field wasn't changed externally the
         // roman before the cursor ends the text before the caret and the rest starts the text
         // after it. A field that cannot report the text after the caret gets the first check only.
@@ -604,6 +613,45 @@ class KhmerInputHandler(
         }
     }
 
+    // ── Next-word row ─────────────────────────────────────────────────────────
+
+    // Recomputes the row from the text before the caret (focus, a moved caret, an edit outside
+    // the keyboard) and emits it. The text is read once the commits on their way have landed.
+    fun refreshNextWordRow() {
+        afterPendingCommits {
+            val text = proxy.textBeforeCursor ?: ""
+            dispatcher.onSession {
+                val row = session.nextWordRowForText(text)
+                dispatcher.onMain { emitNextWordRow(row) }
+            }
+        }
+    }
+
+    // The person tapped `word` in the row. A space the keyboard typed after the last word goes
+    // first, so the words join; the session learns the word and the row after it is emitted.
+    // Runs on the session queue behind every keystroke and lands in the field like a commit.
+    fun acceptPrediction(word: String) {
+        if (romanBuffer.isNotEmpty()) return
+        val joinsPrevious = trailingSpace
+        trailingSpace = false
+        commitsInFlight++
+        val commit = ++commitsIssued
+        dispatcher.onSession {
+            var row: NextWordRow? = null
+            try {
+                row = session.acceptPrediction(word)
+            } finally {
+                val landed = row
+                dispatcher.onMain { landPrediction(commit, word, joinsPrevious, landed) }
+            }
+        }
+    }
+
+    // Off for fields that must not teach the keyboard (see LearningPolicy).
+    fun setLearningEnabled(enabled: Boolean) {
+        dispatcher.onSession { session.setLearningEnabled(enabled) }
+    }
+
     // Draw the last state again (spell mode closed without a change).
     fun rerender() {
         onRender?.invoke(lastState ?: KhmerRenderState())
@@ -632,20 +680,24 @@ class KhmerInputHandler(
         val commit = ++commitsIssued
         dispatcher.onSession {
             var state: KhmerRenderState? = null
+            var row: NextWordRow? = null
             try {
                 if (decode) session.recomputeNow()
                 state = session.processEnter()
+                row = session.nextWordRow()
             } finally {
                 // A commit that fails still leaves the queue, so later edits stop waiting for it.
                 val landed = state
-                dispatcher.onMain { landCommit(commit, landed, suffix) }
+                val landedRow = row
+                dispatcher.onMain { landCommit(commit, landed, suffix, landedRow) }
             }
         }
     }
 
-    // Commit number `commit` lands: its Khmer (then `suffix`) goes into the field; `state` is null
-    // when the commit failed. Commits land in the order they were issued.
-    private fun landCommit(commit: Int, state: KhmerRenderState?, suffix: String?) {
+    // Commit number `commit` lands: its Khmer (then `suffix`) goes into the field, then the
+    // next-word row after it is emitted; `state` is null when the commit failed. Commits land in
+    // the order they were issued.
+    private fun landCommit(commit: Int, state: KhmerRenderState?, suffix: String?, row: NextWordRow?) {
         commitsInFlight--
         if (state != null) {
             val khmer = if (state.segments.isEmpty()) {
@@ -665,6 +717,26 @@ class KhmerInputHandler(
         }
         // Text left after this commit's place has no commit before it to wait for any more.
         leftAsText.removeAll { it.first <= commit }
+        if (row != null) emitNextWordRow(row)
+    }
+
+    // Accepted prediction number `commit` lands: the keyboard's space before it goes when
+    // `joinsPrevious`, then `word` goes in before the text typed since; `row` is null when the
+    // session failed.
+    private fun landPrediction(commit: Int, word: String, joinsPrevious: Boolean, row: NextWordRow?) {
+        commitsInFlight--
+        val typedSince = leftAsText.joinToString("") { it.second } + romanBuffer
+        if (typedSince.isNotEmpty()) proxy.deleteBackward(typedSince.length)
+        if (joinsPrevious && proxy.textBeforeCursor?.endsWith(" ") == true) proxy.deleteBackward()
+        proxy.insertText(word)
+        if (typedSince.isNotEmpty()) proxy.insertText(typedSince)
+        leftAsText.removeAll { it.first <= commit }
+        if (row != null) emitNextWordRow(row)
+    }
+
+    // The row belongs to the idle keyboard; a composition started since keeps its own strip.
+    private fun emitNextWordRow(row: NextWordRow) {
+        if (romanBuffer.isEmpty()) onNextWordRow?.invoke(row)
     }
 
     // Runs a field edit outside the roman after every commit still on its way, so the field
