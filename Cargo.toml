@@ -4,6 +4,7 @@ members = [
   "crates/core",
   "crates/khmerime_config",
   "crates/session",
+  "crates/spell",
   "adapters/linux-ibus",
   "adapters/macos-imk",
   "adapters/windows-tsf",
