@@ -35,10 +35,20 @@ object SavedWordsFilter {
     fun canSave(roman: String, khmer: String): Boolean =
         clean(roman).isNotEmpty() && clean(khmer).isNotEmpty()
 
-    // A field as it goes into the file: what was typed, minus the tab and line breaks the
-    // file uses as separators, and minus spaces at the ends.
-    fun clean(text: String): String =
-        text.replace(Regex("[\\t\\r\\n]+"), " ").trim()
+    // A field as it goes into the file: what was typed, minus every space. A saved word never
+    // holds a space (Khmer has none between words, and the file uses tab and line breaks as
+    // separators). Same rule as the iOS SavedWordsFilter.clean.
+    fun clean(text: String): String = text.filterNot(::isSpace)
+
+    // Space separators (U+0020, no-break, ideographic, …), line and paragraph separators, tab and
+    // the other C0/C1 space controls, and the zero-width space. Zero-width joiner and non-joiner
+    // shape Khmer and stay.
+    fun isSpace(c: Char): Boolean = when (Character.getType(c)) {
+        Character.SPACE_SEPARATOR.toInt(),
+        Character.LINE_SEPARATOR.toInt(),
+        Character.PARAGRAPH_SEPARATOR.toInt() -> true
+        else -> c in '\u0009'..'\u000D' || c in '\u001C'..'\u001F' || c == '\u0085' || c == '\u200B'
+    }
 
     private fun rangeOf(start: Int, length: Int): IntRange? =
         if (start < 0) null else start until start + length

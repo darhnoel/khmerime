@@ -42,11 +42,23 @@ enum SavedWordsFilter {
         !clean(roman).isEmpty && !clean(khmer).isEmpty
     }
 
-    // A field as it goes into the file: what was typed, minus the tab and line breaks the file
-    // uses as separators, and minus spaces at the ends.
+    // A field as it goes into the file: what was typed, minus every space. A saved word never
+    // holds a space (Khmer has none between words, and the file uses tab and line breaks as
+    // separators). Same rule as the Android SavedWordsFilter.clean.
     static func clean(_ text: String) -> String {
-        text.replacingOccurrences(of: "[\\t\\r\\n]+", with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespaces)
+        String(String.UnicodeScalarView(text.unicodeScalars.filter { !isSpace($0) }))
+    }
+
+    // Space separators (U+0020, no-break, ideographic, …), line and paragraph separators, tab and
+    // the other C0/C1 space controls, and the zero-width space. Zero-width joiner and non-joiner
+    // shape Khmer and stay.
+    static func isSpace(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.properties.generalCategory {
+        case .spaceSeparator, .lineSeparator, .paragraphSeparator: return true
+        default: break
+        }
+        let value = scalar.value
+        return (0x09...0x0D).contains(value) || (0x1C...0x1F).contains(value) || value == 0x85 || value == 0x200B
     }
 
     private static func range(of query: String, in text: String, options: NSString.CompareOptions) -> Range<Int>? {

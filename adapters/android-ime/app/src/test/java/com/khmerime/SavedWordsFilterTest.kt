@@ -85,10 +85,24 @@ class SavedWordsFilterTest {
         assertFalse(SavedWordsFilter.canSave("  ", "ម៉ីលិ"))
     }
 
+    // A saved word never holds a space: every kind of space goes, the rest stays as typed.
     @Test
-    fun cleanRomanKeepsWhatWasTypedButNoTabsOrLineBreaks() {
+    fun cleanKeepsWhatWasTypedButNoSpaceOfAnyKind() {
         assertEquals("MeyLi", SavedWordsFilter.clean("MeyLi"))
-        assertEquals("mey li", SavedWordsFilter.clean(" mey\tli\n"))
+        assertEquals("meyli", SavedWordsFilter.clean(" mey\tli\n"))
+        assertEquals("meyli", SavedWordsFilter.clean("mey li\r\n"))
+        // No-break space, zero-width space, ideographic space, line separator.
+        assertEquals("ម៉ីលិ", SavedWordsFilter.clean("ម៉ី\u00A0លិ"))
+        assertEquals("ម៉ីលិ", SavedWordsFilter.clean("ម៉ី\u200Bលិ"))
+        assertEquals("ម៉ីលិ", SavedWordsFilter.clean("ម៉ី\u3000លិ\u2028"))
+        assertEquals("ម៉ីលិ", SavedWordsFilter.clean("ម៉ី លិ"))
+        // Zero-width joiner and non-joiner shape Khmer; they stay.
+        assertEquals("ក\u200Cខ\u200D", SavedWordsFilter.clean("ក\u200Cខ\u200D"))
+    }
+
+    @Test
+    fun doneRefusesAFieldOfOnlySpaces() {
+        assertFalse(SavedWordsFilter.canSave("meyli", "\u200B \u00A0"))
     }
 
     @Test

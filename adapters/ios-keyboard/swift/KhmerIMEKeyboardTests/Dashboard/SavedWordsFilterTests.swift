@@ -75,8 +75,21 @@ final class SavedWordsFilterTests: XCTestCase {
         XCTAssertFalse(SavedWordsFilter.canSave(roman: "  ", khmer: "ម៉ីលិ"))
     }
 
-    func testCleanRomanKeepsWhatWasTypedButNoTabsOrLineBreaks() {
+    // A saved word never holds a space: every kind of space goes, the rest stays as typed.
+    func testCleanKeepsWhatWasTypedButNoSpaceOfAnyKind() {
         XCTAssertEqual(SavedWordsFilter.clean("MeyLi"), "MeyLi")
-        XCTAssertEqual(SavedWordsFilter.clean(" mey\tli\n"), "mey li")
+        XCTAssertEqual(SavedWordsFilter.clean(" mey\tli\n"), "meyli")
+        XCTAssertEqual(SavedWordsFilter.clean("mey li\r\n"), "meyli")
+        // No-break space, zero-width space, ideographic space, line separator.
+        XCTAssertEqual(SavedWordsFilter.clean("ម៉ី\u{00A0}លិ"), "ម៉ីលិ")
+        XCTAssertEqual(SavedWordsFilter.clean("ម៉ី\u{200B}លិ"), "ម៉ីលិ")
+        XCTAssertEqual(SavedWordsFilter.clean("ម៉ី\u{3000}លិ\u{2028}"), "ម៉ីលិ")
+        XCTAssertEqual(SavedWordsFilter.clean("ម៉ី លិ"), "ម៉ីលិ")
+        // Zero-width joiner and non-joiner shape Khmer; they stay.
+        XCTAssertEqual(SavedWordsFilter.clean("ក\u{200C}ខ\u{200D}"), "ក\u{200C}ខ\u{200D}")
+    }
+
+    func testDoneRefusesAFieldOfOnlySpaces() {
+        XCTAssertFalse(SavedWordsFilter.canSave(roman: "meyli", khmer: "\u{200B} \u{00A0}"))
     }
 }
