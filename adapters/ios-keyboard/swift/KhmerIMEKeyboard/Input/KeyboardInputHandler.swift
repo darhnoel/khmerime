@@ -844,11 +844,15 @@ final class KeyboardInputHandler {
     // MARK: - Next-word row
 
     // The keyboard is about to show: learning follows the field (off in password and code fields),
-    // the learned words pick up any change on disk, and the row is computed for the caret.
+    // the learned words pick up any change on disk, and the row is computed for the caret. A file
+    // that changed (learned openers on a first look, a Forget-card clear) redraws the row once the
+    // session holds it.
     func keyboardWillAppear() {
         let allowed = proxy.allowsLearning
         dispatcher.onSession { [weak self] in self?.session.setLearningEnabled(allowed) }
-        learnedWords?.load(into: session, dispatcher: dispatcher)
+        learnedWords?.load(into: session, dispatcher: dispatcher) { [weak self] in
+            self?.refreshNextWordRow()
+        }
         refreshNextWordRow()
     }
 

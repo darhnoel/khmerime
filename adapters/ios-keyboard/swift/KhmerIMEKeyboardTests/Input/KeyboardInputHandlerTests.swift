@@ -1791,6 +1791,26 @@ final class KeyboardInputHandlerTests: XCTestCase {
         XCTAssertTrue(rows.all.isEmpty)
     }
 
+    func test_appear_afterTheFileLoads_rowListsTheLearnedOpenerFirst() {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("learned-words-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let writer = LearnedWordsStore(directory: dir)
+        _ = writer.load()
+        XCTAssertNil(writer.save("p\t<s>\t\(nextWord)\t9\n"))
+        let io = BlockQueue()
+        let (handler, _, rows) = makeNextWordHandler()
+        handler.learnedWords = LearnedWordsSync(store: LearnedWordsStore(directory: dir), io: io.run)
+
+        handler.keyboardWillAppear()
+        XCTAssertNotEqual(rows.last?.items.first?.text, nextWord, "the file is still on the file queue")
+        io.drain()
+
+        XCTAssertEqual(rows.last?.kind, .start)
+        XCTAssertEqual(rows.last?.items.first, IosNextWordItem(text: nextWord, learned: true),
+            "the row after the load lists the learned opener first; got \(String(describing: rows.last))")
+    }
+
     func test_commit_savesTheLearnedWordsOnTheFileQueue() throws {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("learned-words-\(UUID().uuidString)", isDirectory: true)

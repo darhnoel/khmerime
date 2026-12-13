@@ -64,6 +64,40 @@ final class LearnedWordsSyncTests: XCTestCase {
         XCTAssertTrue(io.blocks.isEmpty)
     }
 
+    func test_save_beforeTheFirstLoad_waitsForIt() throws {
+        let store = LearnedWordsStore(directory: dir)
+        _ = store.load()
+        XCTAssertNil(store.save("h\t\(firstWord)\t5\n"))
+        let io = BlockQueue()
+        let sync = LearnedWordsSync(store: LearnedWordsStore(directory: dir), io: io.run)
+        let session = learningSession()
+
+        sync.save(from: session, dispatcher: SynchronousDispatcher())
+        XCTAssertTrue(io.blocks.isEmpty, "nothing is written over a file the session has not read")
+
+        sync.load(into: session, dispatcher: SynchronousDispatcher())
+        io.drain()
+        XCTAssertEqual(session.learnedWordsTsv(), "h\t\(firstWord)\t5\n")
+        _ = session.acceptPrediction(firstWord)
+        sync.save(from: session, dispatcher: SynchronousDispatcher())
+        io.drain()
+        XCTAssertEqual(try fileText(store), session.learnedWordsTsv())
+        XCTAssertTrue(session.learnedWordsTsv().contains("h\t\(firstWord)\t6\n"), "the saved words build on the file's")
+    }
+
+    func test_load_reportsAnAdoptedFileOnMain() {
+        let writer = LearnedWordsStore(directory: dir)
+        _ = writer.load()
+        XCTAssertNil(writer.save("h\t\(firstWord)\t2\n"))
+        let sync = LearnedWordsSync(store: LearnedWordsStore(directory: dir), io: { $0() })
+        var adopted = 0
+
+        sync.load(into: KeyboardSession(), dispatcher: SynchronousDispatcher()) { adopted += 1 }
+        sync.load(into: KeyboardSession(), dispatcher: SynchronousDispatcher()) { adopted += 1 }
+
+        XCTAssertEqual(adopted, 1, "an unchanged file adopts nothing")
+    }
+
     func test_save_afterAnExternalClear_adoptsTheClear() throws {
         let store = LearnedWordsStore(directory: dir)
         let sync = LearnedWordsSync(store: store, io: { $0() })

@@ -11,6 +11,9 @@ import Foundation
 // KeyboardViewController). `kept` holds the session's learned words as of the last load or save,
 // and `carry` starts the new session from them, so learning survives the rebuild even when the
 // file cannot be written (no Full Access).
+//
+// Saves wait for the first load: until the session has read the file, its learned words lack
+// the file's, and writing them would replace the file.
 
 final class LearnedWordsSync {
 
@@ -21,6 +24,8 @@ final class LearnedWordsSync {
     private let io: (@escaping () -> Void) -> Void
     private let lock = NSLock()
     private var kept: String?
+    // The first load has finished (the file adopted, or found unchanged).
+    private var loaded = false
 
     init(
         store: LearnedWordsStore,
@@ -38,11 +43,24 @@ final class LearnedWordsSync {
     }
 
     // Hands the session the file when it changed since the store last looked (the first look
-    // included; the app's Forget card may have cleared it).
-    func load(into session: KeyboardSession, dispatcher: KeyboardDispatcher) {
+    // included; the app's Forget card may have cleared it). `adopted` runs on main once the session
+    // holds the file's words; an unchanged file adopts nothing and `adopted` does not run.
+    func load(
+        into session: KeyboardSession,
+        dispatcher: KeyboardDispatcher,
+        adopted: (() -> Void)? = nil
+    ) {
         io {
-            guard let words = self.store.loadIfChanged() else { return }
-            dispatcher.onSession { self.adopt(words, into: session) }
+            guard let words = self.store.loadIfChanged() else {
+                self.markLoaded()
+                return
+            }
+            dispatcher.onSession {
+                self.adopt(words, into: session)
+                self.markLoaded()
+                guard let adopted else { return }
+                dispatcher.onMain(adopted)
+            }
         }
     }
 
@@ -50,7 +68,8 @@ final class LearnedWordsSync {
     // the last look wins: the session takes its contents instead.
     func save(from session: KeyboardSession, dispatcher: KeyboardDispatcher) {
         dispatcher.onSession {
-            guard session.takeLearnedChanged() else { return }
+            // Before the first load the change stays flagged; the next save after it writes.
+            guard self.isLoaded(), session.takeLearnedChanged() else { return }
             let words = session.learnedWordsTsv()
             self.keep(words)
             self.io {
@@ -71,6 +90,18 @@ final class LearnedWordsSync {
         lock.lock()
         kept = words
         lock.unlock()
+    }
+
+    private func markLoaded() {
+        lock.lock()
+        loaded = true
+        lock.unlock()
+    }
+
+    private func isLoaded() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return loaded
     }
 
     private func keptWords() -> String? {
