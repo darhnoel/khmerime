@@ -32,11 +32,14 @@ class InputConnectionProxy(private val ic: InputConnection) : TextProxy {
         get() = ic.getTextAfterCursor(256, 0)?.toString()
 
     // Absolute caret from the field's extracted text, then setSelection. A field that hides its
-    // extracted text gets one DPAD key instead; the field then moves by its own cluster rule.
+    // extracted text or its selection gets one DPAD key instead; the field then moves by its own
+    // cluster rule.
     override fun moveCaret(offset: Int) {
         val extracted = ic.getExtractedText(ExtractedTextRequest(), 0)
-        if (extracted != null) {
-            val caret = (extracted.startOffset + extracted.selectionStart + offset).coerceAtLeast(0)
+        val caret = extracted?.takeIf { it.selectionStart >= 0 }?.let {
+            KhmerCaretStep.caretAfter(it.startOffset + it.selectionStart, it.startOffset + it.selectionEnd, offset)
+        }
+        if (caret != null) {
             ic.setSelection(caret, caret)
             return
         }

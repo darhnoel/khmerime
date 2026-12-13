@@ -34,4 +34,14 @@ object KhmerCaretStep {
         }
         return end
     }
+
+    // Where one step of `offset` puts the caret in a field whose selection runs from
+    // `selectionStart` to `selectionEnd` (either order). A left step counts from the selection's
+    // start and a right step from its end, matching the text `left` and `right` measured; the
+    // selection collapses. Null when the field reports no selection (a negative start).
+    fun caretAfter(selectionStart: Int, selectionEnd: Int, offset: Int): Int? {
+        if (selectionStart < 0) return null
+        val from = if (offset < 0) minOf(selectionStart, selectionEnd) else maxOf(selectionStart, selectionEnd)
+        return (from + offset).coerceAtLeast(0)
+    }
 }
