@@ -61,6 +61,15 @@ class PersonalWordsStore(
     // The file body for KhmerImeSession.setPersonalWords.
     fun tsv(): String = serialize(load())
 
+    // The keyboard's Save: adds the word and gives the file body for the session, or null when
+    // the list could not be written (the file on disk is then unchanged).
+    fun saveForKeyboard(roman: String, khmer: String): String? = try {
+        add(roman, khmer)
+        tsv()
+    } catch (_: IOException) {
+        null
+    }
+
     // Throws IOException when the list could not be saved; the file on disk is then unchanged.
     private fun write(words: List<PersonalWord>) {
         dir.mkdirs()

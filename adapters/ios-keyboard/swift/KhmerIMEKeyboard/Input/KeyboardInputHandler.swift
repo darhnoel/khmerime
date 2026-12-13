@@ -755,18 +755,20 @@ final class KeyboardInputHandler {
     }
 
     // Save: store roman → Khmer, hand the session the new list, apply the word, leave spell mode.
-    // Without Full Access, or when the file cannot be written, the person stays in spell mode
-    // and the strip asks for Full Access.
+    // When it cannot save, the person stays in spell mode and the strip says why: without Full
+    // Access it asks for Full Access; with Full Access on, a failed write says មិនអាចរក្សាទុកបាន.
     func saveSpelling() {
         guard let spell = spelling, spell.snapshot.canSave else { return }
         let khmer = spell.snapshot.text
+        guard hasFullAccess(), let store = personalWordsStore else {
+            showSpellNotice(SpellCopy.needsFullAccess, on: spell)
+            return
+        }
         let words: [PersonalWord]
         do {
-            guard hasFullAccess(), let store = personalWordsStore else { throw SpellSaveError.unavailable }
             words = try store.add(roman: spell.target.roman, khmer: khmer)
         } catch {
-            spell.notice = SpellCopy.needsFullAccess
-            onSpellChanged?(spell)
+            showSpellNotice(SpellCopy.saveFailed, on: spell)
             return
         }
         closeSpelling()
@@ -780,7 +782,10 @@ final class KeyboardInputHandler {
         if let lastState, !romanBuffer.isEmpty { onRender?(lastState, romanBuffer) }
     }
 
-    private enum SpellSaveError: Error { case unavailable }
+    private func showSpellNotice(_ notice: String, on spell: SpellMode) {
+        spell.notice = notice
+        onSpellChanged?(spell)
+    }
 
     private func closeSpelling() {
         guard spelling != nil else { return }

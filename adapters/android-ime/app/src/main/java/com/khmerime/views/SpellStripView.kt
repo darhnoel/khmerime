@@ -31,6 +31,7 @@ class SpellStripView @JvmOverloads constructor(
     var onSelectSyllable: ((Int) -> Unit)? = null
 
     private var roman = ""
+    private var notice: String? = null
     private var snapshot = SpellSnapshot()
 
     private val saveLabel = context.getString(R.string.spell_save)
@@ -68,8 +69,10 @@ class SpellStripView @JvmOverloads constructor(
 
     private enum class Target { None, Close, Save, Word }
 
-    fun render(roman: String, snapshot: SpellSnapshot) {
+    // `notice`, when set, takes the roman's line (a failed Save), in the ★ accent colour.
+    fun render(roman: String, snapshot: SpellSnapshot, notice: String? = null) {
         this.roman = roman
+        this.notice = notice
         this.snapshot = snapshot
         contentDescription = snapshot.text
         invalidate()
@@ -115,11 +118,12 @@ class SpellStripView @JvmOverloads constructor(
             savePaint,
         )
 
-        // Roman on top.
-        romanPaint.color = secondary
+        // Roman on top, or the notice in its place.
+        val line = notice
+        romanPaint.color = if (line != null) SuggestionMarker.PERSONAL_COLOR else secondary
         val centerX = (closeRect.right + saveRect.left) / 2f
         val romanBaseline = dp(4f) - romanPaint.ascent()
-        canvas.drawText(roman, centerX, romanBaseline, romanPaint)
+        canvas.drawText(line ?: roman, centerX, romanBaseline, romanPaint)
 
         // Khmer with the cursor and the selected syllable's box.
         val text = snapshot.text

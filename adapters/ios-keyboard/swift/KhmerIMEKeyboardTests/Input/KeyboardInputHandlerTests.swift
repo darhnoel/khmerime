@@ -1117,7 +1117,8 @@ final class KeyboardInputHandlerTests: XCTestCase {
         handler.saveSpelling()
 
         XCTAssertEqual(handler.keyboardState, .spell)
-        XCTAssertEqual(handler.spelling?.notice, SpellCopy.needsFullAccess)
+        XCTAssertEqual(handler.spelling?.notice, SpellCopy.saveFailed, "Full Access is on: the write itself failed")
+        XCTAssertEqual(handler.spelling?.notice, "មិនអាចរក្សាទុកបាន")
         XCTAssertEqual(proxy.text, "meyli")
     }
 

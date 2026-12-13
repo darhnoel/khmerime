@@ -103,6 +103,8 @@ class KhmerInputMethodService : InputMethodService() {
 
     private class Spelling(val target: SpellTarget, val editor: KhmerSpellEditor, val keys: SpellKeyAreaView) {
         var snapshot: SpellSnapshot = editor.snapshot()
+        // A line the strip shows in place of the roman (a failed Save); the next edit clears it.
+        var notice: String? = null
     }
 
     private val candidateChipPool = ViewPool<SuggestionChipView>(
@@ -705,6 +707,7 @@ class KhmerInputMethodService : InputMethodService() {
     private fun spellEdit(change: (KhmerSpellEditor) -> SpellSnapshot) {
         val spell = spelling ?: return
         spell.snapshot = change(spell.editor)
+        spell.notice = null
         showSpelling(spell)
     }
 
@@ -713,19 +716,21 @@ class KhmerInputMethodService : InputMethodService() {
     }
 
     private fun showSpelling(spell: Spelling) {
-        spellStrip?.render(spell.target.roman, spell.snapshot)
+        spellStrip?.render(spell.target.roman, spell.snapshot, spell.notice)
         spell.keys.render(spell.snapshot)
     }
 
     // Save: store roman → Khmer, hand the session the new list, apply the word, leave spell mode.
+    // When the file cannot be written the person stays in spell mode and the strip says so
+    // (មិនអាចរក្សាទុកបាន), as on iOS.
     private fun saveSpelling() {
         val spell = spelling ?: return
         val khmer = spell.snapshot.text
         if (!spell.snapshot.canSave) return
-        val tsv = try {
-            personalWords.add(spell.target.roman, khmer)
-            personalWords.tsv()
-        } catch (_: java.io.IOException) {
+        val tsv = personalWords.saveForKeyboard(spell.target.roman, khmer)
+        if (tsv == null) {
+            spell.notice = getString(R.string.saved_words_save_failed)
+            showSpelling(spell)
             return
         }
         closeSpelling()

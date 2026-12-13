@@ -141,4 +141,20 @@ class PersonalWordsStoreTest {
         assertEquals("the live file is untouched", "meyli\tម៉ីលិ\n", file.readText(Charsets.UTF_8))
         assertEquals(listOf(PersonalWord("meyli", "ម៉ីលិ")), store.load())
     }
+
+    // The keyboard's Save: the words file body for the session, or null when the write failed
+    // (the keyboard then shows មិនអាចរក្សាទុកបាន and stays in spell mode).
+    @Test
+    fun saveForKeyboardGivesTheFileBody() {
+        assertEquals("meyli\tម៉ីលិ\n", store().saveForKeyboard("meyli", "ម៉ីលិ"))
+    }
+
+    @Test
+    fun saveForKeyboardIsNullWhenTheWriteFails() {
+        file.writeText("meyli\tម៉ីលិ\n", Charsets.UTF_8)
+        val store = PersonalWordsStore(dir.root, rename = { _, _ -> false })
+
+        assertNull(store.saveForKeyboard("sorali", "សុរាលិ"))
+        assertEquals("the live file is untouched", "meyli\tម៉ីលិ\n", file.readText(Charsets.UTF_8))
+    }
 }
