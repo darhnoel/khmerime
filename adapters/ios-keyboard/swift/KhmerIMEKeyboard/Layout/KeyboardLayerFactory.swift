@@ -91,6 +91,8 @@ struct KeyboardLayerFactory {
     // already down on another key during fast typing keeps its touch).
     static let letterKeyTag = 996
     static let shiftSlotKeyTag = 997
+    // The space key of every main layer; the controller adds the slide gesture to these.
+    static let spaceKeyTag = 995
 
     // `shift` is non-nil only in English mode: the ✦ key becomes Shift (outline,
     // filled, or caps-lock symbol) and the letter keycaps follow the Shift state.
@@ -156,6 +158,7 @@ struct KeyboardLayerFactory {
         // Space bar stretches to fill the remaining width.
         let spaceBtn = makeSpecialKey("space", action: actions.space)
         spaceBtn.titleLabel?.font = .systemFont(ofSize: 13)
+        spaceBtn.tag = Self.spaceKeyTag
         spaceBtn.setContentHuggingPriority(.init(rawValue: 1), for: .horizontal)
         spaceBtn.setContentCompressionResistancePriority(.init(rawValue: 1), for: .horizontal)
         row.addArrangedSubview(spaceBtn)
