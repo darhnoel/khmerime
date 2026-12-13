@@ -53,6 +53,8 @@ struct RenderState {
     // ones other than `selected_phrase_index` (which the strip previews).
     phrase_candidates: Vec<PhraseCandidateJson>,
     selected_phrase_index: u64,
+    // Char index of the roman cursor; null when it sits at the end (the usual case).
+    roman_cursor: Option<u64>,
 }
 
 #[derive(Serialize)]
@@ -123,6 +125,7 @@ fn make_render_state(snapshot: &SessionSnapshot, result: &SessionResult) -> Rend
             .map(PhraseCandidateJson::from)
             .collect(),
         selected_phrase_index: snapshot.selected_phrase_index as u64,
+        roman_cursor: snapshot.roman_cursor.map(|i| i as u64),
     }
 }
 
@@ -279,6 +282,19 @@ pub extern "C" fn Java_com_khmerime_input_KhmerImeSession_nativeRecomputeNow(
 ) -> jstring {
     let s = unsafe { session_mut(handle) };
     let result = s.recompute_now();
+    render_json(&mut env, &s.snapshot(), &result)
+}
+
+// Move the roman cursor by `delta` chars, clamped to the roman; null at the end.
+#[no_mangle]
+pub extern "C" fn Java_com_khmerime_input_KhmerImeSession_nativeMoveRomanCursor(
+    mut env: JNIEnv,
+    _obj: JObject,
+    handle: jlong,
+    delta: jint,
+) -> jstring {
+    let s = unsafe { session_mut(handle) };
+    let result = s.move_roman_cursor(delta);
     render_json(&mut env, &s.snapshot(), &result)
 }
 
@@ -760,6 +776,21 @@ pub extern "C" fn Java_com_khmerime_input_KhmerSpellEditor_nativeLayout(
 mod tests {
     use super::*;
     use khmerime_session::PersonalWord;
+
+    #[test]
+    fn render_state_carries_the_roman_cursor() {
+        let mut s = build_session(false);
+        s.focus_in();
+        type_str(&mut s, "abc");
+        let at_end = make_render_state(&s.snapshot(), &SessionResult::default());
+        assert_eq!(at_end.roman_cursor, None);
+
+        let result = s.move_roman_cursor(-1);
+        let moved = make_render_state(&s.snapshot(), &result);
+        assert_eq!(moved.roman_cursor, Some(2));
+        let json = serde_json::to_string(&moved).expect("render state must serialize");
+        assert!(json.contains("\"roman_cursor\":2"), "json: {json}");
+    }
 
     #[test]
     fn smart_session_attaches_a_model_visible_refiner() {

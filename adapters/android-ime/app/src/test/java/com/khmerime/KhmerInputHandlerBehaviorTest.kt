@@ -599,6 +599,96 @@ class KhmerInputHandlerBehaviorTest {
         assertEquals("no pending ticks must mean no session call at all", 0, recorder.onSessionCalls)
     }
 
+    // ── Roman cursor (space-bar slide) ────────────────────────────────────────
+
+    @Test
+    fun slideLeftThenFixALetterKeepsTheRestOfThePhrase() {
+        val (handler, textField) = makeHandler()
+        type("knhomtouphsar", into = handler)
+
+        repeat(5) { assertTrue(handler.moveCursor(-1)) }
+        assertEquals(8, handler.romanCursor)
+        handler.sendBackspace()
+        handler.sendChar("v")
+
+        assertEquals("knhomtovphsar", textField.text)
+        assertEquals(8, handler.romanCursor)
+    }
+
+    @Test
+    fun spaceRightAfterAMidRomanEditCommitsTheEditedPhrase() {
+        val (handler, textField) = makeHandler()
+        type("knhomtouphsar", into = handler)
+        repeat(5) { handler.moveCursor(-1) }
+        handler.sendBackspace()
+        handler.sendChar("v")
+
+        handler.sendSpace()
+
+        val (reference, referenceField) = makeHandler()
+        type("knhomtovphsar", into = reference)
+        reference.sendSpace()
+        assertEquals(referenceField.text, textField.text)
+        assertEquals(null, handler.romanCursor)
+    }
+
+    @Test
+    fun holdBackspaceMidRomanStopsAtTheStart() {
+        val (handler, textField) = makeHandler()
+        type("abcd", into = handler)
+        repeat(2) { handler.moveCursor(-1) }
+
+        repeat(5) { handler.backspaceHoldFired() }
+        handler.backspaceHoldEnded()
+
+        assertEquals("cd", textField.text)
+        assertEquals(0, handler.romanCursor)
+        handler.sendSpace()
+        val (reference, referenceField) = makeHandler()
+        type("cd", into = reference)
+        reference.sendSpace()
+        assertEquals(referenceField.text, textField.text)
+    }
+
+    @Test
+    fun externalFieldChangeClearsTheCursor() {
+        val (handler, textField) = makeHandler()
+        type("abc", into = handler)
+        handler.moveCursor(-1)
+
+        textField.clearExternally()
+        handler.externalTextDidChange()
+
+        assertEquals(null, handler.romanCursor)
+        type("ka", into = handler)
+        assertEquals("ka", textField.text)
+    }
+
+    @Test
+    fun slideInPhraseEditChangesNothing() {
+        val (handler, textField) = makeHandler()
+        type("khnhomtovkhnhom", into = handler)
+        var lastRendered: KhmerRenderState? = null
+        handler.onRender = { state -> lastRendered = state }
+        handler.focusSegment(0)
+        handler.focusSegment(0)
+        assertTrue("phrase edit is active", lastRendered?.segmentEditActive == true)
+        val before = textField.text
+
+        assertFalse(handler.moveCursor(-1))
+
+        assertEquals(before, textField.text)
+        assertEquals(null, handler.romanCursor)
+    }
+
+    @Test
+    fun moveAtTheEndOfTheRomanReturnsFalse() {
+        val (handler, _) = makeHandler()
+        type("ab", into = handler)
+
+        assertFalse(handler.moveCursor(1))
+    }
+
     // ── Segment editing ───────────────────────────────────────────────────────
 
     @Test

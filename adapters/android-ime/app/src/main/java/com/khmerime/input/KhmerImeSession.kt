@@ -23,6 +23,8 @@ class KhmerImeSession {
     fun processCharacterDeferred(ch: String): KhmerRenderState = parse(nativeProcessCharacterDeferred(nativeHandle, ch))
     // Run the deferred decode once typing pauses; fills the real candidates/segments.
     fun recomputeNow(): KhmerRenderState = parse(nativeRecomputeNow(nativeHandle))
+    // Move the roman cursor by `delta` chars; the state's romanCursor is null at the end.
+    fun moveRomanCursor(delta: Int): KhmerRenderState = parse(nativeMoveRomanCursor(nativeHandle, delta))
     fun processBackspace(): KhmerRenderState = parse(nativeProcessBackspace(nativeHandle))
     fun processSpace(): KhmerRenderState = parse(nativeProcessSpace(nativeHandle))
     fun processEnter(): KhmerRenderState = parse(nativeProcessEnter(nativeHandle))
@@ -66,6 +68,7 @@ class KhmerImeSession {
     private external fun nativeProcessCharacter(handle: Long, ch: String): String
     private external fun nativeProcessCharacterDeferred(handle: Long, ch: String): String
     private external fun nativeRecomputeNow(handle: Long): String
+    private external fun nativeMoveRomanCursor(handle: Long, delta: Int): String
     private external fun nativeProcessBackspace(handle: Long): String
     private external fun nativeProcessSpace(handle: Long): String
     private external fun nativeProcessEnter(handle: Long): String

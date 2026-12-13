@@ -19,6 +19,12 @@ class KhmerInputHandler(
 ) {
 
     private var romanBuffer = ""
+
+    // Where the next typed letter goes inside the roman (a char index), or null when it goes at
+    // the end. The field always holds the whole roman with the app's caret after it; only the
+    // session and the strip know where the cursor sits. Mirrors the session's roman cursor.
+    var romanCursor: Int? = null
+        private set
     private var trailingSpace = false
     private var lastState: KhmerRenderState? = null
 
@@ -100,6 +106,7 @@ class KhmerInputHandler(
         if (before.endsWith(romanBuffer)) return
         // External clear/change: reset composition + strip.
         romanBuffer = ""
+        romanCursor = null
         modelRefiner.cancel()
         recomputer.cancel()
         dispatcher.onSession {
@@ -178,7 +185,13 @@ class KhmerInputHandler(
         // inserts optimistically. `isSingleKeycap` mirrors Rust `is_single_keycap_char`; the two
         // must change together, and `romanBuffer.isEmpty()` mirrors its `composition_raw.len()==1`
         // auto-commit condition.
-        if (!(romanBuffer.isEmpty() && isSingleKeycap(ch))) {
+        val cursor = romanCursor
+        if (cursor != null) {
+            // Mid-roman: the letter joins the roman at the cursor and only the tail of the
+            // field changes. The session inserts at its own cursor in step.
+            showRomanInField(romanBuffer.substring(0, cursor) + ch + romanBuffer.substring(cursor))
+            romanCursor = if (cursor + 1 >= romanBuffer.length) null else cursor + 1
+        } else if (!(romanBuffer.isEmpty() && isSingleKeycap(ch))) {
             proxy.insertText(ch)
             romanBuffer += ch
         }
@@ -198,6 +211,7 @@ class KhmerInputHandler(
                     if (romanBuffer.isNotEmpty()) proxy.deleteBackward(romanBuffer.length)
                     proxy.insertText(committed)
                     romanBuffer = ""
+                    romanCursor = null
                     recomputer.cancel()
                     render(state)
                     return@onMain
@@ -219,6 +233,7 @@ class KhmerInputHandler(
             proxy.deleteSelection()
             if (romanBuffer.isNotEmpty()) {
                 romanBuffer = ""
+                romanCursor = null
                 dispatcher.onSession {
                     val state = session.processBackspace()
                     dispatcher.onMain { render(state) }
@@ -248,8 +263,13 @@ class KhmerInputHandler(
             }
             return
         }
-        if (romanBuffer.isNotEmpty()) romanBuffer = romanBuffer.dropLast(1)
-        proxy.deleteBackward()
+        if (romanCursor != null) {
+            // Mid-roman: delete the letter before the cursor; at the start there is none.
+            if (!deleteBeforeCursor()) return
+        } else {
+            if (romanBuffer.isNotEmpty()) romanBuffer = romanBuffer.dropLast(1)
+            proxy.deleteBackward()
+        }
         // Drop any deferred decode from prior keystrokes so its stale result can't
         // land after this backspace's fresh decode.
         recomputer.cancel()
@@ -269,6 +289,11 @@ class KhmerInputHandler(
         trailingSpace = false
         if (keyboardState == KeyboardState.SuggestCharacter) {
             proxy.deleteBackward()
+            return
+        }
+        if (romanCursor != null) {
+            // Mid-roman: the hold stops at the start of the roman.
+            if (deleteBeforeCursor()) pendingHoldBackspaces++
             return
         }
         if (romanBuffer.isNotEmpty()) {
@@ -352,6 +377,7 @@ class KhmerInputHandler(
             KeyboardState.English -> {
                 repeat(romanBuffer.length) { proxy.deleteBackward() }
                 romanBuffer = ""
+                romanCursor = null
                 trailingSpace = false
                 session.enterCharPick()
                 lastState = null
@@ -408,6 +434,7 @@ class KhmerInputHandler(
             else -> {
                 session.processEnter()
                 romanBuffer = ""
+                romanCursor = null
                 trailingSpace = false
                 transitionTo(KeyboardState.English)
             }
@@ -430,6 +457,27 @@ class KhmerInputHandler(
     // becomes the strip's preview; Space/Enter then commit it. Tapping never commits.
     fun selectPhrase(index: Int) {
         render(session.selectPhrase(index))
+    }
+
+    // ── Roman cursor ──────────────────────────────────────────────────────────
+
+    // One step of the space-bar slide: move the cursor `direction` chars (-1 left, +1 right)
+    // inside the roman being composed. Returns whether it moved; false at an end, in Segment
+    // Edit Mode, and (until the app caret is wired) when nothing is composed.
+    fun moveCursor(direction: Int): Boolean {
+        val composing = romanBuffer.isNotEmpty() &&
+            (keyboardState == KeyboardState.Qwerty || keyboardState == KeyboardState.Panel) &&
+            lastState?.segmentEditActive != true
+        if (!composing) return false
+        // Same clamp rule as the session; null stands for the end.
+        val from = romanCursor ?: romanBuffer.length
+        val to = (from + direction).coerceIn(0, romanBuffer.length)
+        if (to == from) return false
+        romanCursor = if (to >= romanBuffer.length) null else to
+        // A move changes no candidates, so the session's reply is not rendered.
+        dispatcher.onSession { session.moveRomanCursor(direction) }
+        if (decodePending) onPendingDecode?.invoke(romanBuffer) else rerender()
+        return true
     }
 
     // ── Personal words ────────────────────────────────────────────────────────
@@ -479,6 +527,7 @@ class KhmerInputHandler(
                     if (romanBuffer.isNotEmpty()) proxy.deleteBackward(romanBuffer.length)
                     proxy.insertText(committed)
                     romanBuffer = ""
+                    romanCursor = null
                     trailingSpace = false
                 }
                 render(state)
@@ -508,6 +557,7 @@ class KhmerInputHandler(
         if (khmer.isNotEmpty()) proxy.insertText(khmer)
         if (suffix != null) proxy.insertText(suffix)
         romanBuffer = ""
+        romanCursor = null
         trailingSpace = false
         render(state)
         if (keyboardState == KeyboardState.Panel) transitionTo(KeyboardState.Qwerty)
@@ -528,17 +578,31 @@ class KhmerInputHandler(
 
     private fun render(state: KhmerRenderState) {
         lastState = state
-        if (state.segmentEditActive) showRomanInField(state.segments.joinToString("") { it.input })
+        if (state.segmentEditActive) {
+            romanCursor = null
+            showRomanInField(state.segments.joinToString("") { it.input })
+        }
         onRender?.invoke(state)
     }
 
-    // Replace the roman in the field with `roman`. Segment Edit Mode changes the middle of
-    // the composition, which the per-key appends and deletes cannot express.
+    // Replace the roman in the field with `roman`. Segment Edit Mode and a cursor mid-roman
+    // change the middle of the composition, which the per-key appends and deletes cannot
+    // express; only the tail after the first difference is rewritten.
     private fun showRomanInField(roman: String) {
-        if (roman == romanBuffer) return
-        if (romanBuffer.isNotEmpty()) proxy.deleteBackward(romanBuffer.length)
-        if (roman.isNotEmpty()) proxy.insertText(roman)
+        val edit = romanFieldDiff(romanBuffer, roman)
+        if (edit.deleteCount > 0) proxy.deleteBackward(edit.deleteCount)
+        if (edit.insert.isNotEmpty()) proxy.insertText(edit.insert)
         romanBuffer = roman
+    }
+
+    // Remove the roman letter before the cursor and step the cursor back. False at the start of
+    // the roman, where nothing is deleted.
+    private fun deleteBeforeCursor(): Boolean {
+        val cursor = romanCursor ?: return false
+        if (cursor == 0) return false
+        showRomanInField(romanBuffer.removeRange(cursor - 1, cursor))
+        romanCursor = cursor - 1
+        return true
     }
 
     private fun transitionTo(state: KeyboardState) {
