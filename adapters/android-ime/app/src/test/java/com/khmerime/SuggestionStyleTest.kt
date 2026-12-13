@@ -50,8 +50,7 @@ class SuggestionStyleTest {
     fun personalChipHasStar() {
         val marker = SuggestionMarker.forChip(personal = true, fromModel = false, lexiconVerified = true)
         assertEquals("★ ", marker?.glyph)
-        assertEquals(0xFFE8894E.toInt(), marker?.color(isDark = false))
-        assertEquals(0xFFE8894E.toInt(), marker?.color(isDark = true))
+        assertEquals(0xFFE8894E.toInt(), marker?.color)
     }
 
     @Test
@@ -65,8 +64,8 @@ class SuggestionStyleTest {
         assertEquals(null, SuggestionMarker.forChip(personal = false, fromModel = false, lexiconVerified = true))
         val unverified = SuggestionMarker.forChip(personal = false, fromModel = true, lexiconVerified = false)
         assertEquals("✦ ", unverified?.glyph)
-        assertEquals(0xFFE53935.toInt(), unverified?.color(isDark = false))
+        assertEquals(0xFFE53935.toInt(), unverified?.color)
         val verified = SuggestionMarker.forChip(personal = false, fromModel = true, lexiconVerified = true)
-        assertEquals(null, verified?.color(isDark = false))
+        assertEquals(null, verified?.color)
     }
 }

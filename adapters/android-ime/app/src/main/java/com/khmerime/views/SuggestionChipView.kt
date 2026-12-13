@@ -105,7 +105,7 @@ class SuggestionChipView(context: Context) : View(context) {
         if (marker != null) {
             // Center the [marker + label] pair: marker left-aligned, label centered in the
             // remaining width.
-            markerPaint.color = marker.color(isDark) ?: textPaint.color
+            markerPaint.color = marker.color ?: textPaint.color
             val markerWidth = markerPaint.measureText(marker.glyph)
             val labelWidth = textPaint.measureText(text)
             val start = (width - markerWidth - labelWidth) / 2f

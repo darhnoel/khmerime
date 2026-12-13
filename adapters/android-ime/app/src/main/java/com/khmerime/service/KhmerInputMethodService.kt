@@ -128,6 +128,9 @@ class KhmerInputMethodService : InputMethodService() {
 
     override fun onStartInput(info: EditorInfo, restarting: Boolean) {
         super.onStartInput(info, restarting)
+        // A restart (same view, new field state) skips onFinishInput/onFinishInputView, so spell
+        // mode is closed here too.
+        leaveSpellMode()
         // Wire the handler when the shared session is ready. If it's already built
         // (the common case after first launch) this runs synchronously; on the very
         // first open it defers until the background build lands — the keyboard shows
@@ -567,8 +570,14 @@ class KhmerInputMethodService : InputMethodService() {
     }
 
     private fun renderState(state: KhmerRenderState) {
-        // Spell mode owns the strip and the keys; leaving it redraws the composition.
-        if (spelling != null) return
+        // Spell mode owns the strip and the keys; leaving it redraws the composition. If the
+        // composition was cleared under it (the host emptied the field), spell mode closes and
+        // the empty state draws.
+        if (spelling != null) {
+            if (state.preedit.isNotEmpty() || state.segments.isNotEmpty()) return
+            closeSpelling()
+            restoreKeyboardChrome()
+        }
         val keyboardState = handler?.keyboardState
         val romanHint = KeyboardPresentationSpec.preeditText(keyboardState, state)
         val presentation = KhmerInputChrome.presentation(keyboardState, romanHint, state)
@@ -668,7 +677,9 @@ class KhmerInputMethodService : InputMethodService() {
         val h = handler ?: return
         if (spelling != null) return
         h.spellTarget { target ->
-            if (target == null || handler !== h || spelling != null) return@spellTarget
+            // Nothing to spell any more: the composition went away, the field changed, or the
+            // keyboard hid while the target was on its way.
+            if (target == null || handler !== h || spelling != null || !isInputViewShown) return@spellTarget
             val layer = keyboardLayer ?: return@spellTarget
             keyPreviewPopup?.hideImmediately()
             val keys = SpellKeyAreaView(keyboardContext)

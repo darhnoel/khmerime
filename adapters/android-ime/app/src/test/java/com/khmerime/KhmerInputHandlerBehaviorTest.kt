@@ -1040,4 +1040,40 @@ class KhmerInputHandlerBehaviorTest {
         assertEquals("ទៅៗ", last.segments[1].output)
         assertEquals("the phrase is still composing", "khnhomtov", textField.text)
     }
+
+    // Session work runs inline; main-thread work waits in a queue until drain(), like a real
+    // Looper that has not run yet.
+    private class DeferredMainDispatcher : KhmerDispatcher {
+        var deferMain = false
+        private val queue = ArrayDeque<() -> Unit>()
+        override fun onSession(work: () -> Unit) = work()
+        override fun onMain(work: () -> Unit) {
+            if (deferMain) queue.addLast(work) else work()
+        }
+        override fun afterDelay(millis: Long, work: () -> Unit): com.khmerime.input.Cancellable {
+            work()
+            return com.khmerime.input.Cancellable {}
+        }
+        fun drain() {
+            while (queue.isNotEmpty()) queue.removeFirst()()
+        }
+    }
+
+    @Test
+    fun spellTargetIsDroppedWhenTheFieldWasClearedBeforeItArrived() {
+        val dispatcher = DeferredMainDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        type("meyli", into = handler)
+
+        dispatcher.deferMain = true
+        var called = false
+        var target: com.khmerime.input.SpellTarget? = null
+        handler.spellTarget { called = true; target = it }
+        textField.clearExternally()
+        handler.externalTextDidChange()
+        dispatcher.drain()
+
+        assertTrue(called)
+        assertEquals("nothing is composing any more, so ✎ opens nothing", null, target)
+    }
 }

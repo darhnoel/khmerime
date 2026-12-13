@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -93,5 +94,16 @@ class PersonalWordsStoreTest {
         store.remove(PersonalWord("a", "ក"))
 
         assertEquals(listOf(PersonalWord("bb", "ខខ"), PersonalWord("c", "គ")), store.load())
+    }
+
+    @Test
+    fun failedRenameKeepsTheSavedListAndThrows() {
+        file.writeText("meyli\tម៉ីលិ\n", Charsets.UTF_8)
+        val store = PersonalWordsStore(dir.root, rename = { _, _ -> false })
+
+        assertThrows(java.io.IOException::class.java) { store.add("sorali", "សុរាលិ") }
+
+        assertEquals("the live file is untouched", "meyli\tម៉ីលិ\n", file.readText(Charsets.UTF_8))
+        assertEquals(listOf(PersonalWord("meyli", "ម៉ីលិ")), store.load())
     }
 }

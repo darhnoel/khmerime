@@ -1,16 +1,22 @@
 package com.khmerime.input
 
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 
 // PersonalWordsStore
 // ==================
 // The saved personal words on disk: `personal_words.tsv` in the app's files dir (kept across
 // app updates and included in Auto Backup; never a cache dir). UTF-8, one `roman<TAB>khmer`
 // line per word, `\n` line ends, oldest first. A bad line (blank, no tab) is skipped, the same
-// rule as Rust `parse_personal_words_tsv`. Writes go to a temp file renamed into place, so a
-// crash mid-write leaves the old list whole.
+// rule as Rust `parse_personal_words_tsv`. Writes go to a temp file, synced to disk, then renamed
+// into place, so a crash or power loss mid-write leaves the old list whole. `rename` is the
+// rename step (a seam for tests).
 
-class PersonalWordsStore(private val dir: File) {
+class PersonalWordsStore(
+    private val dir: File,
+    private val rename: (from: File, to: File) -> Boolean = { from, to -> from.renameTo(to) },
+) {
 
     private val file = File(dir, FILE_NAME)
     private val tmp = File(dir, "$FILE_NAME.tmp")
@@ -46,12 +52,16 @@ class PersonalWordsStore(private val dir: File) {
     // The file body for KhmerImeSession.setPersonalWords.
     fun tsv(): String = serialize(load())
 
+    // Throws IOException when the list could not be saved; the file on disk is then unchanged.
     private fun write(words: List<PersonalWord>) {
         dir.mkdirs()
-        tmp.writeText(serialize(words), Charsets.UTF_8)
-        if (!tmp.renameTo(file)) {
-            file.delete()
-            check(tmp.renameTo(file)) { "could not save $FILE_NAME" }
+        FileOutputStream(tmp).use { out ->
+            out.write(serialize(words).toByteArray(Charsets.UTF_8))
+            out.fd.sync()
+        }
+        if (!rename(tmp, file)) {
+            tmp.delete()
+            throw IOException("could not save $FILE_NAME")
         }
         seen = signature()
     }

@@ -444,8 +444,9 @@ class KhmerInputHandler(
     }
 
     // The word ✎ opens the spelling screen on: the tapped segment in Segment Edit Mode, else the
-    // whole composition; null when nothing is composing. A decode still waiting after fast
-    // typing runs first, so the prefilled guess matches the roman.
+    // whole composition; null when nothing is composing (also when the composition went away
+    // before the answer arrived). A decode still waiting after fast typing runs first, so the
+    // prefilled guess matches the roman.
     fun spellTarget(onReady: (SpellTarget?) -> Unit) {
         modelRefiner.cancel()
         val decode = decodePending
@@ -456,7 +457,8 @@ class KhmerInputHandler(
             val target = session.spellTarget()
             dispatcher.onMain {
                 if (refreshed != null) render(refreshed)
-                onReady(target)
+                // The field may have been cleared while the target was on its way.
+                onReady(if (romanBuffer.isEmpty()) null else target)
             }
         }
     }

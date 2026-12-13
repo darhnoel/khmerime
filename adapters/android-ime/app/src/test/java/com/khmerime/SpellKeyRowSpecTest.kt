@@ -42,6 +42,7 @@ class SpellKeyRowSpecTest {
     fun armedConsonantsShowTheirSubscriptAndLoIsInert() {
         assertEquals("◌្ក", SpellKeyRowSpec.keyLabel("ក", coengArmed = true))
         assertEquals("◌ា", SpellKeyRowSpec.keyLabel("ា", coengArmed = true))
+        assertEquals("ឡ has no subscript form, so it stays plain", "ឡ", SpellKeyRowSpec.keyLabel("ឡ", coengArmed = true))
         assertTrue(SpellKeyRowSpec.isInert("ឡ", coengArmed = true))
         assertFalse(SpellKeyRowSpec.isInert("ឡ", coengArmed = false))
         assertFalse(SpellKeyRowSpec.isInert("រ", coengArmed = true))

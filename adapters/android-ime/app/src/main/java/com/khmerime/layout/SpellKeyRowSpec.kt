@@ -21,9 +21,9 @@ object SpellKeyRowSpec {
     }
 
     // The keycap text. A vowel sign or mark sits on a dotted circle; while the subscript toggle
-    // is on, a consonant shows its subscript form.
+    // is on, a consonant shows its subscript form; ឡ has none and stays plain (dimmed).
     fun keyLabel(text: String, coengArmed: Boolean): String = when {
-        coengArmed && isConsonant(text) -> "$DOTTED_CIRCLE$COENG$text"
+        coengArmed && isConsonant(text) && text != NO_SUBSCRIPT -> "$DOTTED_CIRCLE$COENG$text"
         text.firstOrNull()?.let(::isMark) == true -> "$DOTTED_CIRCLE$text"
         else -> text
     }
