@@ -9,6 +9,7 @@ import com.khmerime.input.resolveEnterBehavior
 import com.khmerime.input.KhmerInputHandler
 import com.khmerime.input.KhmerSpellEditor
 import com.khmerime.input.LearnedWordsStore
+import com.khmerime.input.LearnedWordsSync
 import com.khmerime.input.LearningPolicy
 import com.khmerime.input.NextWordRow
 import com.khmerime.input.PersonalWordsStore
@@ -108,7 +109,7 @@ class KhmerInputMethodService : InputMethodService() {
     private var spelling: Spelling? = null
 
     // Learned words (filesDir/learned_words.tsv) and the next-word row the handler emitted last.
-    private val learnedWords by lazy { LearnedWordsStore(filesDir) }
+    private val learnedWords by lazy { LearnedWordsSync(LearnedWordsStore(filesDir), sessionDispatcher, learnedWordsIo) }
     private var nextWordRow: NextWordRow? = null
 
     private class Spelling(val target: SpellTarget, val editor: KhmerSpellEditor, val keys: SpellKeyAreaView) {
@@ -153,7 +154,7 @@ class KhmerInputMethodService : InputMethodService() {
             val ic = currentInputConnection ?: return@ensureSession
             val smart = SmartModePreference.isEnabled(this)
             sessionDispatcher.onSession { s.setModelMode(smart) }
-            syncLearnedWords(s)
+            learnedWords.load(s)
             val proxy = InputConnectionProxy(ic)
             handler = KhmerInputHandler(proxy, s, sessionDispatcher).also { h ->
                 h.enterBehavior = resolveEnterBehavior(info.imeOptions, info.inputType)
@@ -262,33 +263,10 @@ class KhmerInputMethodService : InputMethodService() {
         h.setPersonalWords(PersonalWordsStore.serialize(words))
     }
 
-    // Hand the shared session the learned words when the file changed since this service last
-    // looked (first look included; the app's Forget card may have edited it).
-    private fun syncLearnedWords(s: KhmerImeSession) {
-        val tsv = try {
-            learnedWords.loadIfChanged()
-        } catch (_: java.io.IOException) {
-            null
-        } ?: return
-        sessionDispatcher.onSession { s.setLearnedWords(tsv) }
-    }
-
-    // Write the learned words when they changed since the last write. A file changed on disk
-    // since the last look (the Forget card) wins: the session takes its contents instead.
+    // Write the learned words (off the main thread) when they changed since the last write.
     private fun saveLearnedWords() {
         val s = sharedSession ?: return
-        sessionDispatcher.onSession {
-            if (!s.takeLearnedChanged()) return@onSession
-            val tsv = s.learnedWordsTsv()
-            sessionDispatcher.onMain {
-                val current = try {
-                    learnedWords.save(tsv)
-                } catch (_: java.io.IOException) {
-                    null
-                } ?: return@onMain
-                sessionDispatcher.onSession { s.setLearnedWords(current) }
-            }
-        }
+        learnedWords.save(s)
     }
 
     // Keeps the latest row for the candidate row. A row follows each commit, accepted word and
@@ -552,6 +530,11 @@ class KhmerInputMethodService : InputMethodService() {
         // The one queue for the shared session's work. Every handler gets it, so an old field's
         // queued reset runs before the next field's focus and keys.
         private val sessionDispatcher: KhmerDispatcher by lazy { QueuedDispatcher() }
+        // The one thread for the learned-words file, so its reads and writes stay in order and
+        // the flash sync never runs on the main thread.
+        private val learnedWordsIo: java.util.concurrent.Executor by lazy {
+            java.util.concurrent.Executors.newSingleThreadExecutor()
+        }
         private val sessionWaiters = java.util.concurrent.CopyOnWriteArrayList<(KhmerImeSession) -> Unit>()
 
         // Kick the build once, off the main thread. Idempotent.
