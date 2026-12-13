@@ -1,0 +1,73 @@
+package com.khmerime.input
+
+import java.io.File
+
+// PersonalWordsStore
+// ==================
+// The saved personal words on disk: `personal_words.tsv` in the app's files dir (kept across
+// app updates and included in Auto Backup; never a cache dir). UTF-8, one `roman<TAB>khmer`
+// line per word, `\n` line ends, oldest first. A bad line (blank, no tab) is skipped, the same
+// rule as Rust `parse_personal_words_tsv`. Writes go to a temp file renamed into place, so a
+// crash mid-write leaves the old list whole.
+
+class PersonalWordsStore(private val dir: File) {
+
+    private val file = File(dir, FILE_NAME)
+    private val tmp = File(dir, "$FILE_NAME.tmp")
+
+    // mtime + size of the file at the last load or write; null before the first look.
+    private var seen: Pair<Long, Long>? = null
+
+    fun load(): List<PersonalWord> {
+        val words = if (file.exists()) parse(file.readText(Charsets.UTF_8)) else emptyList()
+        seen = signature()
+        return words
+    }
+
+    // The words when the file changed since the last load or write (for example the app's
+    // saved-words list edited it), else null.
+    fun loadIfChanged(): List<PersonalWord>? = if (signature() == seen) null else load()
+
+    // Saves a word as the newest. Saving a pair that is already there moves it to the end.
+    fun add(roman: String, khmer: String) {
+        val word = PersonalWord(roman, khmer)
+        write(load().filterNot { it == word } + word)
+    }
+
+    fun remove(word: PersonalWord) {
+        write(load().filterNot { it == word })
+    }
+
+    // Edits a word where it stands in the list.
+    fun replace(old: PersonalWord, new: PersonalWord) {
+        write(load().map { if (it == old) new else it })
+    }
+
+    // The file body for KhmerImeSession.setPersonalWords.
+    fun tsv(): String = serialize(load())
+
+    private fun write(words: List<PersonalWord>) {
+        dir.mkdirs()
+        tmp.writeText(serialize(words), Charsets.UTF_8)
+        if (!tmp.renameTo(file)) {
+            file.delete()
+            check(tmp.renameTo(file)) { "could not save $FILE_NAME" }
+        }
+        seen = signature()
+    }
+
+    private fun signature(): Pair<Long, Long> = file.lastModified() to file.length()
+
+    companion object {
+        const val FILE_NAME = "personal_words.tsv"
+
+        fun parse(tsv: String): List<PersonalWord> = tsv.split('\n').mapNotNull { line ->
+            val tab = line.indexOf('\t')
+            if (tab < 0) return@mapNotNull null
+            PersonalWord(line.substring(0, tab), line.substring(tab + 1).trimEnd('\r'))
+        }
+
+        fun serialize(words: List<PersonalWord>): String =
+            words.joinToString(separator = "") { "${it.roman}\t${it.khmer}\n" }
+    }
+}

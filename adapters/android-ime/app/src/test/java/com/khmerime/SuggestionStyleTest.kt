@@ -1,5 +1,6 @@
 package com.khmerime
 
+import com.khmerime.views.SuggestionMarker
 import com.khmerime.views.SuggestionStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -43,5 +44,29 @@ class SuggestionStyleTest {
         assertEquals(0xFF000000.toInt(), SuggestionStyle.Selected.textColor(isDark = false))
         assertEquals(0xFFFFFFFF.toInt(), SuggestionStyle.Plain.textColor(isDark = true))
         assertNotEquals(SuggestionStyle.Muted.textColor(false), SuggestionStyle.Plain.textColor(false))
+    }
+
+    @Test
+    fun personalChipHasStar() {
+        val marker = SuggestionMarker.forChip(personal = true, fromModel = false, lexiconVerified = true)
+        assertEquals("★ ", marker?.glyph)
+        assertEquals(0xFFE8894E.toInt(), marker?.color(isDark = false))
+        assertEquals(0xFFE8894E.toInt(), marker?.color(isDark = true))
+    }
+
+    @Test
+    fun personalWinsOverModelMarker() {
+        val marker = SuggestionMarker.forChip(personal = true, fromModel = true, lexiconVerified = false)
+        assertEquals("★ ", marker?.glyph)
+    }
+
+    @Test
+    fun modelPhraseKeepsSparkle() {
+        assertEquals(null, SuggestionMarker.forChip(personal = false, fromModel = false, lexiconVerified = true))
+        val unverified = SuggestionMarker.forChip(personal = false, fromModel = true, lexiconVerified = false)
+        assertEquals("✦ ", unverified?.glyph)
+        assertEquals(0xFFE53935.toInt(), unverified?.color(isDark = false))
+        val verified = SuggestionMarker.forChip(personal = false, fromModel = true, lexiconVerified = true)
+        assertEquals(null, verified?.color(isDark = false))
     }
 }

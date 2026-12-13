@@ -54,6 +54,13 @@
     <string name="tip_4_headline">ពេលអ្នកត្រូវការភាសាអង់គ្លេស</string>
     <string name="tip_4_body">ចុច EN ដើម្បីអាចបញ្ចូលពាក្យអង់គ្លេស។ ចុច EN ម្ដងទៀតដើម្បីត្រឡប់មកភាសាខ្មែរវិញ។</string>
 
+    <!-- Spelling a personal word (✎ in the preedit strip) -->
+    <string name="spell_open">កែអក្ខរាវិរុទ្ធ</string>
+    <string name="spell_save">រក្សាទុក</string>
+    <string name="spell_tab_consonants">ក ខ គ</string>
+    <string name="spell_tab_vowels">ា ិ ់</string>
+    <string name="spell_tab_others">ឥ ១ ។</string>
+
     <string name="support_heading">គាំទ្រ KhmerIME</string>
     <string name="support_body">KhmerIME ជាគម្រោងស្ម័គ្រចិត្ត។ ការគាំទ្ររបស់អ្នកជួយឲ្យក្រុមការងារយើងខ្ញុំអាចបន្តការអភិវឌ្ឍ ការរចនា និងការថែទាំជាបន្តបន្ទាប់។</string>
     <string name="support_qr_caption">ABA Mobile</string>

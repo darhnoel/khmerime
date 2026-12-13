@@ -1,0 +1,97 @@
+package com.khmerime
+
+import com.khmerime.input.PersonalWord
+import com.khmerime.input.PersonalWordsStore
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+// The saved-words file: UTF-8 `roman<TAB>khmer` lines, oldest first, in the app's files dir.
+class PersonalWordsStoreTest {
+    @get:Rule
+    val dir = TemporaryFolder()
+
+    private fun store() = PersonalWordsStore(dir.root)
+    private val file: File get() = File(dir.root, "personal_words.tsv")
+
+    @Test
+    fun addThenLoadKeepsOrder() {
+        val store = store()
+        store.add("meyli", "ម៉ីលិ")
+        store.add("sorali", "សុរាលិ")
+
+        assertEquals(
+            listOf(PersonalWord("meyli", "ម៉ីលិ"), PersonalWord("sorali", "សុរាលិ")),
+            store().load(),
+        )
+        assertEquals("meyli\tម៉ីលិ\nsorali\tសុរាលិ\n", file.readText(Charsets.UTF_8))
+        assertEquals("meyli\tម៉ីលិ\nsorali\tសុរាលិ\n", store.tsv())
+    }
+
+    @Test
+    fun identicalPairMovesToEnd() {
+        val store = store()
+        store.add("meyli", "ម៉ីលិ")
+        store.add("sorali", "សុរាលិ")
+        store.add("meyli", "ម៉ីលិ")
+
+        assertEquals(
+            listOf(PersonalWord("sorali", "សុរាលិ"), PersonalWord("meyli", "ម៉ីលិ")),
+            store.load(),
+        )
+    }
+
+    @Test
+    fun loadsSharedFixtureSkippingBadLines() {
+        file.writeText("meyli\tម៉ីលិ\r\n\nbroken line\nsorali\tសុរាលិ\n", Charsets.UTF_8)
+
+        assertEquals(
+            listOf(PersonalWord("meyli", "ម៉ីលិ"), PersonalWord("sorali", "សុរាលិ")),
+            store().load(),
+        )
+    }
+
+    @Test
+    fun loadIfChangedReturnsNullWhenUntouched() {
+        val store = store()
+        file.writeText("meyli\tម៉ីលិ\n", Charsets.UTF_8)
+        assertNotNull("first look reads the file", store.loadIfChanged())
+        assertNull("nothing changed since", store.loadIfChanged())
+
+        file.writeText("meyli\tម៉ីលិ\nsorali\tសុរាលិ\n", Charsets.UTF_8)
+        assertEquals(2, store.loadIfChanged()?.size)
+    }
+
+    @Test
+    fun missingFileLoadsEmpty() {
+        assertEquals(emptyList<PersonalWord>(), store().load())
+        assertEquals("", store().tsv())
+    }
+
+    @Test
+    fun writeIsAtomic() {
+        val store = store()
+        store.add("meyli", "ម៉ីលិ")
+
+        assertFalse("tmp file is renamed into place", File(dir.root, "personal_words.tsv.tmp").exists())
+        assertEquals("meyli\tម៉ីលិ\n", file.readText(Charsets.UTF_8))
+    }
+
+    @Test
+    fun removeAndReplaceKeepTheOthersInPlace() {
+        val store = store()
+        store.add("a", "ក")
+        store.add("b", "ខ")
+        store.add("c", "គ")
+
+        store.replace(PersonalWord("b", "ខ"), PersonalWord("bb", "ខខ"))
+        store.remove(PersonalWord("a", "ក"))
+
+        assertEquals(listOf(PersonalWord("bb", "ខខ"), PersonalWord("c", "គ")), store.load())
+    }
+}

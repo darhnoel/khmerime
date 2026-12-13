@@ -36,6 +36,7 @@ class KhmerInputHandler(
         debounceMs = RECOMPUTE_DEBOUNCE_MS,
         op = { s, _ -> s.recomputeNow() },
     ) { state ->
+        decodePending = false
         render(state)
         // The decode has landed; in Smart mode refine it once (still off the hot path).
         if (romanBuffer.isNotEmpty() && session.isModelMode()) modelRefiner.schedule(romanBuffer)
@@ -45,6 +46,10 @@ class KhmerInputHandler(
     // without a matching session call. backspaceHoldEnded() drains this with
     // one batched session block, then resets to 0.
     private var pendingHoldBackspaces = 0
+
+    // True while a deferred keystroke waits for `recomputer`: the session's candidates are older
+    // than the roman until then.
+    private var decodePending = false
 
     var keyboardState: KeyboardState = KeyboardState.Qwerty
         private set
@@ -197,7 +202,10 @@ class KhmerInputHandler(
                     render(state)
                     return@onMain
                 }
-                if (romanBuffer.isNotEmpty()) recomputer.schedule(romanBuffer)
+                if (romanBuffer.isNotEmpty()) {
+                    decodePending = true
+                    recomputer.schedule(romanBuffer)
+                }
             }
         }
     }
@@ -245,6 +253,7 @@ class KhmerInputHandler(
         // Drop any deferred decode from prior keystrokes so its stale result can't
         // land after this backspace's fresh decode.
         recomputer.cancel()
+        decodePending = false
         dispatcher.onSession {
             val state = session.processBackspace()
             dispatcher.onMain { render(state) }
@@ -423,12 +432,70 @@ class KhmerInputHandler(
         render(session.selectPhrase(index))
     }
 
+    // ── Personal words ────────────────────────────────────────────────────────
+
+    // Replace the saved personal words (the words file body). While composing, the strip and
+    // the candidate row redraw so a saved word moves first at once.
+    fun setPersonalWords(tsv: String) {
+        dispatcher.onSession {
+            val state = session.setPersonalWords(tsv)
+            dispatcher.onMain { if (romanBuffer.isNotEmpty()) render(state) }
+        }
+    }
+
+    // The word ✎ opens the spelling screen on: the tapped segment in Segment Edit Mode, else the
+    // whole composition; null when nothing is composing. A decode still waiting after fast
+    // typing runs first, so the prefilled guess matches the roman.
+    fun spellTarget(onReady: (SpellTarget?) -> Unit) {
+        modelRefiner.cancel()
+        val decode = decodePending
+        recomputer.cancel()
+        decodePending = false
+        dispatcher.onSession {
+            val refreshed = if (decode) session.recomputeNow() else null
+            val target = session.spellTarget()
+            dispatcher.onMain {
+                if (refreshed != null) render(refreshed)
+                onReady(target)
+            }
+        }
+    }
+
+    // Save: the session takes the new words file body, then applies the spelled word. A
+    // whole-composition target replaces the roman in the field with `khmer`; a segment target
+    // puts `khmer` in that segment and the phrase keeps composing.
+    fun finishSpell(target: SpellTarget, khmer: String, personalWordsTsv: String) {
+        modelRefiner.cancel()
+        recomputer.cancel()
+        decodePending = false
+        dispatcher.onSession {
+            session.setPersonalWords(personalWordsTsv)
+            val state = session.finishSpell(target, khmer)
+            dispatcher.onMain {
+                val committed = state.commitText
+                if (!committed.isNullOrEmpty()) {
+                    if (romanBuffer.isNotEmpty()) proxy.deleteBackward(romanBuffer.length)
+                    proxy.insertText(committed)
+                    romanBuffer = ""
+                    trailingSpace = false
+                }
+                render(state)
+            }
+        }
+    }
+
+    // Draw the last state again (spell mode closed without a change).
+    fun rerender() {
+        onRender?.invoke(lastState ?: KhmerRenderState())
+    }
+
     // ── Private ───────────────────────────────────────────────────────────────
 
     private fun commitComposition(suffix: String? = null) {
         if (keyboardState == KeyboardState.SuggestCharacter) return
         modelRefiner.cancel()
         recomputer.cancel()
+        decodePending = false
         val state = session.processEnter()
         val khmer = if (state.segments.isEmpty()) {
             state.commitText ?: ""

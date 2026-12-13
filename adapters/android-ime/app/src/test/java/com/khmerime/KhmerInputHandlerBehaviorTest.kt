@@ -971,4 +971,73 @@ class KhmerInputHandlerBehaviorTest {
 
         assertEquals("mid-composition digit is optimistically inserted", listOf("insert(1)"), textField.ops)
     }
+
+    // ── Personal words: ✎ spell and save ───────────────────────────────────────
+
+    @Test
+    fun spellTargetIsTheWholeCompositionWhileComposing() {
+        val (handler, _) = makeHandler()
+        type("meyli", into = handler)
+
+        var target: com.khmerime.input.SpellTarget? = null
+        handler.spellTarget { target = it }
+
+        assertEquals("meyli", target?.roman)
+        assertEquals(null, target?.segmentIndex)
+        assertTrue("the guess is prefilled", target?.initial?.isNotEmpty() == true)
+    }
+
+    @Test
+    fun spellTargetIsNullWhenIdle() {
+        val (handler, _) = makeHandler()
+        var called = false
+        var target: com.khmerime.input.SpellTarget? = null
+        handler.spellTarget { called = true; target = it }
+        assertTrue(called)
+        assertEquals(null, target)
+    }
+
+    @Test
+    fun savingASpelledWordCommitsItAndRanksItFirstNextTime() {
+        val (handler, textField) = makeHandler()
+        var last = KhmerRenderState()
+        handler.onRender = { last = it }
+        type("meyli", into = handler)
+        var target: com.khmerime.input.SpellTarget? = null
+        handler.spellTarget { target = it }
+
+        handler.finishSpell(target!!, "ម៉ីលិ", personalWordsTsv = "meyli\tម៉ីលិ\n")
+
+        assertEquals("Save replaces the roman with the spelled word", "ម៉ីលិ", textField.text)
+
+        handler.sendSpace()
+        type("meyli", into = handler)
+        assertEquals("ម៉ីលិ", last.phraseCandidates.firstOrNull()?.text)
+        assertTrue("the saved word carries ★", last.phraseCandidates.first().personal)
+
+        handler.sendSpace()
+        assertEquals("ម៉ីលិ ម៉ីលិ ", textField.text)
+    }
+
+    @Test
+    fun spellingATappedSegmentKeepsThePhraseComposing() {
+        val (handler, textField) = makeHandler()
+        var last = KhmerRenderState()
+        handler.onRender = { last = it }
+        type("khnhomtov", into = handler)
+        // Second tap on a focused segment enters Segment Edit Mode.
+        handler.focusSegment(1)
+        handler.focusSegment(1)
+        assertTrue(last.segmentEditActive)
+        var target: com.khmerime.input.SpellTarget? = null
+        handler.spellTarget { target = it }
+        assertEquals(1, target?.segmentIndex)
+        assertEquals("tov", target?.roman)
+
+        handler.finishSpell(target!!, "ទៅៗ", personalWordsTsv = "tov\tទៅៗ\n")
+
+        assertFalse("Segment Edit Mode ends", last.segmentEditActive)
+        assertEquals("ទៅៗ", last.segments[1].output)
+        assertEquals("the phrase is still composing", "khnhomtov", textField.text)
+    }
 }

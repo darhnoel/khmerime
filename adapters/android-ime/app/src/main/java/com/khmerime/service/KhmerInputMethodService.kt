@@ -7,6 +7,10 @@ import android.content.res.Configuration
 import com.khmerime.input.InputConnectionProxy
 import com.khmerime.input.resolveEnterBehavior
 import com.khmerime.input.KhmerInputHandler
+import com.khmerime.input.KhmerSpellEditor
+import com.khmerime.input.PersonalWordsStore
+import com.khmerime.input.SpellSnapshot
+import com.khmerime.input.SpellTarget
 import com.khmerime.input.SmartModePreference
 import com.khmerime.input.KeyboardAppearance
 import com.khmerime.input.KeyboardAppearancePreference
@@ -26,11 +30,14 @@ import com.khmerime.layout.KeyViewFactory
 import com.khmerime.layout.KeyViewStyle
 import com.khmerime.layout.QwertyCharacterGridLayout
 import com.khmerime.layout.QuickAccessSpec
+import com.khmerime.layout.SpellKeyRowSpec
 import com.khmerime.views.BackspaceKeyView
 import com.khmerime.views.GlassKeyViewFactory
 import com.khmerime.views.GlassKeyView
 import com.khmerime.views.KeyPreviewPopup
 import com.khmerime.views.PreeditStripView
+import com.khmerime.views.SpellKeyAreaView
+import com.khmerime.views.SpellStripView
 import com.khmerime.views.SuggestionChipView
 import com.khmerime.views.SuggestionStyle
 import com.khmerime.views.TouchForwardingSpacer
@@ -80,6 +87,7 @@ class KhmerInputMethodService : InputMethodService() {
     private var keyboardLayer: LinearLayout? = null
     private var keyPreviewPopup: KeyPreviewPopup? = null
     private var preeditStrip: PreeditStripView? = null
+    private var spellStrip: SpellStripView? = null
     private var systemBottomSpacer: View? = null
     private var candidateScroll: View? = null
     private var quickAccessRow: QuickAccessRowView? = null
@@ -88,6 +96,14 @@ class KhmerInputMethodService : InputMethodService() {
     // The light/dark mode the current input view was built in, and the context its views use.
     private var keyboardDark = false
     private var keyboardContext: Context = this
+
+    // Saved personal words (filesDir/personal_words.tsv) and the word being spelled, if any.
+    private val personalWords by lazy { PersonalWordsStore(filesDir) }
+    private var spelling: Spelling? = null
+
+    private class Spelling(val target: SpellTarget, val editor: KhmerSpellEditor, val keys: SpellKeyAreaView) {
+        var snapshot: SpellSnapshot = editor.snapshot()
+    }
 
     private val candidateChipPool = ViewPool<SuggestionChipView>(
         createChild = {
@@ -132,6 +148,7 @@ class KhmerInputMethodService : InputMethodService() {
                 h.onEnglishSuggestions = ::renderEnglishSuggestions
                 h.focusIn()
             }
+            syncPersonalWords()
         }, mainHandler)
     }
 
@@ -139,6 +156,7 @@ class KhmerInputMethodService : InputMethodService() {
     // in the input package. See CONTEXT.md "Editor Action".
 
     override fun onFinishInput() {
+        leaveSpellMode()
         handler?.focusOut()
         handler = null
         super.onFinishInput()
@@ -167,6 +185,7 @@ class KhmerInputMethodService : InputMethodService() {
         // the old hierarchy can be garbage-collected, and so sync() re-adds
         // chips to the new candidate strip instead of leaving them on the old.
         candidateChipPool.clear()
+        closeSpelling()
         applyWindowBlur()
         // Every keyboard view is built from a context in the light/dark mode the user chose
         // in Settings (follow phone by default).
@@ -179,6 +198,13 @@ class KhmerInputMethodService : InputMethodService() {
         root.setBackgroundColor(GlassColorSpec.keyboardBackground(keyboardDark))
         preeditStrip = root.findViewById<PreeditStripView>(R.id.preedit_strip).also { strip ->
             strip.onSegmentFocused = { index -> handler?.focusSegment(index) }
+            strip.onSpell = ::openSpellMode
+        }
+        spellStrip = root.findViewById<SpellStripView>(R.id.spell_strip).also { strip ->
+            strip.onCancel = { leaveSpellMode() }
+            strip.onSave = ::saveSpelling
+            strip.onSetCursor = { index -> spellEdit { it.setCursor(index) } }
+            strip.onSelectSyllable = { index -> spellEdit { it.selectSyllable(index) } }
         }
         candidateStrip = root.findViewById(R.id.candidate_strip)
         candidateScroll = root.findViewById(R.id.candidate_scroll)
@@ -200,6 +226,20 @@ class KhmerInputMethodService : InputMethodService() {
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         if (resolveKeyboardDark() != keyboardDark) setInputView(onCreateInputView())
+        syncPersonalWords()
+    }
+
+    // Hand the shared session the saved words when the file changed since this service last
+    // looked (first look included; the app's saved-words list may have edited it). Waits for a
+    // handler so a first look is never spent before the session is ready.
+    private fun syncPersonalWords() {
+        val h = handler ?: return
+        val words = try {
+            personalWords.loadIfChanged()
+        } catch (_: java.io.IOException) {
+            null
+        } ?: return
+        h.setPersonalWords(PersonalWordsStore.serialize(words))
     }
 
     private fun resolveKeyboardDark(): Boolean = KeyboardAppearancePreference.get(this).isDark(systemDark())
@@ -208,6 +248,7 @@ class KhmerInputMethodService : InputMethodService() {
         (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        leaveSpellMode()
         keyPreviewPopup?.hideImmediately()
         super.onFinishInputView(finishingInput)
     }
@@ -432,6 +473,10 @@ class KhmerInputMethodService : InputMethodService() {
         const val REFERENCE_ROW_WIDTH = 360f
         const val KEY_GAP_PX = 6f
 
+        // keyboard.xml: the key layer and the candidate row heights.
+        const val KEY_LAYER_DP = 216
+        const val CANDIDATE_ROW_DP = 52
+
         // Process-wide session singleton, built ONCE on a BACKGROUND thread.
         // Two problems this solves:
         //   1. per-instance sessions rebuilt the lexicon (~1.5s) every keyboard
@@ -461,6 +506,7 @@ class KhmerInputMethodService : InputMethodService() {
     }
 
     private fun renderKeyboardState(state: KeyboardState) {
+        closeSpelling()
         renderKeyboardLayer(KeyboardPresentationSpec.keyboardLayerForState(state))
         preeditStrip?.clear()
         candidateChipPool.sync(0)
@@ -507,6 +553,7 @@ class KhmerInputMethodService : InputMethodService() {
     // so keep both last-decoded suggestion rows visible. Their stale tap targets stay
     // disabled until renderState replaces them with the new composition's choices.
     private fun renderPendingDecode(roman: String) {
+        if (spelling != null) return
         if (showingIdleKhmerTray) {
             candidateChipPool.sync(0)
             showingIdleKhmerTray = false
@@ -520,6 +567,8 @@ class KhmerInputMethodService : InputMethodService() {
     }
 
     private fun renderState(state: KhmerRenderState) {
+        // Spell mode owns the strip and the keys; leaving it redraws the composition.
+        if (spelling != null) return
         val keyboardState = handler?.keyboardState
         val romanHint = KeyboardPresentationSpec.preeditText(keyboardState, state)
         val presentation = KhmerInputChrome.presentation(keyboardState, romanHint, state)
@@ -552,6 +601,7 @@ class KhmerInputMethodService : InputMethodService() {
                     // ✦ marks a model-contributed phrase; red when unverified (ADR-0016), as on iOS.
                     fromModel = alternative.fromModel,
                     lexiconVerified = alternative.lexiconVerified,
+                    personal = alternative.personal,
                     onClick = { handler?.selectPhrase(alternative.index) },
                 )
             }
@@ -564,6 +614,7 @@ class KhmerInputMethodService : InputMethodService() {
                 chips[index].update(
                     text = KeyboardPresentationSpec.candidateDisplayLabel(candidate),
                     style = SuggestionStyle.forCandidate(index, selectedIndex),
+                    personal = KeyboardPresentationSpec.isPersonalCandidate(state, index),
                     onClick = { handler?.selectCandidate(index) },
                 )
             }
@@ -575,7 +626,7 @@ class KhmerInputMethodService : InputMethodService() {
     // English mode word completions, as plain text like the Khmer suggestions.
     // A tap replaces the word being typed and adds a space.
     private fun renderEnglishSuggestions(words: List<String>) {
-        if (handler?.keyboardState != KeyboardState.English) return
+        if (handler?.keyboardState != KeyboardState.English || spelling != null) return
         val chips = candidateChipPool.sync(words.size)
         words.forEachIndexed { index, word ->
             chips[index].update(
@@ -606,6 +657,110 @@ class KhmerInputMethodService : InputMethodService() {
             handler?.insertQuickAccess(item.commitText)
         }
         setCandidateInteractionEnabled(true)
+    }
+
+    // ── Spell mode (personal words) ───────────────────────────────────────────
+
+    // ✎: spell the guess for the whole composition, or for the tapped segment in Segment Edit
+    // Mode. The strip and the key layer swap for the spelling strip and keyboard; the key area
+    // grows by the candidate row's height so the keyboard keeps its size.
+    private fun openSpellMode() {
+        val h = handler ?: return
+        if (spelling != null) return
+        h.spellTarget { target ->
+            if (target == null || handler !== h || spelling != null) return@spellTarget
+            val layer = keyboardLayer ?: return@spellTarget
+            keyPreviewPopup?.hideImmediately()
+            val keys = SpellKeyAreaView(keyboardContext)
+            val spell = Spelling(target, KhmerSpellEditor(target.initial), keys)
+            spelling = spell
+            keys.onTab = { tab -> spellEdit { it.setTab(tab) } }
+            keys.onPart = ::selectSpellPart
+            keys.onText = { text -> spellEdit { it.press(text) } }
+            keys.onCoeng = { spellEdit { it.toggleCoeng() } }
+            keys.onBackspace = { spellEdit { it.backspace() } }
+
+            preeditStrip?.visibility = View.GONE
+            candidateScroll?.visibility = View.GONE
+            quickAccessRow?.visibility = View.GONE
+            spellStrip?.visibility = View.VISIBLE
+            layer.removeAllViews()
+            setKeyboardLayerHeight(KEY_LAYER_DP + CANDIDATE_ROW_DP)
+            layer.addView(keys, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
+            showSpelling(spell)
+        }
+    }
+
+    private fun spellEdit(change: (KhmerSpellEditor) -> SpellSnapshot) {
+        val spell = spelling ?: return
+        spell.snapshot = change(spell.editor)
+        showSpelling(spell)
+    }
+
+    // A part opens the tab its replacement is on; a subscript part also turns the subscript
+    // toggle on, so the next consonant replaces it with that consonant's subscript.
+    private fun selectSpellPart(index: Int) {
+        spellEdit { editor ->
+            var snapshot = editor.selectPart(index)
+            val part = snapshot.parts.getOrNull(index).orEmpty()
+            if (part.startsWith("្") != snapshot.coengArmed) snapshot = editor.toggleCoeng()
+            SpellKeyRowSpec.tabForPart(part)?.let { tab ->
+                if (tab != snapshot.tab) snapshot = editor.setTab(tab)
+            }
+            snapshot
+        }
+    }
+
+    private fun showSpelling(spell: Spelling) {
+        spellStrip?.render(spell.target.roman, spell.snapshot)
+        spell.keys.render(spell.snapshot)
+    }
+
+    // Save: store roman → Khmer, hand the session the new list, apply the word, leave spell mode.
+    private fun saveSpelling() {
+        val spell = spelling ?: return
+        val khmer = spell.snapshot.text
+        if (!spell.snapshot.canSave) return
+        val tsv = try {
+            personalWords.add(spell.target.roman, khmer)
+            personalWords.tsv()
+        } catch (_: java.io.IOException) {
+            return
+        }
+        closeSpelling()
+        restoreKeyboardChrome()
+        handler?.finishSpell(spell.target, khmer, tsv)
+    }
+
+    // ✕ (or the field going away): back to the guess with nothing saved.
+    private fun leaveSpellMode() {
+        if (spelling == null) return
+        closeSpelling()
+        restoreKeyboardChrome()
+        handler?.rerender()
+    }
+
+    private fun closeSpelling() {
+        val spell = spelling ?: return
+        spelling = null
+        spell.editor.close()
+        spellStrip?.visibility = View.GONE
+        setKeyboardLayerHeight(KEY_LAYER_DP)
+    }
+
+    private fun restoreKeyboardChrome() {
+        renderKeyboardLayer(currentLayer)
+        applyChrome(KhmerInputChromePresentation.Composition)
+    }
+
+    private fun setKeyboardLayerHeight(dp: Int) {
+        val layer = keyboardLayer ?: return
+        val params = layer.layoutParams ?: return
+        val height = dp.dp()
+        if (params.height != height) {
+            params.height = height
+            layer.layoutParams = params
+        }
     }
 
     private fun setCandidateInteractionEnabled(enabled: Boolean) {

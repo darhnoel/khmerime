@@ -2,6 +2,7 @@ package com.khmerime
 
 import com.khmerime.input.KhmerSpellEditor
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -56,5 +57,23 @@ class KhmerSpellEditorContractTest {
             assertEquals(null, editor.clearSelection().selectedSyllable)
             assertEquals("ស្រ", editor.backspace().text)
         }
+    }
+
+    @Test
+    fun closedEditorThrowsInsteadOfCrashing() {
+        val editor = KhmerSpellEditor("ម៉ែលី")
+        editor.close()
+        editor.close() // twice is fine
+
+        val error = assertThrows(IllegalStateException::class.java) { editor.press("ក") }
+        assertEquals("KhmerSpellEditor is closed", error.message)
+        assertThrows(IllegalStateException::class.java) { editor.snapshot() }
+        assertThrows(IllegalStateException::class.java) { editor.backspace() }
+        assertThrows(IllegalStateException::class.java) { editor.toggleCoeng() }
+        assertThrows(IllegalStateException::class.java) { editor.setTab(1) }
+        assertThrows(IllegalStateException::class.java) { editor.setCursor(0) }
+        assertThrows(IllegalStateException::class.java) { editor.selectSyllable(0) }
+        assertThrows(IllegalStateException::class.java) { editor.selectPart(0) }
+        assertThrows(IllegalStateException::class.java) { editor.clearSelection() }
     }
 }

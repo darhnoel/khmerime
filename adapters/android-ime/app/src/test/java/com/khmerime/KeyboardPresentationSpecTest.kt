@@ -330,4 +330,40 @@ class KeyboardPresentationSpecTest {
 
         assertEquals(1, KeyboardPresentationSpec.phraseAlternatives(state).size)
     }
+
+    @Test
+    fun personalFlagsReachTheChips() {
+        val state = KhmerRenderState(
+            candidates = listOf("ម៉ីលិ", "ម៉ែលី"),
+            candidatePersonal = listOf(true, false),
+            phraseCandidates = listOf(
+                KhmerPhraseCandidate(text = "ម៉ែលី"),
+                KhmerPhraseCandidate(text = "ម៉ីលិ", personal = true),
+            ),
+            selectedPhraseIndex = 0,
+        )
+        assertTrue(KeyboardPresentationSpec.isPersonalCandidate(state, 0))
+        assertFalse(KeyboardPresentationSpec.isPersonalCandidate(state, 1))
+        assertFalse("missing flags read as not personal", KeyboardPresentationSpec.isPersonalCandidate(state, 5))
+        assertTrue(KeyboardPresentationSpec.phraseAlternatives(state).single().personal)
+    }
+
+    @Test
+    fun stripStarsTheReadingItShowsWhenSaved() {
+        // The Phrase Wheel leaves out the selected reading, so its ★ shows in the strip.
+        val saved = KhmerRenderState(
+            segments = listOf(KhmerSegmentEntry(output = "ម៉ីលិ", input = "meyli")),
+            phraseCandidates = listOf(
+                KhmerPhraseCandidate(text = "ម៉ីលិ", personal = true),
+                KhmerPhraseCandidate(text = "ម៉ែលី"),
+            ),
+            selectedPhraseIndex = 0,
+        )
+        assertTrue(KeyboardPresentationSpec.stripShowsPersonal(saved))
+        assertFalse(KeyboardPresentationSpec.stripShowsPersonal(saved.copy(selectedPhraseIndex = 1)))
+
+        val flat = KhmerRenderState(candidates = listOf("ម៉ីលិ"), candidatePersonal = listOf(true), selectedIndex = 0)
+        assertTrue("a flat word reads its candidate flag", KeyboardPresentationSpec.stripShowsPersonal(flat))
+        assertFalse(KeyboardPresentationSpec.stripShowsPersonal(KhmerRenderState()))
+    }
 }

@@ -14,15 +14,22 @@ class KhmerSpellEditor(initial: String) : AutoCloseable {
 
     private var nativeHandle: Long = nativeCreate(initial)
 
-    fun snapshot(): SpellSnapshot = parse(nativeSnapshot(nativeHandle))
-    fun press(text: String): SpellSnapshot = parse(nativePress(nativeHandle, text))
-    fun toggleCoeng(): SpellSnapshot = parse(nativeToggleCoeng(nativeHandle))
-    fun backspace(): SpellSnapshot = parse(nativeBackspace(nativeHandle))
-    fun setTab(tab: Int): SpellSnapshot = parse(nativeSetTab(nativeHandle, tab))
-    fun setCursor(index: Int): SpellSnapshot = parse(nativeSetCursor(nativeHandle, index))
-    fun selectSyllable(index: Int): SpellSnapshot = parse(nativeSelectSyllable(nativeHandle, index))
-    fun selectPart(index: Int): SpellSnapshot = parse(nativeSelectPart(nativeHandle, index))
-    fun clearSelection(): SpellSnapshot = parse(nativeClearSelection(nativeHandle))
+    fun snapshot(): SpellSnapshot = parse(nativeSnapshot(handle()))
+    fun press(text: String): SpellSnapshot = parse(nativePress(handle(), text))
+    fun toggleCoeng(): SpellSnapshot = parse(nativeToggleCoeng(handle()))
+    fun backspace(): SpellSnapshot = parse(nativeBackspace(handle()))
+    fun setTab(tab: Int): SpellSnapshot = parse(nativeSetTab(handle(), tab))
+    fun setCursor(index: Int): SpellSnapshot = parse(nativeSetCursor(handle(), index))
+    fun selectSyllable(index: Int): SpellSnapshot = parse(nativeSelectSyllable(handle(), index))
+    fun selectPart(index: Int): SpellSnapshot = parse(nativeSelectPart(handle(), index))
+    fun clearSelection(): SpellSnapshot = parse(nativeClearSelection(handle()))
+
+    // A closed editor's handle is 0; passing it to native code would crash the keyboard
+    // process, so a late call throws here instead.
+    private fun handle(): Long {
+        check(nativeHandle != 0L) { "KhmerSpellEditor is closed" }
+        return nativeHandle
+    }
 
     override fun close() {
         if (nativeHandle != 0L) {

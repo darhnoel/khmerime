@@ -11,17 +11,30 @@ data class PhraseAlternative(
     val text: String,
     val fromModel: Boolean = false,
     val lexiconVerified: Boolean = true,
+    // A saved personal word (★).
+    val personal: Boolean = false,
 )
 
 object KeyboardPresentationSpec {
     fun suggestionCandidates(state: KhmerRenderState): List<String> = state.candidates
+
+    // True when word candidate `index` is a saved personal word (★). Tolerates a render state
+    // without the parallel flags.
+    fun isPersonalCandidate(state: KhmerRenderState, index: Int): Boolean =
+        state.candidatePersonal.getOrNull(index) == true
 
     // The Phrase Wheel cards (ADR-0015): whole-phrase alternatives EXCLUDING the one the
     // strip previews (selectedPhraseIndex). Empty → the strip stands alone.
     fun phraseAlternatives(state: KhmerRenderState): List<PhraseAlternative> =
         state.phraseCandidates.mapIndexedNotNull { index, candidate ->
             if (index == state.selectedPhraseIndex) null
-            else PhraseAlternative(index, candidate.text, candidate.fromModel, candidate.lexiconVerified)
+            else PhraseAlternative(
+                index,
+                candidate.text,
+                candidate.fromModel,
+                candidate.lexiconVerified,
+                candidate.personal,
+            )
         }
 
     // Composition shows the Phrase Wheel in the chip row; CharPick and Segment Edit show
@@ -49,6 +62,15 @@ object KeyboardPresentationSpec {
         }
         val joined = parts.joinToString(" · ")
         return if (state.segmentEditActive) "✏ $joined" else joined
+    }
+
+    // True when the reading the strip shows is a saved personal word, so the strip draws its ★
+    // (the Phrase Wheel leaves the selected reading out). Segment Edit Mode marks its word
+    // candidates instead.
+    fun stripShowsPersonal(state: KhmerRenderState): Boolean = when {
+        state.segmentEditActive -> false
+        state.segments.isNotEmpty() -> state.phraseCandidates.getOrNull(state.selectedPhraseIndex)?.personal == true
+        else -> isPersonalCandidate(state, state.selectedIndex ?: 0) && state.candidates.isNotEmpty()
     }
 
     fun segmentKhmerTexts(state: KhmerRenderState): List<String> =
