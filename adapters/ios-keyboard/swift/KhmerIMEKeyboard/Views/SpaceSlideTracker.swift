@@ -49,8 +49,9 @@ struct SpaceSlideTracker {
 
 // SpaceSlideGesture
 // =================
-// The pan on one space key. Its recognizer cancels the key's touches once it begins, so the
-// release after a slide never fires the key's tap. The pan's translation feeds the tracker;
+// The slide on one space key. Its recognizer begins only past the dead zone and then cancels the
+// key's touches, so a wobbly tap still types a space and the release after a slide never does.
+// The finger's horizontal travel feeds the tracker;
 // each step goes to `onStep`, which returns whether the cursor moved (a step against an end
 // returns false and gives no haptic tick). While sliding the key reads `◀ ▶`.
 //
@@ -62,7 +63,7 @@ final class SpaceSlideGesture: NSObject {
     static let slidingTitle = "◀ ▶"
 
     private var tracker = SpaceSlideTracker(deadZone: deadZone, step: step)
-    private let recognizer = UIPanGestureRecognizer()
+    private let recognizer = SpaceSlideRecognizer(deadZone: SpaceSlideGesture.deadZone)
     private let haptic: UISelectionFeedbackGenerator
     private let onStep: (Int) -> Bool
     private weak var button: UIButton?
@@ -73,8 +74,7 @@ final class SpaceSlideGesture: NSObject {
         self.haptic = haptic
         self.onStep = onStep
         super.init()
-        recognizer.addTarget(self, action: #selector(panned(_:)))
-        recognizer.cancelsTouchesInView = true
+        recognizer.addTarget(self, action: #selector(slid(_:)))
         setEnabled(!UIAccessibility.isVoiceOverRunning)
     }
 
@@ -90,13 +90,13 @@ final class SpaceSlideGesture: NSObject {
         }
     }
 
-    @objc private func panned(_ pan: UIPanGestureRecognizer) {
-        switch pan.state {
+    @objc private func slid(_ recognizer: SpaceSlideRecognizer) {
+        switch recognizer.state {
         case .began:
             tracker.down(x: 0)
-            feed(pan.translation(in: pan.view).x)
+            feed(recognizer.dx)
         case .changed:
-            feed(pan.translation(in: pan.view).x)
+            feed(recognizer.dx)
         case .ended, .cancelled, .failed:
             tracker.up()
             restoreTitle()
