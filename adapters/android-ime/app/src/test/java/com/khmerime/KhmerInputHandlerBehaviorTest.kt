@@ -838,6 +838,50 @@ class KhmerInputHandlerBehaviorTest {
         assertEquals("ka", target?.roman)
     }
 
+    // The text EN left belongs after the first commit only; the second commit's Khmer follows it.
+    @Test
+    fun aCommitAfterEnglishLeavesTheEarlierTextInPlace() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        type("khnhom", into = handler)
+        handler.sendSpace()
+        type("tov", into = handler)
+        handler.toggleEnglish()
+        handler.toggleEnglish()
+        type("ka", into = handler)
+        handler.sendSpace()
+
+        dispatcher.drain()
+
+        val (reference, referenceField) = makeHandler()
+        type("ka", into = reference)
+        reference.sendSpace()
+        assertEquals("ខ្ញុំ tov" + referenceField.text, textField.text)
+    }
+
+    // Each commit moves only the text typed after its own place.
+    @Test
+    fun textEnglishLeftBetweenTwoCommitsStaysBetweenTheirKhmer() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        type("khnhom", into = handler)
+        handler.sendSpace()
+        type("a", into = handler)
+        handler.toggleEnglish()
+        handler.toggleEnglish()
+        type("tov", into = handler)
+        handler.sendSpace()
+        type("c", into = handler)
+        handler.toggleEnglish()
+
+        dispatcher.drain()
+
+        val (reference, referenceField) = makeHandler()
+        type("tov", into = reference)
+        reference.sendSpace()
+        assertEquals("ខ្ញុំ a" + referenceField.text + "c", textField.text)
+    }
+
     // The service builds a handler per field around one session and one session queue, so
     // the old field's reset runs before the next field's keys.
     @Test

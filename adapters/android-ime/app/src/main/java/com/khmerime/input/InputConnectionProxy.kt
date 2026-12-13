@@ -1,6 +1,7 @@
 package com.khmerime.input
 
 import android.view.KeyEvent
+import android.view.inputmethod.ExtractedText
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 
@@ -10,7 +11,17 @@ import android.view.inputmethod.InputConnection
 // without knowing about the Android framework. Implements the same TextProxy
 // interface used by InMemoryTextProxy in tests.
 
-class InputConnectionProxy(private val ic: InputConnection) : TextProxy {
+class InputConnectionProxy(
+    private val ic: InputConnection,
+    // The field's extracted text, or null when it hides it. A seam for JVM tests, where the
+    // android.jar stubs cannot build an ExtractedTextRequest.
+    private val extractedText: (InputConnection) -> ExtractedText? = { it.getExtractedText(ExtractedTextRequest(), 0) },
+    // Sends one key press (down + up). A seam for JVM tests, where the stubs cannot build a KeyEvent.
+    private val pressKey: (InputConnection, Int) -> Unit = { conn, key ->
+        conn.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+        conn.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
+    },
+) : TextProxy {
 
     override fun insertText(text: String) {
         ic.commitText(text, 1)
@@ -37,10 +48,10 @@ class InputConnectionProxy(private val ic: InputConnection) : TextProxy {
         get() = ic.getTextAfterCursor(256, 0)?.toString()
 
     // Absolute caret from the field's extracted text, then setSelection. A field that hides its
-    // extracted text or its selection gets one DPAD key instead; the field then moves by its own
-    // cluster rule.
+    // extracted text or its selection gets one DPAD key per step instead; the field then moves by
+    // its own cluster rule.
     override fun moveCaret(offset: Int) {
-        val extracted = ic.getExtractedText(ExtractedTextRequest(), 0)
+        val extracted = extractedText(ic)
         val caret = extracted?.takeIf { it.selectionStart >= 0 }?.let {
             KhmerCaretStep.caretAfter(it.startOffset + it.selectionStart, it.startOffset + it.selectionEnd, offset)
         }
@@ -49,8 +60,7 @@ class InputConnectionProxy(private val ic: InputConnection) : TextProxy {
             return
         }
         val key = if (offset < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
-        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
-        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
+        repeat(kotlin.math.abs(offset)) { pressKey(ic, key) }
     }
 
     // Non-null only when a non-empty selection exists. getSelectedText returns the

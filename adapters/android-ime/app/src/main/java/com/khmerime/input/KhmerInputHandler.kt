@@ -62,10 +62,13 @@ class KhmerInputHandler(
     // landed yet.
     private var commitsInFlight = 0
 
-    // Roman that EN left in the field as text while a commit was still on its way. It sits where
-    // that commit's Khmer goes, so each landing moves it behind the Khmer with the letters typed
-    // since.
-    private var leftAsTextSince = ""
+    // Numbers the commits, so a landing knows which commit it is.
+    private var commitsIssued = 0
+
+    // Roman that EN left in the field as text while commits were still on their way, each with the
+    // number of the last commit issued before it. The text sits after that commit's place, so
+    // every landing up to that commit moves it behind the Khmer.
+    private val leftAsText = ArrayDeque<Pair<Int, String>>()
 
     var keyboardState: KeyboardState = KeyboardState.Qwerty
         private set
@@ -478,7 +481,7 @@ class KhmerInputHandler(
                 dispatcher.onSession { session.processEnter() }
                 // The roman stays in the field as literal text, with the caret after it.
                 moveCaretToRomanEnd()
-                if (commitsInFlight > 0) leftAsTextSince += romanBuffer
+                if (commitsInFlight > 0 && romanBuffer.isNotEmpty()) leftAsText.addLast(commitsIssued to romanBuffer)
                 romanBuffer = ""
                 trailingSpace = false
                 transitionTo(KeyboardState.English)
@@ -626,6 +629,7 @@ class KhmerInputHandler(
         // The old composition's state must not steer keys typed before the commit lands.
         lastState = null
         commitsInFlight++
+        val commit = ++commitsIssued
         dispatcher.onSession {
             var state: KhmerRenderState? = null
             try {
@@ -634,13 +638,14 @@ class KhmerInputHandler(
             } finally {
                 // A commit that fails still leaves the queue, so later edits stop waiting for it.
                 val landed = state
-                dispatcher.onMain { landCommit(landed, suffix) }
+                dispatcher.onMain { landCommit(commit, landed, suffix) }
             }
         }
     }
 
-    // A commit's Khmer (then `suffix`) goes into the field; null when the commit failed.
-    private fun landCommit(state: KhmerRenderState?, suffix: String?) {
+    // Commit number `commit` lands: its Khmer (then `suffix`) goes into the field; `state` is null
+    // when the commit failed. Commits land in the order they were issued.
+    private fun landCommit(commit: Int, state: KhmerRenderState?, suffix: String?) {
         commitsInFlight--
         if (state != null) {
             val khmer = if (state.segments.isEmpty()) {
@@ -649,7 +654,7 @@ class KhmerInputHandler(
                 state.segments.joinToString(separator = "") { it.output }
             }
             // Text typed since the commit went into the field first; the Khmer belongs before it.
-            val typedSince = leftAsTextSince + romanBuffer
+            val typedSince = leftAsText.joinToString("") { it.second } + romanBuffer
             if (typedSince.isNotEmpty()) proxy.deleteBackward(typedSince.length)
             if (khmer.isNotEmpty()) proxy.insertText(khmer)
             if (suffix != null) proxy.insertText(suffix)
@@ -658,7 +663,8 @@ class KhmerInputHandler(
             if (romanBuffer.isEmpty()) render(state)
             if (keyboardState == KeyboardState.Panel) transitionTo(KeyboardState.Qwerty)
         }
-        if (commitsInFlight == 0) leftAsTextSince = ""
+        // Text left after this commit's place has no commit before it to wait for any more.
+        leftAsText.removeAll { it.first <= commit }
     }
 
     // Runs a field edit outside the roman after every commit still on its way, so the field
