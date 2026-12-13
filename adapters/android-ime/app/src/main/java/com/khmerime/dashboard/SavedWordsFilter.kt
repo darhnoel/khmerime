@@ -31,9 +31,11 @@ object SavedWordsFilter {
     fun countLabel(shown: Int, total: Int, query: String): String =
         if (query.isBlank()) "$total" else "$shown / $total"
 
-    // Done needs both halves of the pair.
+    // Done needs both halves of the pair, and a roman with at least one ASCII letter or digit:
+    // the keyboard looks a word up by those alone (Rust normalize_pack_key), so a roman without
+    // any could never match. Same rule as the iOS SavedWordsFilter.canSave.
     fun canSave(roman: String, khmer: String): Boolean =
-        clean(roman).isNotEmpty() && clean(khmer).isNotEmpty()
+        clean(roman).any { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' } && clean(khmer).isNotEmpty()
 
     // A field as it goes into the file: what was typed, minus every space. A saved word never
     // holds a space (Khmer has none between words, and the file uses tab and line breaks as

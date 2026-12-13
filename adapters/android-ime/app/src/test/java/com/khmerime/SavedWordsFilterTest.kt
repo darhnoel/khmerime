@@ -100,6 +100,17 @@ class SavedWordsFilterTest {
         assertEquals("ក\u200Cខ\u200D", SavedWordsFilter.clean("ក\u200Cខ\u200D"))
     }
 
+    // The roman becomes a lookup key of its ASCII letters and digits (Rust normalize_pack_key);
+    // a roman with none of them could never match, so Done stays off.
+    @Test
+    fun doneNeedsALatinLetterOrDigitInTheRoman() {
+        assertFalse(SavedWordsFilter.canSave("មីលី", "ម៉ីលិ"))
+        assertFalse(SavedWordsFilter.canSave("-·-", "ម៉ីលិ"))
+        assertFalse(SavedWordsFilter.canSave("é", "ម៉ីលិ"))
+        assertTrue(SavedWordsFilter.canSave("mey-li", "ម៉ីលិ"))
+        assertTrue(SavedWordsFilter.canSave("2", "២"))
+    }
+
     @Test
     fun doneRefusesAFieldOfOnlySpaces() {
         assertFalse(SavedWordsFilter.canSave("meyli", "\u200B \u00A0"))

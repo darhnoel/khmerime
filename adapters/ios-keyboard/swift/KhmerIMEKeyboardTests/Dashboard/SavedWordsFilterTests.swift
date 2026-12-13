@@ -89,6 +89,16 @@ final class SavedWordsFilterTests: XCTestCase {
         XCTAssertEqual(SavedWordsFilter.clean("ក\u{200C}ខ\u{200D}"), "ក\u{200C}ខ\u{200D}")
     }
 
+    // The roman becomes a lookup key of its ASCII letters and digits (Rust normalize_pack_key);
+    // a roman with none of them could never match, so Done stays off.
+    func testDoneNeedsALatinLetterOrDigitInTheRoman() {
+        XCTAssertFalse(SavedWordsFilter.canSave(roman: "មីលី", khmer: "ម៉ីលិ"))
+        XCTAssertFalse(SavedWordsFilter.canSave(roman: "-·-", khmer: "ម៉ីលិ"))
+        XCTAssertFalse(SavedWordsFilter.canSave(roman: "é", khmer: "ម៉ីលិ"))
+        XCTAssertTrue(SavedWordsFilter.canSave(roman: "mey-li", khmer: "ម៉ីលិ"))
+        XCTAssertTrue(SavedWordsFilter.canSave(roman: "2", khmer: "២"))
+    }
+
     func testDoneRefusesAFieldOfOnlySpaces() {
         XCTAssertFalse(SavedWordsFilter.canSave(roman: "meyli", khmer: "\u{200B} \u{00A0}"))
     }
