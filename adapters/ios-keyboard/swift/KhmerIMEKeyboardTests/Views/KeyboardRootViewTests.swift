@@ -357,7 +357,7 @@ private final class SpyStripView: UIView, KeyboardStripDisplaying {
     var clearCount = 0
     var quickAccessItems: [QuickAccessItem] = []
 
-    func render(_ state: IosRenderState, romanBuffer: String) {
+    func render(_ state: IosRenderState, romanBuffer: String, cursor: Int?) {
         renderedState = state
         renderedRomanHint = romanBuffer
     }

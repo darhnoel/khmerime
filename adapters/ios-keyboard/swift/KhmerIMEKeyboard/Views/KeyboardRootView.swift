@@ -1,7 +1,7 @@
 import UIKit
 
 protocol KeyboardStripDisplaying: AnyObject {
-    func render(_ state: IosRenderState, romanBuffer: String)
+    func render(_ state: IosRenderState, romanBuffer: String, cursor: Int?)
     func showQuickAccess(_ items: [QuickAccessItem], onSelected: @escaping (QuickAccessItem) -> Void)
     func clear()
 }
@@ -156,11 +156,11 @@ final class KeyboardRootView: UIView {
         spellKeyAreaView.render(snapshot)
     }
 
-    func render(_ state: IosRenderState, romanHint: String, keyboardState: KeyboardState) {
+    func render(_ state: IosRenderState, romanHint: String, keyboardState: KeyboardState, romanCursor: Int? = nil) {
         if keyboardState == .charPick {
             stripDisplay.clear()
         } else {
-            stripDisplay.render(state, romanBuffer: romanHint)
+            stripDisplay.render(state, romanBuffer: romanHint, cursor: romanCursor)
         }
         let presentation: CandidateRowPresentation = keyboardState == .charPick ? .charPick : .composition
         candidateRowDisplay.render(state, presentation: presentation)

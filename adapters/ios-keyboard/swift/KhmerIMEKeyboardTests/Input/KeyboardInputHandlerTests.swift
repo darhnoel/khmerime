@@ -287,6 +287,363 @@ final class KeyboardInputHandlerTests: XCTestCase {
             "re-tapping the focused segment must enter Segment Edit Mode")
     }
 
+    // MARK: - Roman cursor
+
+    func test_slideLeftThenFixALetter_keepsTheRestOfThePhrase() {
+        let (handler, proxy) = makeHandler()
+        type("knhomtouphsar", into: handler)
+
+        for _ in 0..<5 { XCTAssertTrue(handler.moveCursor(-1)) }
+        XCTAssertEqual(handler.romanCursor, 8)
+        handler.backspaceTapped()
+        handler.sendChar("v")
+
+        XCTAssertEqual(proxy.text, "knhomtovphsar")
+        XCTAssertEqual(handler.romanCursor, 8)
+    }
+
+    func test_spaceRightAfterMidRomanEdit_commitsTheEditedPhrase() {
+        let (handler, proxy) = makeHandler()
+        type("knhomtouphsar", into: handler)
+        for _ in 0..<5 { _ = handler.moveCursor(-1) }
+        handler.backspaceTapped()
+        handler.sendChar("v")
+
+        handler.spaceTapped()
+
+        let (reference, referenceProxy) = makeHandler()
+        type("knhomtovphsar", into: reference)
+        reference.spaceTapped()
+        XCTAssertEqual(proxy.text, referenceProxy.text)
+        XCTAssertNil(handler.romanCursor)
+    }
+
+    func test_holdBackspaceMidRoman_stopsAtTheStart() {
+        let (handler, proxy) = makeHandler()
+        type("abcd", into: handler)
+        for _ in 0..<2 { _ = handler.moveCursor(-1) }
+
+        for _ in 0..<5 { handler.backspaceHoldFired() }
+        handler.backspaceHoldEnded()
+
+        XCTAssertEqual(proxy.text, "cd")
+        XCTAssertEqual(handler.romanCursor, 0)
+        handler.spaceTapped()
+        let (reference, referenceProxy) = makeHandler()
+        type("cd", into: reference)
+        reference.spaceTapped()
+        XCTAssertEqual(proxy.text, referenceProxy.text)
+    }
+
+    func test_externalFieldChange_clearsTheCursor() {
+        let (handler, proxy) = makeHandler()
+        type("abc", into: handler)
+        _ = handler.moveCursor(-1)
+
+        proxy.text = ""
+        handler.textDidChange()
+
+        XCTAssertNil(handler.romanCursor)
+        type("ka", into: handler)
+        XCTAssertEqual(proxy.text, "ka")
+    }
+
+    func test_slideInPhraseEdit_changesNothing() {
+        let (handler, proxy) = makeHandler()
+        type("khnhomtov", into: handler)   // multi-word → segments populated
+        let focused = handler.lastState?.focusedSegmentIndex.map { Int($0) } ?? 0
+        handler.chipTapped(at: focused)    // re-tap the focused segment → Segment Edit Mode
+        XCTAssertTrue(handler.lastState?.segmentEditActive == true, "phrase edit is active")
+        let before = proxy.text
+
+        XCTAssertFalse(handler.moveCursor(-1))
+
+        XCTAssertEqual(proxy.text, before)
+        XCTAssertNil(handler.romanCursor)
+    }
+
+    func test_moveAtTheEnd_returnsFalse() {
+        let (handler, _) = makeHandler()
+        type("ab", into: handler)
+
+        XCTAssertFalse(handler.moveCursor(1))
+    }
+
+    // MARK: - The app's caret follows the roman cursor
+
+    // The field's text with `|` at the app's caret.
+    private func fieldWithCaret(_ proxy: MockTextProxy) -> String {
+        proxy.textBeforeCaret + "|" + proxy.textAfterCaret
+    }
+
+    func test_slideWhileComposing_movesTheAppCaret() {
+        let (handler, proxy) = makeHandler()
+        type("knhomtouphsar", into: handler)
+
+        for _ in 0..<5 { XCTAssertTrue(handler.moveCursor(-1)) }
+
+        XCTAssertEqual(fieldWithCaret(proxy), "knhomtou|phsar")
+    }
+
+    func test_fixALetterAtTheCaret() {
+        let (handler, proxy) = makeHandler()
+        type("knhomtouphsar", into: handler)
+        for _ in 0..<5 { _ = handler.moveCursor(-1) }
+
+        handler.backspaceTapped()
+        handler.sendChar("v")
+
+        XCTAssertEqual(fieldWithCaret(proxy), "knhomtov|phsar")
+        XCTAssertEqual(handler.romanCursor, 8)
+    }
+
+    func test_spaceMidRoman_commitsTheWholePhrase() {
+        let (handler, proxy) = makeHandler()
+        type("knhomtouphsar", into: handler)
+        for _ in 0..<5 { _ = handler.moveCursor(-1) }
+        handler.backspaceTapped()
+        handler.sendChar("v")
+
+        handler.spaceTapped()
+
+        let (reference, referenceProxy) = makeHandler()
+        type("knhomtovphsar", into: reference)
+        reference.spaceTapped()
+        XCTAssertEqual(fieldWithCaret(proxy), fieldWithCaret(referenceProxy))
+        XCTAssertEqual(fieldWithCaret(proxy), referenceProxy.text + "|")
+    }
+
+    func test_returnAndLiteralKeycapMidRoman_removeTheWholeRoman() {
+        let (handler, proxy) = makeHandler()
+        type("abcd", into: handler)
+        for _ in 0..<2 { _ = handler.moveCursor(-1) }
+        handler.returnTapped()
+        XCTAssertFalse(proxy.text.contains { "abcd".contains($0) }, "Return left roman in \(proxy.text)")
+
+        let (keycap, keycapProxy) = makeHandler()
+        type("abcd", into: keycap)
+        for _ in 0..<2 { _ = keycap.moveCursor(-1) }
+        keycap.sendLiteralKeycap("។")
+        XCTAssertFalse(keycapProxy.text.contains { "abcd".contains($0) },
+            "the keycap left roman in \(keycapProxy.text)")
+        XCTAssertTrue(fieldWithCaret(keycapProxy).hasSuffix("។|"))
+    }
+
+    func test_slideRightBackToTheEnd_putsTheCaretAtTheEnd() {
+        let (handler, proxy) = makeHandler()
+        type("abcd", into: handler)
+
+        for _ in 0..<2 { _ = handler.moveCursor(-1) }
+        for _ in 0..<2 { XCTAssertTrue(handler.moveCursor(1)) }
+
+        XCTAssertEqual(fieldWithCaret(proxy), "abcd|")
+        XCTAssertNil(handler.romanCursor)
+        XCTAssertFalse(handler.moveCursor(1))
+        XCTAssertEqual(fieldWithCaret(proxy), "abcd|")
+    }
+
+    func test_ownCaretMove_isNotAnExternalChange() {
+        let (handler, proxy) = makeHandler()
+        type("abc", into: handler)
+        _ = handler.moveCursor(-1)
+
+        handler.textDidChange()
+
+        XCTAssertEqual(handler.romanCursor, 2)
+        handler.spaceTapped()
+        let (reference, referenceProxy) = makeHandler()
+        type("abc", into: reference)
+        reference.spaceTapped()
+        XCTAssertEqual(proxy.text, referenceProxy.text, "the composition is still there to commit")
+    }
+
+    func test_externalChangeMidRoman_stillResets() {
+        let (handler, proxy) = makeHandler()
+        type("abc", into: handler)
+        _ = handler.moveCursor(-1)
+        var cleared = false
+        handler.onStripClear = { cleared = true }
+
+        proxy.text = ""
+        handler.textDidChange()
+
+        XCTAssertNil(handler.romanCursor)
+        XCTAssertTrue(cleared, "the composition is reset")
+    }
+
+    func test_enMidRoman_leavesTheRomanWithTheCaretAtItsEnd() {
+        let (handler, proxy) = makeHandler()
+        type("abc", into: handler)
+        _ = handler.moveCursor(-1)
+
+        handler.toggleEnglish()
+
+        XCTAssertEqual(fieldWithCaret(proxy), "abc|")
+    }
+
+    func test_phraseEditFromAMidRomanCaret_putsTheCaretAtTheEnd() {
+        let (handler, proxy) = makeHandler()
+        type("khnhomtovkhnhom", into: handler)
+        for _ in 0..<3 { _ = handler.moveCursor(-1) }
+        let focused = handler.lastState?.focusedSegmentIndex.map { Int($0) } ?? 0
+
+        handler.chipTapped(at: focused)   // re-tap the focused segment → Segment Edit Mode
+
+        XCTAssertTrue(handler.lastState?.segmentEditActive == true, "phrase edit is active")
+        XCTAssertEqual(proxy.textAfterCaret, "")
+        XCTAssertNil(handler.romanCursor)
+    }
+
+    // The next word is typed before the previous commit lands; the slide waits for it.
+    func test_slideBeforeTheCommitLands_doesNothing() {
+        let dispatcher = QueueingDispatcher()
+        let proxy = MockTextProxy()
+        let handler = KeyboardInputHandler(proxy: proxy, session: KeyboardSession(), dispatcher: dispatcher)
+        func drain() {
+            while !dispatcher.sessionBlocks.isEmpty || !dispatcher.mainBlocks.isEmpty {
+                if !dispatcher.sessionBlocks.isEmpty { dispatcher.sessionBlocks.removeFirst()() }
+                else { dispatcher.mainBlocks.removeFirst()() }
+            }
+        }
+        handler.focusIn()
+        type("khnhom", into: handler)
+        handler.spaceTapped()
+        type("tov", into: handler)
+
+        XCTAssertFalse(handler.moveCursor(-1))
+        XCTAssertNil(handler.romanCursor)
+        XCTAssertEqual(proxy.textAfterCaret, "")
+
+        drain()
+        XCTAssertTrue(handler.moveCursor(-1), "the slide works again once the Khmer is in")
+    }
+
+    // On a device the context lags the caret moves the keyboard sends; the app applies them, and
+    // the edits after them, in order.
+    func test_fixALetterWhileTheContextLags() {
+        let (handler, proxy) = makeHandler()
+        type("knhomtouphsar", into: handler)
+        proxy.appliesCaretMovesOneAtATime = true
+
+        var cleared = false
+        handler.onStripClear = { cleared = true }
+
+        for _ in 0..<5 { XCTAssertTrue(handler.moveCursor(-1)) }
+        handler.textDidChange()            // the context still shows the caret at the end
+        proxy.applyNextCaretMove()
+        handler.textDidChange()            // … then one move in
+        handler.backspaceTapped()
+        handler.textDidChange()            // the ⌫ waits behind the moves still landing
+        proxy.applyNextCaretMove()
+        handler.sendChar("v")
+        handler.textDidChange()            // so does the `v`
+        XCTAssertFalse(cleared, "the keyboard's own edits keep the composition")
+        XCTAssertEqual(handler.romanCursor, 8)
+        handler.spaceTapped()
+        proxy.applyPendingEdits()
+
+        let (reference, referenceProxy) = makeHandler()
+        type("knhomtovphsar", into: reference)
+        reference.spaceTapped()
+        XCTAssertEqual(fieldWithCaret(proxy), fieldWithCaret(referenceProxy))
+    }
+
+    func test_phraseEditFromAMidRomanCaretWhileTheContextLags_keepsTheComposition() {
+        let (handler, proxy) = makeHandler()
+        type("khnhomtovkhnhom", into: handler)
+        proxy.appliesCaretMovesOneAtATime = true
+        var cleared = false
+        handler.onStripClear = { cleared = true }
+        for _ in 0..<3 { _ = handler.moveCursor(-1) }
+        let focused = handler.lastState?.focusedSegmentIndex.map { Int($0) } ?? 0
+
+        handler.chipTapped(at: focused)    // Segment Edit Mode rewrites the roman
+        handler.textDidChange()            // the context still shows the whole roman, caret at the end
+        proxy.applyNextCaretMove()
+        handler.textDidChange()            // … then the first slide step
+
+        XCTAssertFalse(cleared, "the keyboard's own edits keep the composition")
+        XCTAssertTrue(handler.lastState?.segmentEditActive == true)
+        guard let editRoman = handler.lastState?.segments[focused].input else { return XCTFail("no segment") }
+        proxy.applyPendingEdits()
+        XCTAssertEqual(fieldWithCaret(proxy), editRoman + "|")
+    }
+
+    // MARK: - Slide moves the app's text caret (nothing composed)
+
+    func test_slideWithNothingComposed_movesTheCaretOneCluster() {
+        let (handler, proxy) = makeHandler()
+        proxy.insertText("ខ្ញុំទៅ")
+
+        XCTAssertTrue(handler.moveCursor(-1))
+        XCTAssertEqual(proxy.textBeforeCaret, "ខ្ញុំ")
+        XCTAssertTrue(handler.moveCursor(-1))
+        XCTAssertEqual(proxy.textBeforeCaret, "")
+        XCTAssertFalse(handler.moveCursor(-1))
+
+        XCTAssertTrue(handler.moveCursor(1))
+        XCTAssertEqual(proxy.textBeforeCaret, "ខ្ញុំ")
+        XCTAssertEqual(proxy.text, "ខ្ញុំទៅ", "moving the caret never edits the text")
+    }
+
+    func test_twoQuickSteps_withLaggingContext_moveTwoClusters() {
+        let (handler, proxy) = makeHandler()
+        proxy.insertText("ខ្ញុំទៅ")
+        proxy.contextLags = true
+        proxy.settleContext()
+
+        XCTAssertTrue(handler.moveCursor(-1))
+        XCTAssertTrue(handler.moveCursor(-1))   // the context has not caught up yet
+
+        XCTAssertEqual(proxy.textBeforeCaret, "")
+        XCTAssertEqual(proxy.textAfterCaret, "ខ្ញុំទៅ")
+    }
+
+    func test_threeQuickSteps_contextCaughtUpToStepOneOnly_landOnClusterBoundaries() {
+        let (handler, proxy) = makeHandler()
+        proxy.insertText("ខ្ញុំទៅផ្សា")
+        proxy.appliesCaretMovesOneAtATime = true
+        let boundaries: Set<String> = ["ខ្ញុំទៅផ្សា", "ខ្ញុំទៅ", "ខ្ញុំ", ""]
+
+        XCTAssertTrue(handler.moveCursor(-1))   // context still shows the original caret
+        XCTAssertTrue(handler.moveCursor(-1))
+        proxy.applyNextCaretMove()              // the context now shows step 1 only
+        XCTAssertEqual(proxy.textBeforeCaret, "ខ្ញុំទៅ")
+        XCTAssertTrue(handler.moveCursor(-1))
+
+        for _ in 0..<3 {
+            proxy.applyNextCaretMove()
+            XCTAssertTrue(boundaries.contains(proxy.textBeforeCaret),
+                "the caret never lands inside a cluster: \(proxy.textBeforeCaret)")
+        }
+        XCTAssertEqual(proxy.textBeforeCaret, "")
+    }
+
+    func test_slideAfterSpace_keepsTheUsersSpace() {
+        let (handler, proxy) = makeHandler()
+        type("knhom", into: handler)
+        handler.spaceTapped()
+
+        XCTAssertTrue(handler.moveCursor(-1))
+        XCTAssertTrue(handler.moveCursor(1))
+        handler.returnTapped()
+
+        let beforeNewline = proxy.text.components(separatedBy: "\n").first ?? ""
+        XCTAssertTrue(proxy.text.contains("\n"), "Return inserts the newline")
+        XCTAssertTrue(beforeNewline.hasSuffix(" "), "the user's space survives the slide")
+    }
+
+    func test_slideInEnglishMode_movesTheCaret() {
+        let (handler, proxy) = makeHandler()
+        handler.toggleEnglish()
+        type("ab", into: handler)
+
+        XCTAssertTrue(handler.moveCursor(-1))
+
+        XCTAssertEqual(proxy.textBeforeCaret, "a")
+        XCTAssertEqual(proxy.textAfterCaret, "b")
+    }
+
     // MARK: - Segment Edit Mode
 
     func test_enterSegmentEditMode_syncsProxyToEditSegment() {

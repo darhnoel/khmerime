@@ -15,6 +15,8 @@ data class KhmerRenderState(
     @SerializedName("segment_edit_index") val segmentEditIndex: Int? = null,
     @SerializedName("phrase_candidates") val phraseCandidates: List<KhmerPhraseCandidate> = emptyList(),
     @SerializedName("selected_phrase_index") val selectedPhraseIndex: Int = 0,
+    // Char index of the roman cursor; null when it sits at the end of the roman.
+    @SerializedName("roman_cursor") val romanCursor: Int? = null,
 )
 
 data class KhmerSegmentEntry(

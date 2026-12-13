@@ -90,12 +90,22 @@ class KeyboardViewController: UIInputViewController {
     private var numericView: UIView!
     private var symbolsView: UIView!
     private var rootView: KeyboardRootView!
+    // The slide gestures on the space keys of the current layers, and the one haptic generator
+    // they share. Dropped with the layers on teardown.
+    private var spaceSlides: [SpaceSlideGesture] = []
+    private let slideHaptic = UISelectionFeedbackGenerator()
 
     // MARK: - Lifecycle
 
     override func viewDidLoad() {
         super.viewDidLoad()
         setupKeyboardResources(reason: "launch")
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(voiceOverStatusChanged),
+            name: UIAccessibility.voiceOverStatusDidChangeNotification,
+            object: nil
+        )
     }
 
     deinit {
@@ -259,6 +269,7 @@ class KeyboardViewController: UIInputViewController {
         heightConstraint?.isActive = false
         handler = nil
         heightConstraint = nil
+        spaceSlides = []
         stripView = nil
         candidateRowView = nil
         qwertyView = nil
@@ -341,7 +352,7 @@ class KeyboardViewController: UIInputViewController {
                 self?.handler?.selectEnglishSuggestion(word)
             }
         case .composition, .charPickCandidates:
-            rootView?.render(state, romanHint: romanHint, keyboardState: keyboardState)
+            rootView?.render(state, romanHint: romanHint, keyboardState: keyboardState, romanCursor: handler.romanCursor)
         }
     }
 
@@ -442,6 +453,7 @@ class KeyboardViewController: UIInputViewController {
 
         setupStripCallbacks()
         wireBackspaceButtons()
+        wireSpaceSlide()
         wireGlobeButtons()
         heightConstraint = KeyboardHostLayout.install(
             rootView: rootView,
@@ -452,6 +464,23 @@ class KeyboardViewController: UIInputViewController {
         // rootView starts with its chrome collapsed, so the host begins at idle
         // height — keys-only — and expands on the first keystroke.
         heightConstraint.constant = keyboardHeight(rows: .none)
+    }
+
+    // Sliding on the space key moves the cursor (the roman cursor while composing, else the app's
+    // caret). Each layer's space key gets its own gesture; VoiceOver keeps the key tap-only.
+    private func wireSpaceSlide() {
+        spaceSlides = rootView.allDescendants(tag: KeyboardLayerFactory.spaceKeyTag)
+            .compactMap { $0 as? UIButton }
+            .map { key in
+                SpaceSlideGesture(button: key, haptic: slideHaptic) { [weak self] direction in
+                    self?.handler?.moveCursor(direction) ?? false
+                }
+            }
+    }
+
+    @objc private func voiceOverStatusChanged() {
+        let enabled = !UIAccessibility.isVoiceOverRunning
+        spaceSlides.forEach { $0.setEnabled(enabled) }
     }
 
     private func wireBackspaceButtons() {

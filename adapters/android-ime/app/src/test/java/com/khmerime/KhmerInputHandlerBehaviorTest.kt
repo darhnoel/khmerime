@@ -148,6 +148,8 @@ class KhmerInputHandlerBehaviorTest {
     fun sendCharRunsSessionWorkThroughInjectedDispatcher() {
         val recorder = RecordingDispatcher()
         val (handler, _) = makeHandler(dispatcher = recorder)
+        recorder.onSessionCalls = 0                      // focusIn's own session work
+        recorder.onMainCalls = 0
 
         handler.sendChar("n")
 
@@ -443,6 +445,16 @@ class KhmerInputHandlerBehaviorTest {
     }
 
     @Test
+    fun spaceInSuggestCharacterModeTypesASpace() {
+        val (handler, textField) = makeHandler()
+        handler.toggleSuggestCharacter()
+
+        handler.sendSpace()
+
+        assertEquals(" ", textField.text)
+    }
+
+    @Test
     fun suggestCharacterModeUsesQwertyKeysToRenderCharacterCandidatesWithoutEditingText() {
         val (handler, textField) = makeHandler()
 
@@ -593,10 +605,568 @@ class KhmerInputHandlerBehaviorTest {
     fun backspaceHoldEndedWithNoPendingTicksIsNoOp() {
         val recorder = RecordingDispatcher()
         val (handler, _) = makeHandler(dispatcher = recorder)
+        recorder.onSessionCalls = 0                      // focusIn's own session work
+        recorder.onMainCalls = 0
 
         handler.backspaceHoldEnded()
 
         assertEquals("no pending ticks must mean no session call at all", 0, recorder.onSessionCalls)
+    }
+
+    // ── Roman cursor (space-bar slide) ────────────────────────────────────────
+
+    @Test
+    fun slideLeftThenFixALetterKeepsTheRestOfThePhrase() {
+        val (handler, textField) = makeHandler()
+        type("knhomtouphsar", into = handler)
+
+        repeat(5) { assertTrue(handler.moveCursor(-1)) }
+        assertEquals(8, handler.romanCursor)
+        handler.sendBackspace()
+        handler.sendChar("v")
+
+        assertEquals("knhomtovphsar", textField.text)
+        assertEquals(8, handler.romanCursor)
+    }
+
+    @Test
+    fun spaceRightAfterAMidRomanEditCommitsTheEditedPhrase() {
+        val (handler, textField) = makeHandler()
+        type("knhomtouphsar", into = handler)
+        repeat(5) { handler.moveCursor(-1) }
+        handler.sendBackspace()
+        handler.sendChar("v")
+
+        handler.sendSpace()
+
+        val (reference, referenceField) = makeHandler()
+        type("knhomtovphsar", into = reference)
+        reference.sendSpace()
+        assertEquals(referenceField.text, textField.text)
+        assertEquals(null, handler.romanCursor)
+    }
+
+    // The fixed letter's decode still waits for the typing pause when Space comes.
+    @Test
+    fun spaceBeforeTheFixedLetterDecodesCommitsTheFixedWord() {
+        val dispatcher = RecordingDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        type("khnhomtov", into = handler)
+        repeat(3) { handler.moveCursor(-1) }
+        handler.sendBackspace()
+        handler.sendChar("m")
+
+        handler.sendSpace()
+
+        val (reference, referenceField) = makeHandler()
+        type("khnhomtov", into = reference)
+        reference.sendSpace()
+        assertEquals(referenceField.text, textField.text)
+    }
+
+    // A busy device: the ⌫ decode is still running when Space and the next word come.
+    @Test
+    fun spaceWhileTheSessionIsBusyCommitsTheFixedWordInKeystrokeOrder() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        dispatcher.drain()
+        type("khnhomtov", into = handler)
+        repeat(3) { handler.moveCursor(-1) }
+        handler.sendBackspace()
+        handler.sendChar("m")
+        handler.sendSpace()
+        type("tov", into = handler)
+
+        dispatcher.drain()
+
+        val (reference, referenceField) = makeHandler()
+        type("khnhomtov", into = reference)
+        reference.sendSpace()
+        type("tov", into = reference)
+        assertEquals(referenceField.text, textField.text)
+        var target: com.khmerime.input.SpellTarget? = null
+        handler.spellTarget { target = it }
+        dispatcher.drain()
+        assertEquals("the session composes only the new word", "tov", target?.roman)
+    }
+
+    @Test
+    fun backspaceBeforeTheCommitLandsDeletesTheSpace() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        textField.insertText("ក")
+        type("khnhom", into = handler)
+        handler.sendSpace()
+        handler.sendBackspace()
+
+        dispatcher.drain()
+
+        assertEquals("កខ្ញុំ", textField.text)
+    }
+
+    @Test
+    fun returnBeforeTheCommitLandsStripsTheSpaceAndPerformsTheAction() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        handler.enterBehavior = EnterBehavior.PerformAction(EditorInfo.IME_ACTION_SEARCH)
+        type("khnhom", into = handler)
+        handler.sendSpace()
+        handler.sendReturn()
+
+        dispatcher.drain()
+
+        assertEquals("ខ្ញុំ", textField.text)
+        assertEquals(EditorInfo.IME_ACTION_SEARCH, textField.lastEditorAction)
+    }
+
+    @Test
+    fun keycapBeforeTheCommitLandsGoesAfterTheSpace() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        type("khnhom", into = handler)
+        handler.sendSpace()
+        handler.sendLiteralKeycap("។")
+
+        dispatcher.drain()
+
+        assertEquals("ខ្ញុំ ។", textField.text)
+    }
+
+    @Test
+    fun slideBeforeTheCommitLandsDoesNothing() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        textField.insertText("ក")
+        type("khnhom", into = handler)
+        handler.sendSpace()
+
+        assertFalse(handler.moveCursor(-1))
+        dispatcher.drain()
+
+        assertEquals("កខ្ញុំ ", textField.text)
+    }
+
+    @Test
+    fun leavingTheFieldBeforeTheCommitLandsKeepsTheKhmer() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        type("khnhom", into = handler)
+        dispatcher.runDelayed()
+        handler.sendSpace()
+        handler.focusOut()
+
+        dispatcher.drain()
+
+        assertEquals("ខ្ញុំ ", textField.text)
+    }
+
+    @Test
+    fun englishToggleWhileTheSessionIsBusyEndsTheCompositionInOrder() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, _) = makeHandler(dispatcher)
+        type("nhom", into = handler)
+        handler.toggleEnglish()
+        handler.toggleEnglish()
+        type("ka", into = handler)
+
+        var target: com.khmerime.input.SpellTarget? = null
+        handler.spellTarget { target = it }
+        dispatcher.drain()
+
+        assertEquals("ka", target?.roman)
+    }
+
+    @Test
+    fun englishTypedBeforeTheCommitLandsGoesAfterTheKhmer() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        type("khnhom", into = handler)
+        handler.sendSpace()
+        handler.toggleEnglish()
+        type("abc", into = handler)
+
+        dispatcher.drain()
+
+        assertEquals("ខ្ញុំ abc", textField.text)
+    }
+
+    @Test
+    fun englishBackspaceBeforeTheCommitLandsDeletesTheSpace() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        type("khnhom", into = handler)
+        handler.sendSpace()
+        handler.toggleEnglish()
+        handler.sendBackspace()
+
+        dispatcher.drain()
+
+        assertEquals("ខ្ញុំ", textField.text)
+    }
+
+    @Test
+    fun romanLeftByEnglishBeforeTheCommitLandsStaysAfterTheKhmer() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        type("khnhom", into = handler)
+        handler.sendSpace()
+        type("tov", into = handler)
+        handler.toggleEnglish()
+
+        dispatcher.drain()
+
+        assertEquals("ខ្ញុំ tov", textField.text)
+    }
+
+    @Test
+    fun backToKhmerBeforeTheCommitLandsComposesOnlyTheNewWord() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        type("khnhom", into = handler)
+        handler.sendSpace()
+        type("tov", into = handler)
+        handler.toggleEnglish()
+        handler.toggleEnglish()
+        type("ka", into = handler)
+
+        dispatcher.drain()
+
+        assertEquals("ខ្ញុំ tovka", textField.text)
+        var target: com.khmerime.input.SpellTarget? = null
+        handler.spellTarget { target = it }
+        dispatcher.drain()
+        assertEquals("ka", target?.roman)
+    }
+
+    // The text EN left belongs after the first commit only; the second commit's Khmer follows it.
+    @Test
+    fun aCommitAfterEnglishLeavesTheEarlierTextInPlace() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        type("khnhom", into = handler)
+        handler.sendSpace()
+        type("tov", into = handler)
+        handler.toggleEnglish()
+        handler.toggleEnglish()
+        type("ka", into = handler)
+        handler.sendSpace()
+
+        dispatcher.drain()
+
+        val (reference, referenceField) = makeHandler()
+        type("ka", into = reference)
+        reference.sendSpace()
+        assertEquals("ខ្ញុំ tov" + referenceField.text, textField.text)
+    }
+
+    // Each commit moves only the text typed after its own place.
+    @Test
+    fun textEnglishLeftBetweenTwoCommitsStaysBetweenTheirKhmer() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        type("khnhom", into = handler)
+        handler.sendSpace()
+        type("a", into = handler)
+        handler.toggleEnglish()
+        handler.toggleEnglish()
+        type("tov", into = handler)
+        handler.sendSpace()
+        type("c", into = handler)
+        handler.toggleEnglish()
+
+        dispatcher.drain()
+
+        val (reference, referenceField) = makeHandler()
+        type("tov", into = reference)
+        reference.sendSpace()
+        assertEquals("ខ្ញុំ a" + referenceField.text + "c", textField.text)
+    }
+
+    // The service builds a handler per field around one session and one session queue, so
+    // the old field's reset runs before the next field's keys.
+    @Test
+    fun theNextFieldKeepsItsWordWhenTheOldFieldResetIsStillQueued() {
+        val dispatcher = QueuedTestDispatcher()
+        val session = KhmerImeSession()
+        val oldField = InMemoryTextProxy()
+        val old = KhmerInputHandler(oldField, session, dispatcher)
+        old.focusIn()
+        type("nhom", into = old)
+        old.focusOut()
+        val newField = InMemoryTextProxy()
+        val next = KhmerInputHandler(newField, session, dispatcher)
+        next.focusIn()
+        type("ka", into = next)
+
+        dispatcher.drain()
+
+        var target: com.khmerime.input.SpellTarget? = null
+        next.spellTarget { target = it }
+        dispatcher.drain()
+        assertEquals("ka", target?.roman)
+        assertEquals("ka", newField.text)
+    }
+
+    @Test
+    fun holdBackspaceMidRomanStopsAtTheStart() {
+        val (handler, textField) = makeHandler()
+        type("abcd", into = handler)
+        repeat(2) { handler.moveCursor(-1) }
+
+        repeat(5) { handler.backspaceHoldFired() }
+        handler.backspaceHoldEnded()
+
+        assertEquals("cd", textField.text)
+        assertEquals(0, handler.romanCursor)
+        handler.sendSpace()
+        val (reference, referenceField) = makeHandler()
+        type("cd", into = reference)
+        reference.sendSpace()
+        assertEquals(referenceField.text, textField.text)
+    }
+
+    @Test
+    fun externalFieldChangeClearsTheCursor() {
+        val (handler, textField) = makeHandler()
+        type("abc", into = handler)
+        handler.moveCursor(-1)
+
+        textField.clearExternally()
+        handler.externalTextDidChange()
+
+        assertEquals(null, handler.romanCursor)
+        type("ka", into = handler)
+        assertEquals("ka", textField.text)
+    }
+
+    @Test
+    fun slideInPhraseEditChangesNothing() {
+        val (handler, textField) = makeHandler()
+        type("khnhomtovkhnhom", into = handler)
+        var lastRendered: KhmerRenderState? = null
+        handler.onRender = { state -> lastRendered = state }
+        handler.focusSegment(0)
+        handler.focusSegment(0)
+        assertTrue("phrase edit is active", lastRendered?.segmentEditActive == true)
+        val before = textField.text
+
+        assertFalse(handler.moveCursor(-1))
+
+        assertEquals(before, textField.text)
+        assertEquals(null, handler.romanCursor)
+    }
+
+    // ── The app's caret follows the roman cursor ──────────────────────────────
+
+    // The field's text with `|` at the app's caret.
+    private fun fieldWithCaret(textField: InMemoryTextProxy): String =
+        textField.textBeforeCursor + "|" + textField.textAfterCursor
+
+    // The roman the session is composing, or null when nothing composes.
+    private fun composingRoman(handler: KhmerInputHandler): String? {
+        var target: com.khmerime.input.SpellTarget? = null
+        handler.spellTarget { target = it }
+        return target?.roman
+    }
+
+    @Test
+    fun slideWhileComposingMovesTheAppCaret() {
+        val (handler, textField) = makeHandler()
+        type("knhomtouphsar", into = handler)
+
+        repeat(5) { assertTrue(handler.moveCursor(-1)) }
+
+        assertEquals("knhomtou|phsar", fieldWithCaret(textField))
+    }
+
+    @Test
+    fun fixALetterAtTheCaret() {
+        val (handler, textField) = makeHandler()
+        type("knhomtouphsar", into = handler)
+        repeat(5) { handler.moveCursor(-1) }
+
+        handler.sendBackspace()
+        handler.sendChar("v")
+
+        assertEquals("knhomtov|phsar", fieldWithCaret(textField))
+        assertEquals(8, handler.romanCursor)
+    }
+
+    @Test
+    fun spaceMidRomanCommitsTheWholePhrase() {
+        val (handler, textField) = makeHandler()
+        type("knhomtouphsar", into = handler)
+        repeat(5) { handler.moveCursor(-1) }
+        handler.sendBackspace()
+        handler.sendChar("v")
+
+        handler.sendSpace()
+
+        val (reference, referenceField) = makeHandler()
+        type("knhomtovphsar", into = reference)
+        reference.sendSpace()
+        assertEquals(fieldWithCaret(referenceField), fieldWithCaret(textField))
+        assertEquals(referenceField.text + "|", fieldWithCaret(textField))
+    }
+
+    @Test
+    fun returnAndLiteralKeycapMidRomanRemoveTheWholeRoman() {
+        val (handler, textField) = makeHandler()
+        type("abcd", into = handler)
+        repeat(2) { handler.moveCursor(-1) }
+        handler.sendReturn()
+        assertFalse("Return left roman in ${textField.text}", textField.text.any { it in 'a'..'d' })
+
+        val (keycap, keycapField) = makeHandler()
+        type("abcd", into = keycap)
+        repeat(2) { keycap.moveCursor(-1) }
+        keycap.sendLiteralKeycap("។")
+        assertFalse("the keycap left roman in ${keycapField.text}", keycapField.text.any { it in 'a'..'d' })
+        assertTrue(fieldWithCaret(keycapField).endsWith("។|"))
+    }
+
+    @Test
+    fun slideRightBackToTheEndPutsTheCaretAtTheEnd() {
+        val (handler, textField) = makeHandler()
+        type("abcd", into = handler)
+
+        repeat(2) { handler.moveCursor(-1) }
+        repeat(2) { assertTrue(handler.moveCursor(1)) }
+
+        assertEquals("abcd|", fieldWithCaret(textField))
+        assertEquals(null, handler.romanCursor)
+        val ops = textField.ops.size
+        assertFalse(handler.moveCursor(1))
+        assertEquals(ops, textField.ops.size)
+        assertEquals("abcd|", fieldWithCaret(textField))
+    }
+
+    @Test
+    fun ownCaretMoveIsNotAnExternalChange() {
+        val (handler, _) = makeHandler()
+        type("abc", into = handler)
+        handler.moveCursor(-1)
+
+        handler.externalTextDidChange()
+
+        assertEquals("abc", composingRoman(handler))
+        assertEquals(2, handler.romanCursor)
+    }
+
+    @Test
+    fun externalChangeMidRomanStillResets() {
+        val (handler, textField) = makeHandler()
+        type("abc", into = handler)
+        handler.moveCursor(-1)
+
+        textField.clearExternally()
+        handler.externalTextDidChange()
+
+        assertEquals(null, handler.romanCursor)
+        assertEquals(null, composingRoman(handler))
+    }
+
+    @Test
+    fun enMidRomanLeavesTheRomanWithTheCaretAtItsEnd() {
+        val (handler, textField) = makeHandler()
+        type("abc", into = handler)
+        handler.moveCursor(-1)
+
+        handler.toggleEnglish()
+
+        assertEquals("abc|", fieldWithCaret(textField))
+    }
+
+    @Test
+    fun phraseEditFromAMidRomanCaretPutsTheCaretAtTheEnd() {
+        val (handler, textField) = makeHandler()
+        type("khnhomtovkhnhom", into = handler)
+        var lastRendered: KhmerRenderState? = null
+        handler.onRender = { state -> lastRendered = state }
+        repeat(3) { handler.moveCursor(-1) }
+
+        handler.focusSegment(0)
+        handler.focusSegment(0)
+
+        assertTrue("phrase edit is active", lastRendered?.segmentEditActive == true)
+        assertEquals("", textField.textAfterCursor)
+        assertEquals(null, handler.romanCursor)
+    }
+
+    // The next word is typed before the previous commit lands; the slide waits for it.
+    @Test
+    fun slideInTheNextWordBeforeTheCommitLandsDoesNothing() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        type("khnhom", into = handler)
+        handler.sendSpace()
+        type("tov", into = handler)
+
+        assertFalse(handler.moveCursor(-1))
+        dispatcher.drain()
+
+        assertEquals("ខ្ញុំ tov|", fieldWithCaret(textField))
+        assertEquals(null, handler.romanCursor)
+    }
+
+    @Test
+    fun moveAtTheEndOfTheRomanReturnsFalse() {
+        val (handler, _) = makeHandler()
+        type("ab", into = handler)
+
+        assertFalse(handler.moveCursor(1))
+    }
+
+    // ── Slide with nothing composed ───────────────────────────────────────────
+
+    @Test
+    fun slideWithNothingComposedMovesTheCaretOneCluster() {
+        val (handler, textField) = makeHandler()
+        textField.insertText("ខ្ញុំទៅ")
+
+        assertTrue(handler.moveCursor(-1))
+        assertEquals("ខ្ញុំ", textField.textBeforeCursor)
+        assertTrue(handler.moveCursor(-1))
+        assertEquals(0, textField.caret)
+        assertFalse(handler.moveCursor(-1))
+        assertTrue(handler.moveCursor(1))
+        assertEquals("ខ្ញុំ", textField.textBeforeCursor)
+    }
+
+    @Test
+    fun slideAfterSpaceKeepsTheUsersSpace() {
+        val (handler, textField) = makeHandler()
+        type("knhom", into = handler)
+        handler.sendSpace()
+
+        handler.moveCursor(-1)
+        handler.moveCursor(1)
+        handler.sendReturn()
+
+        assertTrue(textField.text.endsWith(" \n"))
+    }
+
+    @Test
+    fun slideInEnglishModeMovesTheCaret() {
+        val (handler, textField) = makeHandler()
+        handler.toggleEnglish()
+        type("ab", into = handler)
+
+        assertTrue(handler.moveCursor(-1))
+        assertEquals("a", textField.textBeforeCursor)
+    }
+
+    @Test
+    fun slideInPanelDoesNothing() {
+        val (handler, textField) = makeHandler()
+        textField.insertText("ក")
+        handler.togglePanel()
+
+        assertFalse(handler.moveCursor(-1))
+        assertEquals("ក", textField.textBeforeCursor)
+
+        type("ab", into = handler)
+        assertFalse(handler.moveCursor(-1))
     }
 
     // ── Segment editing ───────────────────────────────────────────────────────

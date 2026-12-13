@@ -72,10 +72,14 @@ class PreeditStripView @JvmOverloads constructor(
         setWillNotDraw(false)
     }
 
-    fun render(state: KhmerRenderState, romanHint: String) {
+    // romanCursor: the handler's roman cursor (null = at the end); drawn as an amber | in the roman row.
+    fun render(state: KhmerRenderState, romanHint: String, romanCursor: Int? = null) {
         showCompositionLayout()
         setPencilVisible(romanHint.isNotEmpty() || state.segments.isNotEmpty())
-        romanRow.text = KeyboardPresentationSpec.romanRowText(state, romanHint)
+        romanRow.text = withCaret(
+            KeyboardPresentationSpec.romanRowText(state, romanHint),
+            KeyboardPresentationSpec.romanRowCaretOffset(state, romanHint, romanCursor),
+        )
         renderKhmerRow(state)
     }
 
@@ -88,13 +92,28 @@ class PreeditStripView @JvmOverloads constructor(
     // The roman line is already immediate typing feedback. Keep the last decoded
     // Khmer row visible while the next decode is pending, but remove its stale tap
     // targets until render() replaces it with choices for the new composition.
-    fun showPendingRoman(romanHint: String) {
+    fun showPendingRoman(romanHint: String, romanCursor: Int? = null) {
         showCompositionLayout()
         setPencilVisible(romanHint.isNotEmpty())
-        romanRow.text = romanHint
+        romanRow.text = withCaret(
+            romanHint,
+            KeyboardPresentationSpec.romanRowCaretOffset(KhmerRenderState(), romanHint, romanCursor),
+        )
         for (index in 0 until khmerRow.childCount) {
             khmerRow.getChildAt(index).setOnClickListener(null)
         }
+    }
+
+    private fun withCaret(text: String, offset: Int?): CharSequence {
+        if (offset == null) return text
+        val spanned = android.text.SpannableStringBuilder(text).insert(offset, CARET)
+        spanned.setSpan(
+            android.text.style.ForegroundColorSpan(resources.getColor(R.color.brand_amber, context.theme)),
+            offset,
+            offset + CARET.length,
+            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
+        return spanned
     }
 
     fun showIdleShortcuts(items: List<QuickAccessItem>, onSelected: (QuickAccessItem) -> Unit) {
@@ -299,5 +318,6 @@ class PreeditStripView @JvmOverloads constructor(
 
     private companion object {
         const val PERSONAL_MARKER = "★ "
+        const val CARET = "|"
     }
 }

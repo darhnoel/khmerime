@@ -15,7 +15,9 @@ import com.khmerime.input.SmartModePreference
 import com.khmerime.input.KeyboardAppearance
 import com.khmerime.input.KeyboardAppearancePreference
 import com.khmerime.views.keyboardContext
+import com.khmerime.input.KhmerDispatcher
 import com.khmerime.input.KhmerImeSession
+import com.khmerime.input.QueuedDispatcher
 import com.khmerime.input.KhmerRenderState
 import com.khmerime.input.KeyboardState
 import com.khmerime.input.ShiftState
@@ -50,6 +52,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.accessibility.AccessibilityManager
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -141,9 +144,10 @@ class KhmerInputMethodService : InputMethodService() {
         ensureSession({ s ->
             // still focused on the same editor?
             val ic = currentInputConnection ?: return@ensureSession
-            s.setModelMode(SmartModePreference.isEnabled(this))
+            val smart = SmartModePreference.isEnabled(this)
+            sessionDispatcher.onSession { s.setModelMode(smart) }
             val proxy = InputConnectionProxy(ic)
-            handler = KhmerInputHandler(proxy, s).also { h ->
+            handler = KhmerInputHandler(proxy, s, sessionDispatcher).also { h ->
                 h.enterBehavior = resolveEnterBehavior(info.imeOptions, info.inputType)
                 h.onRender = ::renderState
                 h.onPendingDecode = ::renderPendingDecode
@@ -408,6 +412,12 @@ class KhmerInputMethodService : InputMethodService() {
                 getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
             }
         }
+        // Sliding on the space bar moves the cursor. With TalkBack on, space stays tap-only.
+        if (view is GlassKeyView && key.action == KeyboardKeyAction.Space &&
+            getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled != true
+        ) {
+            view.onSlideStep = { handler?.moveCursor(it) ?: false }
+        }
         // Keypress preview bubble on letter keys only (iOS parity — no bubble over
         // space/backspace/return/toggles).
         if ((key.action == KeyboardKeyAction.Insert || key.action == KeyboardKeyAction.InsertLiteral) &&
@@ -491,6 +501,10 @@ class KhmerInputMethodService : InputMethodService() {
         //      main thread. Building it off-thread lets the keyboard open
         //      instantly; onStartInput wires the handler once the session lands.
         @Volatile private var sharedSession: KhmerImeSession? = null
+
+        // The one queue for the shared session's work. Every handler gets it, so an old field's
+        // queued reset runs before the next field's focus and keys.
+        private val sessionDispatcher: KhmerDispatcher by lazy { QueuedDispatcher() }
         private val sessionWaiters = java.util.concurrent.CopyOnWriteArrayList<(KhmerImeSession) -> Unit>()
 
         // Kick the build once, off the main thread. Idempotent.
@@ -563,7 +577,7 @@ class KhmerInputMethodService : InputMethodService() {
             candidateChipPool.sync(0)
             showingIdleKhmerTray = false
         }
-        preeditStrip?.showPendingRoman(roman)
+        preeditStrip?.showPendingRoman(roman, handler?.romanCursor)
         // Don't shrink the chrome mid-composition. The real decode alternates between
         // StripOnly and StripAndCandidate. Reserve both rows immediately so a decode
         // cannot add the candidate row while another fast tap is still held.
@@ -598,7 +612,7 @@ class KhmerInputMethodService : InputMethodService() {
             presentation == KhmerInputChromePresentation.EnglishSuggestions
         ) return
 
-        preeditStrip?.render(state, romanHint)
+        preeditStrip?.render(state, romanHint, handler?.romanCursor)
 
         if (candidateStrip == null) return
         if (KeyboardPresentationSpec.showsPhraseWheel(keyboardState, state)) {

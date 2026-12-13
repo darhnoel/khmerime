@@ -2,6 +2,8 @@ import UIKit
 
 final class StripView: UIView, KeyboardStripDisplaying {
 
+    private static let romanFont = UIFont.systemFont(ofSize: 12)
+
     private let romanRow = UILabel()
     private let khmerRow = UIStackView()
     // ✎ at the right end while composing: opens spell mode on the guess.
@@ -35,13 +37,18 @@ final class StripView: UIView, KeyboardStripDisplaying {
 
     // MARK: - Public API
 
-    func render(_ state: IosRenderState, romanBuffer: String) {
+    func render(_ state: IosRenderState, romanBuffer: String, cursor: Int? = nil) {
         romanRow.isHidden = false
         quickAccessItems = []
         onQuickAccessSelected = nil
         segmentPool.setQuickAccessFeedbackEnabled(false, for: [])
         khmerRow.distribution = .equalSpacing
-        romanRow.text = StripPresentationSpec.romanRowText(state: state, romanBuffer: romanBuffer)
+        romanRow.attributedText = StripPresentationSpec.romanRowAttributed(
+            text: StripPresentationSpec.romanRowText(state: state, romanBuffer: romanBuffer),
+            caretOffset: StripPresentationSpec.romanRowCaretOffset(state: state, romanBuffer: romanBuffer, cursor: cursor),
+            caretColor: GlassColorSpec.romanCaretColor(),
+            attributes: [.font: Self.romanFont, .foregroundColor: UIColor.secondaryLabel]
+        )
         rebuildKhmerRow(state: state)
         spellButton.isHidden = romanBuffer.isEmpty && state.preedit.isEmpty
     }
@@ -72,6 +79,7 @@ final class StripView: UIView, KeyboardStripDisplaying {
         quickAccessItems = []
         onQuickAccessSelected = nil
         segmentPool.setQuickAccessFeedbackEnabled(false, for: [])
+        romanRow.attributedText = nil
         romanRow.text = ""
         segmentPool.sync(count: 0, in: khmerRow)
     }
@@ -81,7 +89,7 @@ final class StripView: UIView, KeyboardStripDisplaying {
     private func setup() {
         backgroundColor = .clear
 
-        romanRow.font = .systemFont(ofSize: 12)
+        romanRow.font = Self.romanFont
         romanRow.textColor = .secondaryLabel
         romanRow.textAlignment = .center
         romanRow.translatesAutoresizingMaskIntoConstraints = false

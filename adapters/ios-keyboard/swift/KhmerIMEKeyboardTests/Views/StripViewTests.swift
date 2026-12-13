@@ -65,6 +65,26 @@ final class StripViewTests: XCTestCase {
             .secondaryLabel, "the Khmer text itself must retain the Strip's normal colour")
     }
 
+    func test_cursor_drawsAmberCaretInTheRomanLine() {
+        let strip = StripView()
+        let state = IosRenderState(
+            candidates: [], selectedIndex: nil, preedit: "knhomtov",
+            segments: [IosSegmentEntry(output: "", input: "knhom", focused: false),
+                       IosSegmentEntry(output: "", input: "tov", focused: false)],
+            focusedSegmentIndex: nil, commitText: nil, segmentEditActive: false, segmentEditIndex: nil,
+            phraseCandidates: [], selectedPhraseIndex: 0
+        )
+
+        strip.render(state, romanBuffer: "knhomtov", cursor: 7)
+
+        let label = visibleLabels(in: strip).first { $0.attributedText?.string == "knhom · to|v" }
+        XCTAssertNotNil(label)
+        XCTAssertEqual(label?.attributedText?.attribute(.foregroundColor, at: 10, effectiveRange: nil) as? UIColor,
+            GlassColorSpec.romanCaretColor())
+        XCTAssertEqual(label?.attributedText?.attribute(.foregroundColor, at: 9, effectiveRange: nil) as? UIColor,
+            .secondaryLabel)
+    }
+
     private func visibleLabels(in view: UIView) -> [UILabel] {
         view.subviews.flatMap { subview -> [UILabel] in
             let current = (subview as? UILabel).map { [$0] } ?? []

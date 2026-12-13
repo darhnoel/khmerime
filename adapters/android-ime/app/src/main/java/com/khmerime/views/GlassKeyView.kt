@@ -82,6 +82,42 @@ open class GlassKeyView(
         onLongPress?.invoke()
     }
 
+    // Optional horizontal slide (the space bar moving the cursor). Each step is
+    // -1 or +1; it returns whether the cursor moved, which earns a haptic tick.
+    // Once the finger travels past the dead zone the touch is a slide, shows
+    // SLIDE_LABEL, and its release never taps.
+    var onSlideStep: ((Int) -> Boolean)? = null
+    private val density = resources.displayMetrics.density
+    private val slideTracker = SpaceSlideTracker(
+        deadZone = SLIDE_DEAD_ZONE_DP * density,
+        step = SLIDE_STEP_DP * density,
+    )
+    private var keyBeforeSlide: KeyboardKey? = null
+
+    private fun slideTo(x: Float) {
+        val wasSliding = slideTracker.isSliding
+        val steps = slideTracker.move(x)
+        if (!wasSliding && slideTracker.isSliding) {
+            keyBeforeSlide = key
+            relabel(key.copy(label = SLIDE_LABEL), isActive)
+        }
+        val direction = if (steps < 0) -1 else 1
+        repeat(kotlin.math.abs(steps)) {
+            if (onSlideStep?.invoke(direction) == true) {
+                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            }
+        }
+    }
+
+    // Ends the touch's slide; returns whether it was one.
+    private fun endSlide(): Boolean {
+        val wasSliding = slideTracker.isSliding
+        slideTracker.up()
+        keyBeforeSlide?.let { relabel(it, isActive) }
+        keyBeforeSlide = null
+        return wasSliding
+    }
+
     val previewLabel: String get() = key.label
 
     // Redraw with a new keycap in place (English Shift flips letter case and the
@@ -175,6 +211,7 @@ open class GlassKeyView(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 capturePressedBounds(event)
+                slideTracker.down(event.x)
                 performKeyPressHaptic()
                 isHeld = true
                 animator.press()
@@ -192,15 +229,23 @@ open class GlassKeyView(
                 onPreviewHide?.invoke()
                 val accepted = releaseIsInsidePressedBounds(event)
                 clearPressedBounds()
-                // A fired long-press consumes the gesture — no tap on release.
-                if (accepted && !longPressFired) {
+                val slid = endSlide()
+                // A fired long-press or a slide consumes the gesture — no tap on release.
+                if (accepted && !longPressFired && !slid) {
                     onClick()
                 }
                 return true
             }
+            MotionEvent.ACTION_MOVE -> {
+                if (onSlideStep != null) {
+                    slideTo(event.x)
+                    return true
+                }
+            }
             MotionEvent.ACTION_CANCEL -> {
                 longPressHandler.removeCallbacks(longPressRunnable)
                 clearPressedBounds()
+                endSlide()
                 isHeld = false
                 animator.release()
                 onPreviewHide?.invoke()
@@ -212,5 +257,8 @@ open class GlassKeyView(
 
     private companion object {
         const val LONG_PRESS_MS = 500L // match iOS GlobeKeyButton.longPressDuration
+        const val SLIDE_DEAD_ZONE_DP = 12f
+        const val SLIDE_STEP_DP = 10f
+        const val SLIDE_LABEL = "◀ ▶"
     }
 }

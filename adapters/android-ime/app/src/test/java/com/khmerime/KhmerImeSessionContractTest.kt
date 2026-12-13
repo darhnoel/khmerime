@@ -8,6 +8,16 @@ import org.junit.Test
 
 class KhmerImeSessionContractTest {
     @Test
+    fun moveRomanCursorReportsTheCursor() {
+        val session = KhmerImeSession()
+        session.focusIn()
+        for (ch in "abc") session.processCharacter(ch.toString())
+
+        assertEquals(2, session.moveRomanCursor(-1).romanCursor)
+        assertEquals(null, session.moveRomanCursor(1).romanCursor)
+    }
+
+    @Test
     fun twoWordInputProducesSegmentEntries() {
         val session = KhmerImeSession()
         session.focusIn()

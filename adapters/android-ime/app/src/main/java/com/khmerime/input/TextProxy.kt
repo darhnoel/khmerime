@@ -16,7 +16,25 @@ interface TextProxy {
         repeat(count) { deleteBackward() }
     }
 
+    // Delete `before` chars before the caret and `after` chars after it. A commit with the caret
+    // inside the roman removes the roman on both sides of it.
+    fun deleteAround(before: Int, after: Int) {
+        moveCaret(after)
+        deleteBackward(before + after)
+    }
+
     val textBeforeCursor: String?
+
+    // Text after the caret, or null for proxies that cannot read it. The space-bar slide
+    // needs it to step the caret right.
+    val textAfterCursor: String? get() = null
+
+    // Move the caret `offset` UTF-16 units (negative = left). Default no-op.
+    fun moveCaret(offset: Int) {}
+
+    // Move the caret over one grapheme cluster that is `offset` UTF-16 units long (negative =
+    // left). A proxy that steps by the field's own cluster rule moves one cluster.
+    fun moveCaretOneCluster(offset: Int) = moveCaret(offset)
 
     // Non-null when the host field has a non-empty selection. Backspace (and any
     // char insert) must replace the whole selection, not delete a single char —
