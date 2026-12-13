@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 
 use khmerime_core::{khnormal, normalize_pack_key, LexiconPack, Transliterator};
 
-use crate::adapter_contract::{PhraseCandidate, PhraseSegment, SegmentedPreviewMode};
+use crate::adapter_contract::{PhraseCandidate, PhraseSegment, SegmentedPreviewMode, SessionResult};
 use crate::ime_session::ImeSession;
 use crate::segment_model::{normalized_suggestion_key, SegmentedChoice, SegmentedSession};
 
@@ -19,6 +19,17 @@ use crate::segment_model::{normalized_suggestion_key, SegmentedChoice, Segmented
 pub struct PersonalWord {
     pub roman: String,
     pub khmer: String,
+}
+
+/// What the spelling screen opens on: the roman to spell and the Khmer to start from.
+///
+/// `segment_index` is `Some` when the person tapped a segment in Segment Edit Mode and `None` when
+/// they spell the whole composition.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SpellTarget {
+    pub segment_index: Option<usize>,
+    pub roman: String,
+    pub initial: String,
 }
 
 pub(crate) fn empty_personal_pack() -> LexiconPack {
@@ -75,6 +86,80 @@ impl ImeSession {
             self.recompute_composition_state();
         } else {
             self.pin_personal();
+        }
+    }
+
+    /// The word the spelling screen should open on, or `None` when nothing is composing. In
+    /// Segment Edit Mode it is the tapped segment; otherwise it is the whole composition.
+    pub fn spell_target(&self) -> Option<SpellTarget> {
+        if self.composition_raw.is_empty() {
+            return None;
+        }
+        if let (Some(edit), Some(session)) = (&self.segment_edit_state, &self.segmented_session) {
+            if let Some(segment) = session.segments.get(edit.index) {
+                return Some(SpellTarget {
+                    segment_index: Some(edit.index),
+                    roman: segment.input.clone(),
+                    initial: segment.selected_text(),
+                });
+            }
+        }
+        let initial = match &self.segmented_session {
+            Some(session) => session.composed_text(),
+            None => self.selected_or_raw_fallback(),
+        };
+        Some(SpellTarget {
+            segment_index: None,
+            roman: self.composition_raw.clone(),
+            initial,
+        })
+    }
+
+    /// Apply a spelled word after the caller added it with [`ImeSession::set_personal_words`].
+    /// A whole-composition target commits the word and learns it. A segment target selects the
+    /// word in that segment, leaves Segment Edit Mode, and keeps composing.
+    pub fn finish_spell(&mut self, target: &SpellTarget, khmer: &str) -> SessionResult {
+        let khmer = khnormal(khmer.trim(), "km");
+        if khmer.is_empty() || self.composition_raw.is_empty() {
+            return SessionResult::default();
+        }
+        match target.segment_index {
+            None => {
+                let history_changed = khmer != self.composition_raw;
+                if history_changed {
+                    Transliterator::learn(&mut self.history, &khmer);
+                }
+                self.reset();
+                SessionResult {
+                    consumed: true,
+                    commit_text: Some(khmer),
+                    history_changed,
+                }
+            }
+            Some(index) => {
+                let Some(session) = self.segmented_session.as_mut() else {
+                    return SessionResult::default();
+                };
+                let Some(segment) = session.segments.get_mut(index) else {
+                    return SessionResult::default();
+                };
+                let key = normalized_suggestion_key(&khmer);
+                let position = segment
+                    .candidates
+                    .iter()
+                    .position(|text| normalized_suggestion_key(text) == key);
+                segment.selected = position.unwrap_or_else(|| {
+                    segment.candidates.insert(0, khmer);
+                    0
+                });
+                session.focused = index;
+                self.segment_edit_state = None;
+                self.selection_touched = true;
+                SessionResult {
+                    consumed: true,
+                    ..SessionResult::default()
+                }
+            }
         }
     }
 
@@ -378,5 +463,95 @@ mod tests {
         assert!(session.personal_pack.entries.is_empty());
         assert_eq!(session.personal_pack.id, "personal");
         assert_eq!(session.personal_words().len(), 2, "the saved list is kept as given");
+    }
+
+    #[test]
+    fn spell_target_whole_word() {
+        let mut session = session();
+        type_ascii(&mut session, "meyli");
+
+        let target = session.spell_target().expect("a target while composing");
+
+        assert_eq!(target.segment_index, None);
+        assert_eq!(target.roman, "meyli");
+        // `meyli` has no segmented strip, so the flat selected candidate is the text.
+        let snapshot = session.snapshot();
+        assert!(snapshot.segment_preview.is_empty());
+        assert_eq!(
+            target.initial,
+            snapshot.candidates[snapshot.selected_index.unwrap_or(0)]
+        );
+    }
+
+    #[test]
+    fn spell_target_whole_word_reads_the_strip() {
+        let mut session = session();
+        type_ascii(&mut session, "khnhomtov");
+
+        let target = session.spell_target().expect("a target while composing");
+
+        assert_eq!(target.segment_index, None);
+        assert_eq!(target.roman, "khnhomtov");
+        assert_eq!(target.initial, strip_text(&session));
+        assert!(!target.initial.is_empty());
+    }
+
+    #[test]
+    fn spell_target_tapped_segment() {
+        let mut session = session();
+        type_ascii(&mut session, "khnhomtov");
+        session.focus_segment(1);
+        session.process_key_event(KEY_TAB, 0, 0);
+
+        let target = session.spell_target().expect("a target in Segment Edit Mode");
+
+        assert_eq!(target.segment_index, Some(1));
+        assert_eq!(target.roman, "tov");
+        assert_eq!(target.initial, "ទៅ");
+    }
+
+    #[test]
+    fn finish_whole_commits() {
+        let mut session = session();
+        type_ascii(&mut session, "meyli");
+        let target = session.spell_target().expect("a target");
+        session.set_personal_words(words(&[("meyli", "ម៉ីលិ")]));
+
+        let result = session.finish_spell(&target, "ម៉ីលិ");
+
+        assert!(result.consumed);
+        assert_eq!(result.commit_text.as_deref(), Some("ម៉ីលិ"));
+        assert!(result.history_changed);
+        let snapshot = session.snapshot();
+        assert!(snapshot.raw_preedit.is_empty());
+        assert!(snapshot.candidates.is_empty());
+        assert!(!snapshot.segmented_active);
+    }
+
+    #[test]
+    fn finish_segment_keeps_phrase_open() {
+        let mut session = session();
+        type_ascii(&mut session, "khnhomtov");
+        session.focus_segment(1);
+        session.process_key_event(KEY_TAB, 0, 0);
+        let target = session.spell_target().expect("a target");
+        session.set_personal_words(words(&[("tov", "ទៅៗ")]));
+
+        let result = session.finish_spell(&target, "ទៅៗ");
+
+        assert!(result.consumed);
+        assert_eq!(result.commit_text, None);
+        let snapshot = session.snapshot();
+        assert!(!snapshot.segment_edit_active);
+        assert!(snapshot.segmented_active);
+        assert_eq!(snapshot.raw_preedit, "khnhomtov");
+        assert!(strip_text(&session).ends_with("ទៅៗ"));
+        assert_eq!(snapshot.segment_preview[1].output, "ទៅៗ");
+    }
+
+    #[test]
+    fn no_target_when_idle() {
+        let session = session();
+        assert_eq!(session.spell_target(), None);
     }
 }
