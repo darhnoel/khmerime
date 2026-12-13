@@ -103,9 +103,9 @@ impl ImeSession {
         }
         let previous_words = self.learned_pairs.keys().cloned().collect::<Vec<_>>();
         for previous in &previous_words {
-            self.enforce_pairs_per_word_cap(previous);
+            self.enforce_pairs_per_word_cap(previous, None);
         }
-        self.enforce_learned_pairs_cap();
+        self.enforce_learned_pairs_cap(None);
         self.learned_changed = false;
     }
 
@@ -209,15 +209,16 @@ impl ImeSession {
         if !is_storable_word(&pair.previous) || !is_storable_word(&pair.word) || pair.count == 0 {
             return;
         }
+        let pair_word = pair.word;
         let count = self
             .learned_pairs
             .entry(pair.previous.clone())
             .or_default()
-            .entry(pair.word)
+            .entry(pair_word.clone())
             .or_insert(0);
         *count = count.saturating_add(pair.count);
-        self.enforce_pairs_per_word_cap(&pair.previous);
-        self.enforce_learned_pairs_cap();
+        self.enforce_pairs_per_word_cap(&pair.previous, Some(&pair_word));
+        self.enforce_learned_pairs_cap(Some((&pair.previous, &pair_word)));
         self.learned_changed = true;
     }
 
@@ -242,11 +243,12 @@ impl ImeSession {
                 self.learn_pair(&previous, &words[0]);
             }
             for pair in words.windows(2) {
-                self.learn_pair(&pair[0], &pair[1]);
+                let previous = context_after(&pair[0]);
+                self.learn_pair(&previous, &pair[1]);
             }
             self.learned_changed = true;
         }
-        self.next_word_context = Some(last.clone());
+        self.next_word_context = Some(context_after(last));
         self.last_committed_word = Some(last.clone());
     }
 
@@ -267,11 +269,24 @@ impl ImeSession {
                 return Some(word.clone());
             }
         }
-        let starts = text.char_indices().map(|(index, _)| index).collect::<Vec<_>>();
-        let longest = starts.len().min(MAX_CONTEXT_SUFFIX_CHARS);
-        (1..=longest)
+        // Only the trailing run of Khmer chars is searched, and a suffix starts on a base letter,
+        // so a context is always a Khmer word.
+        let khmer_run_start = text
+            .char_indices()
             .rev()
-            .map(|chars| &text[starts[starts.len() - chars]..])
+            .take_while(|(_, ch)| is_khmer_char(*ch))
+            .last()
+            .map(|(index, _)| index)?;
+        let run = &text[khmer_run_start..];
+        let starts = run
+            .char_indices()
+            .filter(|(_, ch)| is_khmer_base_letter(*ch))
+            .map(|(index, _)| index)
+            .collect::<Vec<_>>();
+        starts
+            .into_iter()
+            .map(|index| &run[index..])
+            .filter(|suffix| suffix.chars().count() <= MAX_CONTEXT_SUFFIX_CHARS)
             .find(|suffix| {
                 self.learned_pairs.contains_key(*suffix) || self.transliterator.has_next_word_context(suffix)
             })
@@ -324,36 +339,39 @@ impl ImeSession {
             .entry(word.to_owned())
             .or_insert(0);
         *count = count.saturating_add(1);
-        self.enforce_pairs_per_word_cap(previous);
-        self.enforce_learned_pairs_cap();
+        self.enforce_pairs_per_word_cap(previous, Some(word));
+        self.enforce_learned_pairs_cap(Some((previous, word)));
     }
 
     /// Evict the lowest-count pairs after `previous` (ties: the word that sorts first) until at
-    /// most [`MAX_PAIRS_PER_WORD`] remain.
-    fn enforce_pairs_per_word_cap(&mut self, previous: &str) {
+    /// most [`MAX_PAIRS_PER_WORD`] remain. `kept` is the word just learned; it stays.
+    fn enforce_pairs_per_word_cap(&mut self, previous: &str, kept: Option<&str>) {
         let Some(words) = self.learned_pairs.get_mut(previous) else {
             return;
         };
         while words.len() > MAX_PAIRS_PER_WORD {
             let evicted = words
                 .iter()
+                .filter(|(word, _)| Some(word.as_str()) != kept)
                 .min_by(|left, right| left.1.cmp(right.1).then_with(|| left.0.cmp(right.0)))
                 .map(|(word, _)| word.clone());
-            if let Some(evicted) = evicted {
-                words.remove(&evicted);
-            }
+            let Some(evicted) = evicted else {
+                return;
+            };
+            words.remove(&evicted);
         }
     }
 
     /// Evict the lowest-count pairs overall (ties: the pair that sorts first) until at most
-    /// [`MAX_LEARNED_PAIRS`] remain.
-    fn enforce_learned_pairs_cap(&mut self) {
+    /// [`MAX_LEARNED_PAIRS`] remain. `kept` is the pair just learned; it stays.
+    fn enforce_learned_pairs_cap(&mut self, kept: Option<(&str, &str)>) {
         let mut total = self.learned_pairs.values().map(HashMap::len).sum::<usize>();
         while total > MAX_LEARNED_PAIRS {
             let evicted = self
                 .learned_pairs
                 .iter()
                 .flat_map(|(previous, words)| words.iter().map(move |(word, count)| (count, previous, word)))
+                .filter(|(_, previous, word)| Some((previous.as_str(), word.as_str())) != kept)
                 .min()
                 .map(|(_, previous, word)| (previous.clone(), word.clone()));
             let Some((previous, word)) = evicted else {
@@ -368,6 +386,24 @@ impl ImeSession {
             total -= 1;
         }
     }
+}
+
+/// The context after committing `word`: a sentence start when it ends a sentence, else the word.
+fn context_after(word: &str) -> String {
+    match word.chars().last() {
+        Some(last) if SENTENCE_END_CHARS.contains(&last) => SENTENCE_START.to_owned(),
+        _ => word.to_owned(),
+    }
+}
+
+/// A char of the Khmer block (U+1780–U+17FF).
+fn is_khmer_char(ch: char) -> bool {
+    ('\u{1780}'..='\u{17FF}').contains(&ch)
+}
+
+/// A Khmer base letter: a consonant or an independent vowel (U+1780–U+17B3).
+fn is_khmer_base_letter(ch: char) -> bool {
+    ('\u{1780}'..='\u{17B3}').contains(&ch)
 }
 
 /// A word the learned-words TSV can hold: non-empty, short enough to persist, one TSV field.
@@ -387,11 +423,16 @@ mod tests {
 
     const KEY_RETURN: u32 = 0xFF0D;
 
+    const FIXTURE_TSV: &str = "khnhom\tខ្ញុំ\ntov\tទៅ\nchang\tចង់\nphsar\tផ្សារ\n";
+    const FIXTURE_PAIRS: [(&str, &str, u32); 3] = [("ខ្ញុំ", "ចង់", 7), ("ខ្ញុំ", "ទៅ", 3), ("ទៅ", "ផ្សារ", 5)];
+
     fn next_word_session() -> ImeSession {
-        let fixture = "khnhom\tខ្ញុំ\ntov\tទៅ\nchang\tចង់\nphsar\tផ្សារ\n";
-        let pairs = [("ខ្ញុំ", "ចង់", 7), ("ខ្ញុំ", "ទៅ", 3), ("ទៅ", "ផ្សារ", 5)];
+        session_with(FIXTURE_TSV, &FIXTURE_PAIRS)
+    }
+
+    fn session_with(tsv: &str, pairs: &[(&str, &str, u32)]) -> ImeSession {
         let transliterator =
-            Transliterator::from_tsv_str_with_word_pairs(fixture, &pairs, DecoderConfig::shadow_interactive())
+            Transliterator::from_tsv_str_with_word_pairs(tsv, pairs, DecoderConfig::shadow_interactive())
                 .expect("fixture must parse");
         let mut session = ImeSession::new(transliterator, HashMap::new());
         session.focus_in();
@@ -617,6 +658,111 @@ mod tests {
         let stored = session.learned_words_tsv();
         assert_eq!(stored.lines().count(), super::MAX_LEARNED_PAIRS);
         assert!(!stored.contains("p\tw7\t"), "the lowest count is evicted");
+    }
+
+    /// The fixture plus bigram rows for the `<num>` and `<oth>` context keys.
+    fn session_with_marker_rows() -> ImeSession {
+        let mut pairs = FIXTURE_PAIRS.to_vec();
+        pairs.extend([("<num>", "ចង់", 9), ("<oth>", "ចង់", 9)]);
+        session_with(FIXTURE_TSV, &pairs)
+    }
+
+    #[test]
+    fn digits_before_a_word_leave_the_word_as_context() {
+        let mut session = session_with_marker_rows();
+        let row = session.next_word_row_for_text("២០២៤ខ្ញុំ");
+        assert_eq!(texts(&row), vec!["ចង់", "ទៅ"]);
+    }
+
+    #[test]
+    fn context_stops_at_a_zero_width_space() {
+        let mut session = session_with_marker_rows();
+        let row = session.next_word_row_for_text("x\u{200b}ទៅ");
+        assert_eq!(texts(&row), vec!["ផ្សារ"]);
+    }
+
+    #[test]
+    fn latin_text_shows_digits() {
+        let mut session = session_with_marker_rows();
+        assert_eq!(session.next_word_row_for_text("hello").kind, NextWordRowKind::Digits);
+        assert_eq!(session.next_word_row_for_text("២០២៤").kind, NextWordRowKind::Digits);
+    }
+
+    fn khmer_letters(count: u32) -> Vec<String> {
+        (0..count)
+            .map(|offset| char::from_u32(0x1780 + offset).expect("Khmer consonant").to_string())
+            .collect()
+    }
+
+    fn learn_after_khnhom(session: &mut ImeSession, word: &str) {
+        session.next_word_row_for_text("ខ្ញុំ");
+        session.accept_prediction(word);
+    }
+
+    #[test]
+    fn new_follower_that_sorts_first_survives_the_cap() {
+        let mut session = next_word_session();
+        let words = khmer_letters(17);
+        for word in &words[1..] {
+            learn_after_khnhom(&mut session, word);
+        }
+        learn_after_khnhom(&mut session, &words[0]);
+
+        let tsv = session.learned_words_tsv();
+        assert_eq!(tsv.lines().filter(|line| line.starts_with("p\tខ្ញុំ\t")).count(), 16);
+        assert!(tsv.contains(&format!("p\tខ្ញុំ\t{}\t1\n", words[0])));
+        assert!(!tsv.contains(&format!("p\tខ្ញុំ\t{}\t", words[1])));
+    }
+
+    #[test]
+    fn new_follower_survives_when_the_others_have_higher_counts() {
+        let mut session = next_word_session();
+        let words = khmer_letters(17);
+        for word in &words[..16] {
+            learn_after_khnhom(&mut session, word);
+            learn_after_khnhom(&mut session, word);
+        }
+        learn_after_khnhom(&mut session, &words[16]);
+
+        let tsv = session.learned_words_tsv();
+        assert_eq!(tsv.lines().filter(|line| line.starts_with("p\tខ្ញុំ\t")).count(), 16);
+        assert!(tsv.contains(&format!("p\tខ្ញុំ\t{}\t1\n", words[16])));
+        assert!(!tsv.contains(&format!("p\tខ្ញុំ\t{}\t", words[0])));
+    }
+
+    #[test]
+    fn new_pair_survives_the_total_cap() {
+        let mut session = next_word_session();
+        let tsv = (0..super::MAX_LEARNED_PAIRS)
+            .map(|index| format!("p\tw{index}\tផ្សារ\t2\n"))
+            .collect::<String>();
+        session.set_learned_words(&tsv);
+        learn_after_khnhom(&mut session, "ទៅ");
+
+        let stored = session.learned_words_tsv();
+        assert_eq!(
+            stored.lines().filter(|line| line.starts_with("p\t")).count(),
+            super::MAX_LEARNED_PAIRS
+        );
+        assert!(stored.contains("p\tខ្ញុំ\tទៅ\t1\n"));
+        assert!(
+            !stored.contains("p\tw0\t"),
+            "the lowest other pair that sorts first is evicted"
+        );
+    }
+
+    #[test]
+    fn commit_ending_a_sentence_leaves_a_sentence_start() {
+        let tsv = format!("{FIXTURE_TSV}dob\tទៅ។\n");
+        let mut session = session_with(&tsv, &FIXTURE_PAIRS);
+        assert_eq!(commit(&mut session, "dob").as_deref(), Some("ទៅ។"));
+        assert_eq!(session.next_word_row().kind, NextWordRowKind::Start);
+
+        // The next commit learns an opener, not a pair after the sentence-ending word.
+        commit(&mut session, "khnhom");
+        let tsv = session.learned_words_tsv();
+        assert!(tsv.contains("p\t<s>\tខ្ញុំ\t1\n"));
+        assert!(!tsv.contains("p\tទៅ។\t"));
     }
 
     #[test]
