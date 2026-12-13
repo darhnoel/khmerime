@@ -10,9 +10,9 @@ use std::collections::{HashMap, HashSet};
 
 use khmerime_core::{khnormal, normalize_pack_key, LexiconPack, Transliterator};
 
-use crate::adapter_contract::{PhraseCandidate, PhraseSegment, SegmentedPreviewMode, SessionResult};
+use crate::adapter_contract::{PhraseCandidate, PhraseSegment, SessionResult};
 use crate::ime_session::ImeSession;
-use crate::segment_model::{normalized_suggestion_key, SegmentedChoice, SegmentedSession};
+use crate::segment_model::normalized_suggestion_key;
 
 /// One saved personal word: the roman the person types and the Khmer they want for it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -250,22 +250,10 @@ impl ImeSession {
         self.selected_phrase_index = 0;
         self.visible_refined_segments = None;
 
-        // Phrase 0 is one word spanning the whole composition. `build_segmented_session_from_pairs`
-        // only builds a Segmented Session for two or more words, so build the one-word strip here
-        // (as `select_phrase` does) with the whole-composition candidates behind the saved word.
-        // Without a strip, commit falls back to `candidates[0]`, which is the saved word too.
-        self.segmented_session =
-            (self.options.segmented_preview == SegmentedPreviewMode::Enabled).then(|| SegmentedSession {
-                raw_input: self.composition_raw.clone(),
-                segments: vec![SegmentedChoice {
-                    input: self.composition_raw.clone(),
-                    start: 0,
-                    end: self.composition_raw.chars().count(),
-                    candidates: self.candidates.clone(),
-                    selected: 0,
-                }],
-                focused: 0,
-            });
+        // Phrase 0 is one word spanning the whole composition, so the strip shows a single word
+        // with no segments: a tap commits it (ADR-0012) and Space commits `candidates[0]`, the
+        // saved word, which keeps its ★ through the candidate's personal flag.
+        self.segmented_session = None;
     }
 
     /// Put each segment's personal words first in its candidates, keeping the segment's chosen
@@ -352,7 +340,11 @@ mod tests {
         assert_eq!(first.text, expected);
         assert!(first.personal, "phrase 0 must carry the personal flag");
         assert_eq!(snapshot.selected_phrase_index, 0);
-        assert_eq!(strip_text(session), expected, "phrase 0 drives the strip");
+        assert!(
+            snapshot.segment_preview.is_empty(),
+            "a single saved word is drawn as one plain word, not as a segment"
+        );
+        assert!(snapshot.candidate_display[0].personal, "the strip's word carries ★");
         assert_eq!(snapshot.candidates.first().map(String::as_str), Some(expected));
         assert_eq!(phone_space(session).as_deref(), Some(expected));
     }
@@ -397,6 +389,26 @@ mod tests {
         assert!(phrases[0].personal && phrases[1].personal);
         assert_eq!(snapshot.candidates[..2], ["ម៉ីលី".to_owned(), "ម៉ីលិ".to_owned()]);
         assert_eq!(phone_space(&mut session).as_deref(), Some("ម៉ីលី"));
+    }
+
+    // ADR-0012 tap-to-commit: a single word has no segments, so the keyboards commit it on tap.
+    // A saved word that spans the whole composition is a single word too, even where the decoder
+    // would split the roman into several words.
+    #[test]
+    fn single_personal_word_has_no_segments_and_commits() {
+        for (roman, khmer) in [("meyli", "ម៉ីលិ"), ("khnhomtov", "ខ្ញុំទៅ")] {
+            let mut session = session();
+            session.set_personal_words(words(&[(roman, khmer)]));
+            type_ascii(&mut session, roman);
+
+            let snapshot = session.snapshot();
+            assert!(snapshot.segment_preview.is_empty(), "{roman}: no segments");
+            assert!(!snapshot.segmented_active, "{roman}: no Segmented Session");
+            assert_eq!(snapshot.candidates[0], khmer);
+            assert!(snapshot.candidate_display[0].personal, "{roman}: ★ stays on the word");
+            assert!(snapshot.phrase_candidates[0].personal);
+            assert_eq!(phone_space(&mut session).as_deref(), Some(khmer), "{roman}");
+        }
     }
 
     #[test]
