@@ -734,6 +734,29 @@ class KhmerInputHandlerBehaviorTest {
         assertEquals("ខ្ញុំ ។", textField.text)
     }
 
+    // A top-row digit long-press mid-word commits the word, then types the digit.
+    @Test
+    fun hintDigitMidWordCommitsTheWordThenInsertsTheDigit() {
+        val (handler, textField) = makeHandler()
+        type("khnhom", into = handler)
+
+        handler.sendLiteralKeycap("១")
+
+        assertEquals("ខ្ញុំ១", textField.text)
+    }
+
+    @Test
+    fun hintDigitMidWordKeepsOrderWhenTheCommitIsQueued() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        type("khnhom", into = handler)
+
+        handler.sendLiteralKeycap("១")
+        dispatcher.drain()
+
+        assertEquals("ខ្ញុំ១", textField.text)
+    }
+
     @Test
     fun slideBeforeTheCommitLandsDoesNothing() {
         val dispatcher = QueuedTestDispatcher()
