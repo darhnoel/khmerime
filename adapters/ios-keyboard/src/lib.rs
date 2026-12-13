@@ -8,9 +8,10 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use khmerime_core::{DecoderConfig, SharedTransliteratorData, SpanProposalMode, Transliterator};
 use khmerime_session::{
-    ImeSession, ImeSessionOptions, NativeKeyEvent, PhraseCandidate, PhraseSegment, SegmentPreviewEntry,
-    SegmentedPreviewMode, SessionCommand, SessionResult, SessionSnapshot,
+    ImeSession, ImeSessionOptions, NativeKeyEvent, PersonalWord, PhraseCandidate, PhraseSegment, SegmentPreviewEntry,
+    SegmentedPreviewMode, SessionCommand, SessionResult, SessionSnapshot, SpellTarget,
 };
+use khmerime_spell::{SpellEditor, SpellKey, SpellSnapshot, SpellTab};
 
 uniffi::setup_scaffolding!("khmerime_ios_keyboard");
 
@@ -90,6 +91,9 @@ pub struct IosPhraseCandidate {
     /// True when every word in the phrase is present in the Lexicon. Swift colours an
     /// unverified model marker red while leaving the Khmer text at its normal colour.
     pub lexicon_verified: bool,
+    /// True when the phrase is a saved personal word. Swift shows a ★ on these cards.
+    #[uniffi(default = false)]
+    pub personal: bool,
 }
 
 impl From<&PhraseCandidate> for IosPhraseCandidate {
@@ -99,6 +103,7 @@ impl From<&PhraseCandidate> for IosPhraseCandidate {
             segments: c.segments.iter().map(IosSegmentEntry::from).collect(),
             from_model: c.from_model,
             lexicon_verified: c.lexicon_verified,
+            personal: c.personal,
         }
     }
 }
@@ -108,6 +113,9 @@ impl From<&PhraseCandidate> for IosPhraseCandidate {
 pub struct IosRenderState {
     /// Khmer candidates for the focused segment.
     pub candidates: Vec<String>,
+    /// Parallel to `candidates`: true for a saved personal word (Swift shows a ★).
+    #[uniffi(default = [])]
+    pub candidate_personal: Vec<bool>,
     /// Currently selected candidate index, if any.
     pub selected_index: Option<u64>,
     /// Raw roman preedit (what the user typed).
@@ -133,6 +141,7 @@ pub struct IosRenderState {
 fn render_state(snapshot: &SessionSnapshot, result: &SessionResult) -> IosRenderState {
     IosRenderState {
         candidates: snapshot.candidates.clone(),
+        candidate_personal: snapshot.candidate_display.iter().map(|entry| entry.personal).collect(),
         selected_index: snapshot.selected_index.map(|i| i as u64),
         preedit: snapshot.preedit.clone(),
         segments: snapshot.segment_preview.iter().map(IosSegmentEntry::from).collect(),
@@ -146,6 +155,222 @@ fn render_state(snapshot: &SessionSnapshot, result: &SessionResult) -> IosRender
             .map(IosPhraseCandidate::from)
             .collect(),
         selected_phrase_index: snapshot.selected_phrase_index as u64,
+    }
+}
+
+// ── Personal words and the spelling editor ───────────────────────────────────
+
+/// A word the person saved: the roman they type and the Khmer they spelled for it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, uniffi::Record)]
+pub struct IosPersonalWord {
+    pub roman: String,
+    pub khmer: String,
+}
+
+impl From<IosPersonalWord> for PersonalWord {
+    fn from(word: IosPersonalWord) -> Self {
+        PersonalWord {
+            roman: word.roman,
+            khmer: word.khmer,
+        }
+    }
+}
+
+/// The word the spelling screen opens on. Passed back unchanged to `finish_spell`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, uniffi::Record)]
+pub struct IosSpellTarget {
+    /// The segment being fixed, or `None` for the whole composition.
+    pub segment_index: Option<u32>,
+    pub roman: String,
+    pub initial: String,
+}
+
+impl From<SpellTarget> for IosSpellTarget {
+    fn from(target: SpellTarget) -> Self {
+        IosSpellTarget {
+            segment_index: target.segment_index.map(|i| i as u32),
+            roman: target.roman,
+            initial: target.initial,
+        }
+    }
+}
+
+impl From<IosSpellTarget> for SpellTarget {
+    fn from(target: IosSpellTarget) -> Self {
+        SpellTarget {
+            segment_index: target.segment_index.map(|i| i as usize),
+            roman: target.roman,
+            initial: target.initial,
+        }
+    }
+}
+
+/// One key of the spelling keyboard. `kind` is "text", "coeng" or "backspace"; `text` is set
+/// only for "text" keys.
+#[derive(Clone, Debug, Default, PartialEq, Eq, uniffi::Record)]
+pub struct IosSpellKey {
+    pub text: Option<String>,
+    pub kind: String,
+    pub width: u8,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, uniffi::Record)]
+pub struct IosSpellSyllable {
+    pub start: u32,
+    pub end: u32,
+    pub text: String,
+}
+
+/// Everything the spelling screen draws, returned after every editor call.
+#[derive(Clone, Debug, Default, PartialEq, Eq, uniffi::Record)]
+pub struct IosSpellSnapshot {
+    pub text: String,
+    pub cursor: u32,
+    /// 0 Consonants, 1 Vowels, 2 Others.
+    pub tab: u8,
+    pub coeng_armed: bool,
+    pub syllables: Vec<IosSpellSyllable>,
+    pub selected_syllable: Option<u32>,
+    pub parts: Vec<String>,
+    pub selected_part: Option<u32>,
+    pub can_save: bool,
+}
+
+fn tab_index(tab: SpellTab) -> u8 {
+    match tab {
+        SpellTab::Consonants => 0,
+        SpellTab::Vowels => 1,
+        SpellTab::Others => 2,
+    }
+}
+
+fn tab_from_index(index: u8) -> SpellTab {
+    match index {
+        1 => SpellTab::Vowels,
+        2 => SpellTab::Others,
+        _ => SpellTab::Consonants,
+    }
+}
+
+impl From<&SpellSnapshot> for IosSpellSnapshot {
+    fn from(snapshot: &SpellSnapshot) -> Self {
+        IosSpellSnapshot {
+            text: snapshot.text.clone(),
+            cursor: snapshot.cursor as u32,
+            tab: tab_index(snapshot.tab),
+            coeng_armed: snapshot.coeng_armed,
+            syllables: snapshot
+                .syllables
+                .iter()
+                .map(|syllable| IosSpellSyllable {
+                    start: syllable.start as u32,
+                    end: syllable.end as u32,
+                    text: syllable.text.clone(),
+                })
+                .collect(),
+            selected_syllable: snapshot.selected_syllable.map(|i| i as u32),
+            parts: snapshot.parts.clone(),
+            selected_part: snapshot.selected_part.map(|i| i as u32),
+            can_save: snapshot.can_save,
+        }
+    }
+}
+
+/// The key rows of one spelling tab (0 Consonants, 1 Vowels, 2 Others).
+#[uniffi::export]
+pub fn spell_layout(tab: u8) -> Vec<Vec<IosSpellKey>> {
+    khmerime_spell::spell_layout(tab_from_index(tab))
+        .into_iter()
+        .map(|row| {
+            row.keys
+                .into_iter()
+                .map(|(key, width)| match key {
+                    SpellKey::Text(text) => IosSpellKey {
+                        text: Some(text),
+                        kind: "text".into(),
+                        width,
+                    },
+                    SpellKey::Coeng => IosSpellKey {
+                        text: None,
+                        kind: "coeng".into(),
+                        width,
+                    },
+                    SpellKey::Backspace => IosSpellKey {
+                        text: None,
+                        kind: "backspace".into(),
+                        width,
+                    },
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// Swift-visible spelling editor, exported via UniFFI. Every call returns the new snapshot.
+#[derive(uniffi::Object)]
+pub struct KhmerSpellEditor {
+    inner: Mutex<SpellEditor>,
+}
+
+#[uniffi::export]
+impl KhmerSpellEditor {
+    #[uniffi::constructor]
+    pub fn new(initial: String) -> Arc<Self> {
+        Arc::new(KhmerSpellEditor {
+            inner: Mutex::new(SpellEditor::new(&initial)),
+        })
+    }
+
+    pub fn snapshot(&self) -> IosSpellSnapshot {
+        IosSpellSnapshot::from(&self.inner.lock().unwrap().snapshot())
+    }
+
+    pub fn press(&self, text: String) -> IosSpellSnapshot {
+        let mut editor = self.inner.lock().unwrap();
+        editor.press(&text);
+        IosSpellSnapshot::from(&editor.snapshot())
+    }
+
+    pub fn toggle_coeng(&self) -> IosSpellSnapshot {
+        let mut editor = self.inner.lock().unwrap();
+        editor.toggle_coeng();
+        IosSpellSnapshot::from(&editor.snapshot())
+    }
+
+    pub fn backspace(&self) -> IosSpellSnapshot {
+        let mut editor = self.inner.lock().unwrap();
+        editor.backspace();
+        IosSpellSnapshot::from(&editor.snapshot())
+    }
+
+    pub fn set_tab(&self, tab: u8) -> IosSpellSnapshot {
+        let mut editor = self.inner.lock().unwrap();
+        editor.set_tab(tab_from_index(tab));
+        IosSpellSnapshot::from(&editor.snapshot())
+    }
+
+    pub fn set_cursor(&self, index: u32) -> IosSpellSnapshot {
+        let mut editor = self.inner.lock().unwrap();
+        editor.set_cursor(index as usize);
+        IosSpellSnapshot::from(&editor.snapshot())
+    }
+
+    pub fn select_syllable(&self, index: u32) -> IosSpellSnapshot {
+        let mut editor = self.inner.lock().unwrap();
+        editor.select_syllable(index as usize);
+        IosSpellSnapshot::from(&editor.snapshot())
+    }
+
+    pub fn select_part(&self, index: u32) -> IosSpellSnapshot {
+        let mut editor = self.inner.lock().unwrap();
+        editor.select_part(index as usize);
+        IosSpellSnapshot::from(&editor.snapshot())
+    }
+
+    pub fn clear_selection(&self) -> IosSpellSnapshot {
+        let mut editor = self.inner.lock().unwrap();
+        editor.clear_selection();
+        IosSpellSnapshot::from(&editor.snapshot())
     }
 }
 
@@ -211,7 +436,12 @@ impl KhmerIMESession {
     /// is a settings action, not a mid-typing one). Inert without a registered provider — never
     /// panics.
     pub fn set_model_mode(&self, enabled: bool) {
-        *self.inner.lock().unwrap() = build_session(enabled);
+        let mut session = self.inner.lock().unwrap();
+        // Saved personal words belong to the person, not the engine: carry them into the new session.
+        let personal_words = session.personal_words().to_vec();
+        *session = build_session(enabled);
+        session.set_personal_words(personal_words);
+        drop(session);
         self.model_mode.store(enabled, std::sync::atomic::Ordering::Relaxed);
     }
 
@@ -226,6 +456,27 @@ impl KhmerIMESession {
             s.refine_segmented_with_visible_refiner(&expected_raw);
         }
         render_state(&s.snapshot(), &SessionResult::default())
+    }
+
+    /// Replace the personal words (oldest first) and re-render. Saved words rank first and carry
+    /// a ★ flag.
+    pub fn set_personal_words(&self, words: Vec<IosPersonalWord>) -> IosRenderState {
+        let mut s = self.inner.lock().unwrap();
+        s.set_personal_words(words.into_iter().map(PersonalWord::from).collect());
+        render_state(&s.snapshot(), &SessionResult::default())
+    }
+
+    /// The word the spelling screen opens on, or `None` when nothing is composing.
+    pub fn spell_target(&self) -> Option<IosSpellTarget> {
+        self.inner.lock().unwrap().spell_target().map(IosSpellTarget::from)
+    }
+
+    /// Apply a spelled word (add it with `set_personal_words` first). A whole-composition target
+    /// commits it; a segment target selects it in that segment and keeps composing.
+    pub fn finish_spell(&self, target: IosSpellTarget, khmer: String) -> IosRenderState {
+        let mut s = self.inner.lock().unwrap();
+        let result = s.finish_spell(&SpellTarget::from(target), &khmer);
+        render_state(&s.snapshot(), &result)
     }
 
     pub fn focus_in(&self) -> IosRenderState {
@@ -370,6 +621,77 @@ mod tests {
     }
 
     // ── Standard/Smart model-mode toggle ─────────────────────────────────────
+
+    // Saved personal words belong to the person: toggling Standard/Smart rebuilds the engine but
+    // must carry them over.
+    #[test]
+    fn set_model_mode_keeps_personal_words() {
+        let s = new_session();
+        let words = vec![
+            IosPersonalWord {
+                roman: "meyli".into(),
+                khmer: "ម៉ីលិ".into(),
+            },
+            IosPersonalWord {
+                roman: "sorali".into(),
+                khmer: "សុរាលិ".into(),
+            },
+        ];
+        s.set_personal_words(words);
+
+        s.set_model_mode(true);
+        assert_eq!(s.inner.lock().unwrap().personal_words().len(), 2);
+        s.set_model_mode(false);
+        let inner = s.inner.lock().unwrap();
+        let kept = inner.personal_words();
+        assert_eq!(kept.len(), 2);
+        assert_eq!(kept[0].roman, "meyli");
+        assert_eq!(kept[1].khmer, "សុរាលិ");
+    }
+
+    #[test]
+    fn personal_words_surface_as_flagged_candidates() {
+        let s = new_session();
+        s.set_personal_words(vec![IosPersonalWord {
+            roman: "meyli".into(),
+            khmer: "ម៉ីលិ".into(),
+        }]);
+        s.focus_in();
+        let state = type_str(&s, "meyli");
+        assert_eq!(state.candidates.len(), state.candidate_personal.len());
+        assert!(state.candidate_personal[0]);
+        assert_eq!(state.candidates[0], "ម៉ីលិ");
+        assert!(state.phrase_candidates[0].personal);
+    }
+
+    #[test]
+    fn spell_target_and_finish_spell_commit_the_spelled_word() {
+        let s = new_session();
+        s.focus_in();
+        assert_eq!(s.spell_target(), None);
+        type_str(&s, "meyli");
+        let target = s.spell_target().expect("composing gives a target");
+        assert_eq!(target.roman, "meyli");
+        assert_eq!(target.segment_index, None);
+        let state = s.finish_spell(target, "ម៉ីលិ".into());
+        assert_eq!(state.commit_text.as_deref(), Some("ម៉ីលិ"));
+    }
+
+    #[test]
+    fn spell_editor_snapshot_uses_tab_indexes_and_layout_rows() {
+        let editor = KhmerSpellEditor::new("ម៉ែលី".into());
+        let snap = editor.select_syllable(0);
+        assert_eq!(snap.parts, vec!["ម", "៉", "ែ"]);
+        assert_eq!(snap.selected_syllable, Some(0));
+        assert_eq!(editor.set_tab(2).tab, 2);
+        assert_eq!(editor.snapshot().text, "ម៉ែលី");
+
+        let rows = spell_layout(0);
+        assert_eq!(rows[0].len(), 10);
+        assert_eq!(rows[3].last().unwrap().kind, "backspace");
+        assert_eq!(rows[3][3].kind, "coeng");
+        assert_eq!(rows[3][3].text, None);
+    }
 
     // #1 tracer: a fresh session is in Standard mode (no model span proposals) by default,
     // so the OSS build's behavior is unchanged and a paid model is opt-in.

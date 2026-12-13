@@ -63,6 +63,24 @@ final class KeyboardSession {
     func setModelMode(_ enabled: Bool) { inner.setModelMode(enabled: enabled) }
     func refineWithModel(expectedRaw: String) -> IosRenderState { inner.refineWithModel(expectedRaw: expectedRaw) }
 
+    // MARK: - Personal words
+
+    // Replaces the saved personal words (oldest first). They rank first and arrive flagged
+    // (IosRenderState.candidatePersonal, IosPhraseCandidate.personal) so the UI can show a star.
+    // setModelMode keeps them.
+    func setPersonalWords(_ words: [IosPersonalWord]) -> IosRenderState {
+        inner.setPersonalWords(words: words)
+    }
+
+    // The word the spelling screen opens on, or nil when nothing is composing.
+    func spellTarget() -> IosSpellTarget? { inner.spellTarget() }
+
+    // Applies a spelled word (call setPersonalWords with it included first). A whole-composition
+    // target commits it (commitText); a segment target selects it and keeps composing.
+    func finishSpell(_ target: IosSpellTarget, khmer: String) -> IosRenderState {
+        inner.finishSpell(target: target, khmer: khmer)
+    }
+
     // MARK: - Key routing
 
     func sendCharacter(_ ch: String) -> IosRenderState { inner.processCharacter(ch: ch) }
