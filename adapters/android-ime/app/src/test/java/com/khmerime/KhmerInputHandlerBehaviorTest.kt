@@ -443,6 +443,16 @@ class KhmerInputHandlerBehaviorTest {
     }
 
     @Test
+    fun spaceInSuggestCharacterModeTypesASpace() {
+        val (handler, textField) = makeHandler()
+        handler.toggleSuggestCharacter()
+
+        handler.sendSpace()
+
+        assertEquals(" ", textField.text)
+    }
+
+    @Test
     fun suggestCharacterModeUsesQwertyKeysToRenderCharacterCandidatesWithoutEditingText() {
         val (handler, textField) = makeHandler()
 
@@ -630,6 +640,136 @@ class KhmerInputHandlerBehaviorTest {
         reference.sendSpace()
         assertEquals(referenceField.text, textField.text)
         assertEquals(null, handler.romanCursor)
+    }
+
+    // The fixed letter's decode still waits for the typing pause when Space comes.
+    @Test
+    fun spaceBeforeTheFixedLetterDecodesCommitsTheFixedWord() {
+        val dispatcher = RecordingDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        type("khnhomtov", into = handler)
+        repeat(3) { handler.moveCursor(-1) }
+        handler.sendBackspace()
+        handler.sendChar("m")
+
+        handler.sendSpace()
+
+        val (reference, referenceField) = makeHandler()
+        type("khnhomtov", into = reference)
+        reference.sendSpace()
+        assertEquals(referenceField.text, textField.text)
+    }
+
+    // A busy device: the ⌫ decode is still running when Space and the next word come.
+    @Test
+    fun spaceWhileTheSessionIsBusyCommitsTheFixedWordInKeystrokeOrder() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        dispatcher.drain()
+        type("khnhomtov", into = handler)
+        repeat(3) { handler.moveCursor(-1) }
+        handler.sendBackspace()
+        handler.sendChar("m")
+        handler.sendSpace()
+        type("tov", into = handler)
+
+        dispatcher.drain()
+
+        val (reference, referenceField) = makeHandler()
+        type("khnhomtov", into = reference)
+        reference.sendSpace()
+        type("tov", into = reference)
+        assertEquals(referenceField.text, textField.text)
+        var target: com.khmerime.input.SpellTarget? = null
+        handler.spellTarget { target = it }
+        dispatcher.drain()
+        assertEquals("the session composes only the new word", "tov", target?.roman)
+    }
+
+    @Test
+    fun backspaceBeforeTheCommitLandsDeletesTheSpace() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        textField.insertText("ក")
+        type("khnhom", into = handler)
+        handler.sendSpace()
+        handler.sendBackspace()
+
+        dispatcher.drain()
+
+        assertEquals("កខ្ញុំ", textField.text)
+    }
+
+    @Test
+    fun returnBeforeTheCommitLandsStripsTheSpaceAndPerformsTheAction() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        handler.enterBehavior = EnterBehavior.PerformAction(EditorInfo.IME_ACTION_SEARCH)
+        type("khnhom", into = handler)
+        handler.sendSpace()
+        handler.sendReturn()
+
+        dispatcher.drain()
+
+        assertEquals("ខ្ញុំ", textField.text)
+        assertEquals(EditorInfo.IME_ACTION_SEARCH, textField.lastEditorAction)
+    }
+
+    @Test
+    fun keycapBeforeTheCommitLandsGoesAfterTheSpace() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        type("khnhom", into = handler)
+        handler.sendSpace()
+        handler.sendLiteralKeycap("។")
+
+        dispatcher.drain()
+
+        assertEquals("ខ្ញុំ ។", textField.text)
+    }
+
+    @Test
+    fun slideBeforeTheCommitLandsDoesNothing() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        textField.insertText("ក")
+        type("khnhom", into = handler)
+        handler.sendSpace()
+
+        assertFalse(handler.moveCursor(-1))
+        dispatcher.drain()
+
+        assertEquals("កខ្ញុំ ", textField.text)
+    }
+
+    @Test
+    fun leavingTheFieldBeforeTheCommitLandsKeepsTheKhmer() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        type("khnhom", into = handler)
+        dispatcher.runDelayed()
+        handler.sendSpace()
+        handler.focusOut()
+
+        dispatcher.drain()
+
+        assertEquals("ខ្ញុំ ", textField.text)
+    }
+
+    @Test
+    fun englishToggleWhileTheSessionIsBusyEndsTheCompositionInOrder() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, _) = makeHandler(dispatcher)
+        type("nhom", into = handler)
+        handler.toggleEnglish()
+        handler.toggleEnglish()
+        type("ka", into = handler)
+
+        var target: com.khmerime.input.SpellTarget? = null
+        handler.spellTarget { target = it }
+        dispatcher.drain()
+
+        assertEquals("ka", target?.roman)
     }
 
     @Test

@@ -54,8 +54,12 @@ class KhmerInputHandler(
     private var pendingHoldBackspaces = 0
 
     // True while a deferred keystroke waits for `recomputer`: the session's candidates are older
-    // than the roman until then.
+    // than the roman until then. Set when the key is sent, before its session work runs.
     private var decodePending = false
+
+    // Commits still on the session queue: their roman has left the field and their Khmer has not
+    // landed yet.
+    private var commitsInFlight = 0
 
     var keyboardState: KeyboardState = KeyboardState.Qwerty
         private set
@@ -90,7 +94,8 @@ class KhmerInputHandler(
     fun focusOut() {
         modelRefiner.cancel()
         recomputer.cancel()
-        session.focusOut()
+        // Behind a commit still queued, so its Khmer is not lost to the reset.
+        dispatcher.onSession { session.focusOut() }
     }
 
     // Called by the service on onUpdateSelection — an external/host change to the
@@ -134,7 +139,7 @@ class KhmerInputHandler(
     fun insertQuickAccess(text: String) {
         if (romanBuffer.isNotEmpty()) return
         trailingSpace = false
-        proxy.insertText(text)
+        afterPendingCommits { proxy.insertText(text) }
     }
 
     fun sendLiteralKeycap(text: String) {
@@ -143,8 +148,10 @@ class KhmerInputHandler(
             keyboardState == KeyboardState.SuggestCharacter ||
             romanBuffer.isEmpty()
         ) {
-            proxy.insertText(text)
-            refreshEnglishSuggestions()
+            afterPendingCommits {
+                proxy.insertText(text)
+                refreshEnglishSuggestions()
+            }
             return
         }
         commitComposition(suffix = text)
@@ -200,6 +207,7 @@ class KhmerInputHandler(
         // let `recomputer` run the decode once typing pauses. Single-keycap auto-commit
         // (digit/symbol) still comes back from the deferred call and is applied at once.
         onPendingDecode?.invoke(romanBuffer)
+        if (romanBuffer.isNotEmpty()) decodePending = true
         dispatcher.onSession {
             val state = session.processCharacterDeferred(ch)
             dispatcher.onMain {
@@ -213,6 +221,7 @@ class KhmerInputHandler(
                     romanBuffer = ""
                     romanCursor = null
                     recomputer.cancel()
+                    decodePending = false
                     render(state)
                     return@onMain
                 }
@@ -266,9 +275,11 @@ class KhmerInputHandler(
         if (romanCursor != null) {
             // Mid-roman: delete the letter before the cursor; at the start there is none.
             if (!deleteBeforeCursor()) return
-        } else {
-            if (romanBuffer.isNotEmpty()) romanBuffer = romanBuffer.dropLast(1)
+        } else if (romanBuffer.isNotEmpty()) {
+            romanBuffer = romanBuffer.dropLast(1)
             proxy.deleteBackward()
+        } else {
+            afterPendingCommits { proxy.deleteBackward() }
         }
         // Drop any deferred decode from prior keystrokes so its stale result can't
         // land after this backspace's fresh decode.
@@ -322,8 +333,12 @@ class KhmerInputHandler(
             refreshEnglishSuggestions()
             return
         }
-        commitComposition()
-        proxy.insertText(" ")
+        if (keyboardState == KeyboardState.SuggestCharacter) {
+            // Nothing composes here; the space goes straight in.
+            afterPendingCommits { proxy.insertText(" ") }
+        } else {
+            commitComposition(suffix = " ")
+        }
         trailingSpace = true
     }
 
@@ -347,7 +362,7 @@ class KhmerInputHandler(
             commitComposition()
             return
         }
-        performEnterTerminal()
+        afterPendingCommits { performEnterTerminal() }
     }
 
     // Enter with nothing left to commit: perform the field's Editor Action, or
@@ -432,7 +447,7 @@ class KhmerInputHandler(
         when (keyboardState) {
             KeyboardState.English -> transitionTo(KeyboardState.Qwerty)
             else -> {
-                session.processEnter()
+                dispatcher.onSession { session.processEnter() }
                 romanBuffer = ""
                 romanCursor = null
                 trailingSpace = false
@@ -484,6 +499,8 @@ class KhmerInputHandler(
     }
 
     private fun moveAppCaret(direction: Int): Boolean {
+        // The caret must stay where a commit still on its way puts its Khmer.
+        if (commitsInFlight > 0) return false
         val step = if (direction < 0) {
             KhmerCaretStep.left(proxy.textBeforeCursor ?: "")
         } else {
@@ -559,25 +576,58 @@ class KhmerInputHandler(
 
     // ── Private ───────────────────────────────────────────────────────────────
 
+    // The roman leaves the field at once; the commit runs on the session queue behind every
+    // keystroke still there, and the Khmer (then `suffix`) goes in when it lands. Mirrors iOS
+    // commitComposition.
     private fun commitComposition(suffix: String? = null) {
         if (keyboardState == KeyboardState.SuggestCharacter) return
         modelRefiner.cancel()
         recomputer.cancel()
+        // A keystroke whose decode has not run yet left the session's words behind the roman;
+        // decode first so the commit matches what was typed.
+        val decode = decodePending
         decodePending = false
-        val state = session.processEnter()
-        val khmer = if (state.segments.isEmpty()) {
-            state.commitText ?: ""
-        } else {
-            state.segments.joinToString(separator = "") { it.output }
-        }
         repeat(romanBuffer.length) { proxy.deleteBackward() }
-        if (khmer.isNotEmpty()) proxy.insertText(khmer)
-        if (suffix != null) proxy.insertText(suffix)
         romanBuffer = ""
         romanCursor = null
         trailingSpace = false
-        render(state)
-        if (keyboardState == KeyboardState.Panel) transitionTo(KeyboardState.Qwerty)
+        // The old composition's state must not steer keys typed before the commit lands.
+        lastState = null
+        commitsInFlight++
+        dispatcher.onSession {
+            if (decode) session.recomputeNow()
+            val state = session.processEnter()
+            dispatcher.onMain {
+                commitsInFlight--
+                val khmer = if (state.segments.isEmpty()) {
+                    state.commitText ?: ""
+                } else {
+                    state.segments.joinToString(separator = "") { it.output }
+                }
+                // Letters typed since the commit went into the field first; the Khmer belongs
+                // before them.
+                val typedSince = romanBuffer
+                if (typedSince.isNotEmpty()) proxy.deleteBackward(typedSince.length)
+                if (khmer.isNotEmpty()) proxy.insertText(khmer)
+                if (suffix != null) proxy.insertText(suffix)
+                if (typedSince.isNotEmpty()) {
+                    proxy.insertText(typedSince)
+                } else {
+                    render(state)
+                }
+                if (keyboardState == KeyboardState.Panel) transitionTo(KeyboardState.Qwerty)
+            }
+        }
+    }
+
+    // Runs a field edit outside the roman after every commit still on its way, so the field
+    // keeps keystroke order.
+    private fun afterPendingCommits(edit: () -> Unit) {
+        if (commitsInFlight == 0) {
+            edit()
+        } else {
+            dispatcher.onSession { dispatcher.onMain(edit) }
+        }
     }
 
     private fun refreshEnglishSuggestions() {
