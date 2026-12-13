@@ -1,0 +1,13 @@
+[package]
+name = "khmerime_ios_spell"
+version = "0.1.0"
+edition = "2021"
+
+# The spelling editor's UniFFI namespace, kept apart from the keyboard's so the iOS app can link
+# only this part of the Rust library (the keyboard's bindings would pull in the whole engine).
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+khmerime_spell = { path = "../../crates/spell" }
+uniffi = "0.31"

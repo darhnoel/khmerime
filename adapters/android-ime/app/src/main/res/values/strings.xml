@@ -40,7 +40,7 @@
     <string name="settings_appearance_light">ភ្លឺ</string>
     <string name="settings_appearance_dark">ងងឹត</string>
     <string name="settings_next_word">ការទស្សន៍ទាយពាក្យបន្ទាប់</string>
-    <string name="settings_custom_words">ពាក្យផ្ទាល់ខ្លួន</string>
+    <string name="settings_custom_words">ពាក្យរក្សាទុក</string>
     <string name="settings_clear_history">សម្អាតប្រវត្តិពាក្យ</string>
     <string name="settings_coming_soon">នឹងមកដល់ឆាប់ៗ</string>
     <string name="settings_version">ជំនាន់</string>
@@ -53,6 +53,29 @@
     <string name="tip_3_body">ចុច ✦ សម្រាប់វាយពាក្យឬឈ្មោះដែល KhmerIMEមិនអាចព្យាករណ៍បាន។</string>
     <string name="tip_4_headline">ពេលអ្នកត្រូវការភាសាអង់គ្លេស</string>
     <string name="tip_4_body">ចុច EN ដើម្បីអាចបញ្ចូលពាក្យអង់គ្លេស។ ចុច EN ម្ដងទៀតដើម្បីត្រឡប់មកភាសាខ្មែរវិញ។</string>
+
+    <!-- Spelling a personal word (✎ in the preedit strip) -->
+    <string name="spell_open">កែអក្ខរាវិរុទ្ធ</string>
+    <string name="spell_save">រក្សាទុក</string>
+    <string name="spell_tab_consonants">ក ខ គ</string>
+    <string name="spell_tab_vowels">ា ិ ់</string>
+    <string name="spell_tab_others">ឥ ១ ។</string>
+
+    <!-- Saved-words list -->
+    <string name="saved_words_title">@string/settings_custom_words</string>
+    <string name="saved_words_delete">លុប</string>
+    <string name="saved_words_done">រួចរាល់</string>
+    <string name="saved_words_undo">មិនធ្វើវិញ</string>
+    <string name="saved_words_deleted">បានលុប</string>
+    <string name="saved_words_export">នាំចេញ</string>
+    <string name="saved_words_search">ស្វែងរក</string>
+    <string name="saved_words_empty">ពេលវាយ ចុច ✎ ដើម្បីរក្សាទុកពាក្យដែលក្ដារចុចសរសេរខុស</string>
+    <string name="saved_words_save_failed">មិនអាចរក្សាទុកបាន</string>
+    <string name="saved_words_khmer_hint">ខ្មែរ</string>
+    <string name="saved_words_roman_hint">ឡាតាំង</string>
+    <string name="saved_words_back">ថយក្រោយ</string>
+    <string name="saved_words_add">បន្ថែមពាក្យ</string>
+    <string name="saved_words_more">ជម្រើសផ្សេងទៀត</string>
 
     <string name="support_heading">គាំទ្រ KhmerIME</string>
     <string name="support_body">KhmerIME ជាគម្រោងស្ម័គ្រចិត្ត។ ការគាំទ្ររបស់អ្នកជួយឲ្យក្រុមការងារយើងខ្ញុំអាចបន្តការអភិវឌ្ឍ ការរចនា និងការថែទាំជាបន្តបន្ទាប់។</string>

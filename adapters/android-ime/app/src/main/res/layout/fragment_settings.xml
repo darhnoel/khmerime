@@ -148,9 +148,12 @@
             android:textStyle="bold" />
 
         <LinearLayout
+            android:id="@+id/settingsCustomWordsRow"
             android:layout_width="match_parent"
             android:layout_height="52dp"
             android:background="?android:attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="20dp"
@@ -161,13 +164,13 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="@string/settings_custom_words"
-                android:textColor="@color/brand_ivory_dim"
+                android:textColor="@color/brand_ivory"
                 android:textSize="17sp" />
 
             <TextView
+                android:id="@+id/settingsCustomWordsCount"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/settings_coming_soon"
                 android:textColor="@color/brand_ivory_dim"
                 android:textSize="15sp" />
         </LinearLayout>

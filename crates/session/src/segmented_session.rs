@@ -118,6 +118,7 @@ pub fn compute_segmented_refinement(
             text: candidate.text,
             from_model: candidate.from_model,
             lexicon_verified: candidate.lexicon_verified,
+            personal: false,
             segments: candidate
                 .segments
                 .into_iter()
@@ -186,6 +187,7 @@ impl ImeSession {
         }
         session.focused = index;
         self.segmented_session = Some(session);
+        self.segment_tapped = true;
         // Focus-only: leaving Segment Edit Mode is part of "just focus this" —
         // a plain highlight, not an active edit. A follow-up tap re-enters edit.
         self.segment_edit_state = None;
@@ -282,6 +284,8 @@ impl ImeSession {
         }
         session.segments[focused].selected = index;
         self.segmented_session = Some(self.maybe_reflow_segmented_session(session));
+        // A reflow rebuilds the segments after the chosen word; keep their personal words first.
+        self.pin_personal_segments();
     }
 
     pub(crate) fn select_segment_candidate_without_reflow(&mut self, segment_index: usize, candidate_index: usize) {
@@ -309,14 +313,19 @@ impl ImeSession {
         segment.selected = 0;
         self.composition_raw = recompute_segment_ranges_and_raw(session);
         session.raw_input = self.composition_raw.clone();
+        self.pin_personal();
     }
 
     fn candidates_for_segment_input(&self, input: &str) -> Vec<String> {
-        let mut candidates = exact_matches_first(
+        // A retyped segment has no word of its own to keep yet, so its saved personal word leads
+        // and becomes the selection.
+        let mut candidates = self.personal_matches(input);
+        candidates.extend(exact_matches_first(
             &self.transliterator,
             input,
             normalize_visible_suggestions(self.transliterator.suggest(input, &self.history)),
-        );
+        ));
+        let mut candidates = normalize_visible_suggestions(candidates);
         if candidates.is_empty() {
             candidates.push(input.to_owned());
         }
@@ -378,6 +387,7 @@ impl ImeSession {
                 .collect()
         };
         self.selected_phrase_index = index;
+        self.segment_tapped = false;
         self.segmented_session = Some(SegmentedSession {
             raw_input: self.composition_raw.clone(),
             segments,
@@ -391,6 +401,7 @@ impl ImeSession {
     }
 
     pub(crate) fn recompute_composition_state(&mut self) {
+        self.segment_tapped = false;
         if self.composition_raw.is_empty() {
             self.candidates.clear();
             self.phrase_candidates.clear();
@@ -416,6 +427,7 @@ impl ImeSession {
                 text: candidate.text,
                 from_model: candidate.from_model,
                 lexicon_verified: candidate.lexicon_verified,
+                personal: false,
                 segments: candidate
                     .segments
                     .into_iter()
@@ -441,10 +453,12 @@ impl ImeSession {
         if self.options.segmented_preview != SegmentedPreviewMode::Enabled {
             self.segmented_session = None;
             self.segment_edit_state = None;
+            self.pin_personal();
             return;
         }
 
         self.rebuild_segmented_session_from_phrase_candidates();
+        self.pin_personal();
     }
 
     /// Build the Segmented Session from the top Phrase Candidate's segments, which
@@ -537,10 +551,12 @@ impl ImeSession {
             return self.segmented_session.is_some();
         }
         self.segmented_session = refinement.segmented_session;
+        self.segment_tapped = false;
         self.candidates = refinement.candidates;
         self.phrase_candidates = refinement.phrase_candidates;
         self.selected_phrase_index = 0;
         self.selected_index = 0;
+        self.pin_personal();
         self.segmented_session.is_some()
     }
 
@@ -596,10 +612,12 @@ impl ImeSession {
             return true; // keep the richer live segmentation; the timed-out refine is worse
         }
         self.segmented_session = refinement.segmented_session;
+        self.segment_tapped = false;
         self.candidates = refinement.candidates;
         self.phrase_candidates = refinement.phrase_candidates;
         self.selected_phrase_index = 0;
         self.selected_index = 0;
+        self.pin_personal();
         self.segmented_session.is_some()
     }
 
@@ -608,6 +626,7 @@ impl ImeSession {
             .transliterator
             .shadow_observation(&self.composition_raw, &self.history);
         let transliterator = &self.transliterator;
+        self.segment_tapped = false;
         self.segmented_session =
             build_segmented_session(&observation, &self.composition_raw, &self.history, &|input, history| {
                 exact_matches_first(
@@ -616,6 +635,7 @@ impl ImeSession {
                     normalize_visible_suggestions(transliterator.suggest(input, history)),
                 )
             });
+        self.pin_personal();
     }
 }
 
@@ -788,6 +808,7 @@ mod tests {
                 }],
                 from_model: true,
                 lexicon_verified: true,
+                personal: false,
             }],
         };
 

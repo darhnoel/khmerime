@@ -77,6 +77,49 @@ final class StripPresentationSpecTests: XCTestCase {
 
     // MARK: - Helpers
 
+    // MARK: - ★ personal words
+
+    func test_personalFlagsReadSafely() {
+        let state = IosRenderState(
+            candidates: ["ម៉ីលិ", "ម៉ែលី"], candidatePersonal: [true, false], selectedIndex: 0,
+            preedit: "meyli", segments: [], focusedSegmentIndex: nil, commitText: nil,
+            segmentEditActive: false, segmentEditIndex: nil, phraseCandidates: [], selectedPhraseIndex: 0
+        )
+        XCTAssertTrue(StripPresentationSpec.isPersonalCandidate(state: state, index: 0))
+        XCTAssertFalse(StripPresentationSpec.isPersonalCandidate(state: state, index: 1))
+        XCTAssertFalse(StripPresentationSpec.isPersonalCandidate(state: state, index: 5), "missing flags read as not personal")
+        XCTAssertFalse(StripPresentationSpec.isPersonalCandidate(state: makeState(segments: []), index: 0),
+            "a fixture without candidatePersonal never traps")
+    }
+
+    // The Phrase Wheel leaves out the selected reading, so its ★ shows in the strip.
+    func test_stripStarsTheReadingItShowsWhenSaved() {
+        var saved = makeState(segments: [seg(input: "meyli", output: "ម៉ីលិ", focused: true)])
+        saved.phraseCandidates = [
+            IosPhraseCandidate(text: "ម៉ីលិ", segments: [], fromModel: false, lexiconVerified: true, personal: true),
+            IosPhraseCandidate(text: "ម៉ែលី", segments: [], fromModel: false, lexiconVerified: true),
+        ]
+        XCTAssertTrue(StripPresentationSpec.stripShowsPersonal(state: saved))
+        saved.selectedPhraseIndex = 1
+        XCTAssertFalse(StripPresentationSpec.stripShowsPersonal(state: saved))
+
+        var flat = makeState(segments: [])
+        flat.candidates = ["ម៉ីលិ"]
+        flat.candidatePersonal = [true]
+        flat.selectedIndex = 0
+        XCTAssertTrue(StripPresentationSpec.stripShowsPersonal(state: flat), "a flat word reads its candidate flag")
+        XCTAssertFalse(StripPresentationSpec.stripShowsPersonal(state: makeState(segments: [])))
+    }
+
+    func test_personalMarkerWinsOverTheModelMarker() {
+        XCTAssertEqual(CandidateMarker.forChip(personal: true, fromModel: true, lexiconVerified: false), .personal)
+        XCTAssertEqual(CandidateMarker.personal.glyph, "★ ")
+        XCTAssertEqual(CandidateMarker.forChip(personal: false, fromModel: true, lexiconVerified: false), .modelUnverified)
+        XCTAssertEqual(CandidateMarker.forChip(personal: false, fromModel: true, lexiconVerified: true), .model)
+        XCTAssertNil(CandidateMarker.forChip(personal: false, fromModel: false, lexiconVerified: true))
+        XCTAssertEqual(CandidateMarker.marked("ម៉ីលិ", .personal), "★ ម៉ីលិ")
+    }
+
     private func makeState(
         segments: [IosSegmentEntry],
         segmentEditActive: Bool = false,

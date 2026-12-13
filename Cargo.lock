@@ -2648,6 +2648,7 @@ dependencies = [
  "jni 0.21.1",
  "khmerime_core",
  "khmerime_session",
+ "khmerime_spell",
  "serde",
  "serde_json",
 ]
@@ -2699,7 +2700,16 @@ name = "khmerime_ios_keyboard"
 version = "0.1.0"
 dependencies = [
  "khmerime_core",
+ "khmerime_ios_spell",
  "khmerime_session",
+ "uniffi",
+]
+
+[[package]]
+name = "khmerime_ios_spell"
+version = "0.1.0"
+dependencies = [
+ "khmerime_spell",
  "uniffi",
 ]
 
@@ -2736,6 +2746,10 @@ dependencies = [
  "khmerime_core",
  "serde",
 ]
+
+[[package]]
+name = "khmerime_spell"
+version = "0.1.0"
 
 [[package]]
 name = "khmerime_windows_tsf"

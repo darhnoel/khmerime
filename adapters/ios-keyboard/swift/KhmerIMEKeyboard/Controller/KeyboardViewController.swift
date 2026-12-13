@@ -42,6 +42,9 @@ class KeyboardViewController: UIInputViewController {
     private var latestRenderState = KeyboardViewController.emptyRenderState
     private var latestRomanHint = ""
     private var englishSuggestions: [String] = []
+    // The saved personal words file (App Group). Kept across teardown so a rebuilt session gets
+    // the same list; nil when the shared container is unavailable.
+    private let personalWords = PersonalWordsStore.appGroup()
 
     // MARK: - Layout
 
@@ -107,6 +110,10 @@ class KeyboardViewController: UIInputViewController {
         let appearance = KeyboardAppearancePreference().appearance
         overrideUserInterfaceStyle = appearance.interfaceStyle
         view.backgroundColor = appearance.backdropColor ?? .clear
+        // The app's saved-words list may have edited the file since the keyboard last looked.
+        if let handler, let words = personalWords?.loadIfChanged() {
+            handler.setPersonalWords(words)
+        }
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -215,8 +222,14 @@ class KeyboardViewController: UIInputViewController {
         // choice (shared App Group). Inert without a registered provider, so the OSS build stays Standard.
         AiModelArming.armIfNeeded()
         session.setModelMode(SmartModePreference().isEnabled)
+        // Saved personal words rank first (★). After setModelMode, which rebuilds the session.
+        if let words = personalWords?.load() {
+            _ = session.setPersonalWords(words.map { IosPersonalWord(roman: $0.roman, khmer: $0.khmer) })
+        }
         logMemory("after KeyboardSession() vc=\(debugID) active=\(Self.activeDebugControllerCount)")
         handler = KeyboardInputHandler(proxy: DocumentProxyWrapper(textDocumentProxy), session: session)
+        handler.personalWordsStore = personalWords
+        handler.hasFullAccess = { [weak self] in self?.hasFullAccess ?? false }
         setupLayout()
         logMemory("after layout vc=\(debugID) active=\(Self.activeDebugControllerCount)")
         wireHandlerCallbacks()
@@ -236,6 +249,7 @@ class KeyboardViewController: UIInputViewController {
         handler?.onEnglishModeChanged = nil
         handler?.onShiftChanged = nil
         handler?.onEnglishSuggestions = nil
+        handler?.onSpellChanged = nil
 
         if let rootView {
             KeyboardResourceTeardown.releaseInteractions(in: rootView)
@@ -287,6 +301,10 @@ class KeyboardViewController: UIInputViewController {
             self.renderChrome(state: Self.emptyRenderState, romanHint: "")
         }
         handler.onShiftChanged = { [weak self] _ in self?.applyEnglishShift() }
+        handler.onSpellChanged = { [weak self] spell in
+            guard let self, let spell else { return }
+            self.rootView?.renderSpell(roman: spell.target.roman, snapshot: spell.snapshot, notice: spell.notice)
+        }
         handler.onEnglishSuggestions = { [weak self] words in
             guard let self else { return }
             self.englishSuggestions = words
@@ -296,6 +314,8 @@ class KeyboardViewController: UIInputViewController {
 
     private func renderChrome(state: IosRenderState, romanHint: String) {
         let keyboardState = handler.keyboardState
+        // Spell mode owns the strip and the keys; renders arriving meanwhile wait in
+        // latestRenderState until it closes (onTransition redraws then).
         let presentation = KeyboardChrome.presentation(
             isEnglish: handler.isEnglishMode,
             keyboardState: keyboardState,
@@ -304,6 +324,8 @@ class KeyboardViewController: UIInputViewController {
         )
         setChromeRows(presentation.rows, animated: true)
         switch presentation {
+        case .spell:
+            return
         case .hidden:
             rootView?.clearStrip()
         case .quickAccess:
@@ -372,6 +394,24 @@ class KeyboardViewController: UIInputViewController {
         stripView.onKhmerRowTapped      = { [weak self] in self?.handler?.commitComposition() }
         stripView.onKhmerRowLongPressed = { [weak self] in self?.handler?.togglePanel() }
         stripView.onSegmentFocused      = { [weak self] index in self?.handler?.chipTapped(at: index) }
+        stripView.onSpellTapped         = { [weak self] in self?.handler?.openSpellMode() }
+
+        let spellStrip = rootView.spellStripView
+        spellStrip.onCancel = { [weak self] in self?.handler?.cancelSpelling() }
+        spellStrip.onSave = { [weak self] in self?.handler?.saveSpelling() }
+        spellStrip.onSetCursor = { [weak self] index in
+            self?.handler?.editSpelling { $0.setCursor(index: UInt32(index)) }
+        }
+        spellStrip.onSelectSyllable = { [weak self] index in
+            self?.handler?.editSpelling { $0.selectSyllable(index: UInt32(index)) }
+        }
+
+        let spellKeys = rootView.spellKeyAreaView
+        spellKeys.onTab = { [weak self] tab in self?.handler?.editSpelling { $0.setTab(tab: tab) } }
+        spellKeys.onPart = { [weak self] index in self?.handler?.selectSpellPart(at: index) }
+        spellKeys.onText = { [weak self] text in self?.handler?.editSpelling { $0.press(text: text) } }
+        spellKeys.onCoeng = { [weak self] in self?.handler?.editSpelling { $0.toggleCoeng() } }
+        spellKeys.onBackspace = { [weak self] in self?.handler?.editSpelling { $0.backspace() } }
     }
 
     // MARK: - Layout

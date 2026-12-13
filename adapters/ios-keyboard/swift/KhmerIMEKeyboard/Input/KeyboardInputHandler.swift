@@ -69,6 +69,24 @@ private final class DispatchModelRefineTask: ModelRefineTask {
 //       // … same pattern
 //   }
 
+// SpellMode
+// =========
+// The personal word being spelled: what ✎ opened on (the whole composition, or the segment in
+// Segment Edit Mode), the Rust spelling editor, its latest snapshot, and a notice line for the
+// strip (the Full Access message after a Save that could not be stored).
+final class SpellMode {
+    let target: IosSpellTarget
+    let editor: KhmerSpellEditor
+    fileprivate(set) var snapshot: IosSpellSnapshot
+    fileprivate(set) var notice: String?
+
+    init(target: IosSpellTarget) {
+        self.target = target
+        editor = KhmerSpellEditor(initial: target.initial)
+        snapshot = editor.snapshot()
+    }
+}
+
 final class KeyboardInputHandler {
 
     let proxy: TextProxy
@@ -118,11 +136,21 @@ final class KeyboardInputHandler {
     // is stale until UIKit calls textDidChange(), so the check must live there.
     private var pendingAutoSpaceCheck = false
 
+    // Spell mode (personal words). `spelling` is non-nil exactly while keyboardState == .spell.
+    private(set) var spelling: SpellMode?
+    private var stateBeforeSpell: KeyboardState = .qwerty
+    // Where Save stores the word (the App Group file); nil when the container is unavailable.
+    var personalWordsStore: PersonalWordsStore?
+    // Writing the shared file needs Full Access; the controller answers from hasFullAccess.
+    var hasFullAccess: () -> Bool = { true }
+
     // MARK: - UI Callbacks
 
     var onTransition: ((KeyboardState) -> Void)?
     var onRender: ((_ state: IosRenderState, _ romanHint: String) -> Void)?
     var onStripClear: (() -> Void)?
+    // Spell mode opened, changed (new snapshot or notice) or closed (nil).
+    var onSpellChanged: ((SpellMode?) -> Void)?
     var onEnglishModeChanged: ((Bool) -> Void)?
     // Fired when English-mode Shift turns on/off/locks, so keycaps can redraw.
     var onShiftChanged: ((ShiftState) -> Void)?
@@ -161,6 +189,7 @@ final class KeyboardInputHandler {
     }
 
     func focusOut() {
+        closeSpelling()
         _ = session.focusOut()
     }
 
@@ -194,6 +223,7 @@ final class KeyboardInputHandler {
         let before = proxy.documentContextBeforeInput ?? ""
         guard !before.hasSuffix(romanBuffer) else { return }
         romanBuffer = ""
+        closeSpelling()
         dispatcher.onSession { [weak self] in
             guard let self else { return }
             _ = self.session.sendReturn()
@@ -671,6 +701,126 @@ final class KeyboardInputHandler {
             }
         }
         transition(to: .qwerty)
+    }
+
+    // MARK: - Personal words
+
+    // Replaces the saved personal words (oldest first). While composing, the strip and the
+    // candidate row redraw so a saved word moves first at once.
+    func setPersonalWords(_ words: [PersonalWord]) {
+        let words = words.map { IosPersonalWord(roman: $0.roman, khmer: $0.khmer) }
+        dispatcher.onSession { [weak self] in
+            guard let self else { return }
+            let state = self.session.setPersonalWords(words)
+            self.dispatcher.onMain { [weak self] in
+                guard let self, !self.romanBuffer.isEmpty, self.spelling == nil else { return }
+                self.render(state)
+            }
+        }
+    }
+
+    // ✎: spell the guess for the segment the person tapped (highlighted, or open in Segment Edit
+    // Mode), else for the whole composition.
+    // Nothing opens when the composition went away (or changed) before the target arrived.
+    func openSpellMode() {
+        guard spelling == nil, !isEnglishMode, keyboardState != .charPick, !romanBuffer.isEmpty else { return }
+        refineTask?.cancel()
+        let revision = compositionRevision
+        dispatcher.onSession { [weak self] in
+            guard let self else { return }
+            let target = self.session.spellTarget()
+            self.dispatcher.onMain { [weak self] in
+                guard let self, let target, self.spelling == nil,
+                      revision == self.compositionRevision, !self.romanBuffer.isEmpty else { return }
+                let spell = SpellMode(target: target)
+                self.spelling = spell
+                self.stateBeforeSpell = self.keyboardState
+                self.transition(to: .spell)
+                self.onSpellChanged?(spell)
+            }
+        }
+    }
+
+    // One edit on the spelling editor (a key, a tab, the cursor, a syllable). Clears the notice.
+    func editSpelling(_ change: (KhmerSpellEditor) -> IosSpellSnapshot) {
+        guard let spell = spelling else { return }
+        spell.snapshot = change(spell.editor)
+        spell.notice = nil
+        onSpellChanged?(spell)
+    }
+
+    // A part opens the tab its replacement is on; a subscript part also turns the subscript
+    // toggle on, so the next consonant replaces it with that consonant's subscript.
+    func selectSpellPart(at index: Int) {
+        editSpelling { SpellKeyRowSpec.selectPart($0, index: index) }
+    }
+
+    // Save: store roman → Khmer, hand the session the new list, apply the word, leave spell mode.
+    // When it cannot save, the person stays in spell mode and the strip says why: without Full
+    // Access it asks for Full Access; with Full Access on, a failed write says មិនអាចរក្សាទុកបាន.
+    func saveSpelling() {
+        guard let spell = spelling, spell.snapshot.canSave else { return }
+        let khmer = spell.snapshot.text
+        guard hasFullAccess(), let store = personalWordsStore else {
+            showSpellNotice(SpellCopy.needsFullAccess, on: spell)
+            return
+        }
+        let words: [PersonalWord]
+        do {
+            words = try store.add(roman: spell.target.roman, khmer: khmer)
+        } catch {
+            showSpellNotice(SpellCopy.saveFailed, on: spell)
+            return
+        }
+        closeSpelling()
+        finishSpell(spell.target, khmer: khmer, words: words)
+    }
+
+    // ✕: back to the guess with nothing saved.
+    func cancelSpelling() {
+        guard spelling != nil else { return }
+        closeSpelling()
+        if let lastState, !romanBuffer.isEmpty { onRender?(lastState, romanBuffer) }
+    }
+
+    private func showSpellNotice(_ notice: String, on spell: SpellMode) {
+        spell.notice = notice
+        onSpellChanged?(spell)
+    }
+
+    private func closeSpelling() {
+        guard spelling != nil else { return }
+        spelling = nil
+        transition(to: stateBeforeSpell == .spell ? .qwerty : stateBeforeSpell)
+        onSpellChanged?(nil)
+    }
+
+    // The session takes the new list, then applies the spelled word. A whole-composition target
+    // replaces the roman in the field with the word; a segment target puts the word in that
+    // segment and the phrase keeps composing.
+    private func finishSpell(_ target: IosSpellTarget, khmer: String, words: [PersonalWord]) {
+        refineTask?.cancel()
+        compositionRevision += 1
+        let iosWords = words.map { IosPersonalWord(roman: $0.roman, khmer: $0.khmer) }
+        dispatcher.onSession { [weak self] in
+            guard let self else { return }
+            _ = self.session.setPersonalWords(iosWords)
+            let state = self.session.finishSpell(target, khmer: khmer)
+            self.dispatcher.onMain { [weak self] in
+                guard let self else { return }
+                if let committed = state.commitText, !committed.isEmpty {
+                    let hadRomanBuffer = !self.romanBuffer.isEmpty
+                    for _ in self.romanBuffer { self.proxy.deleteBackward() }
+                    self.proxy.insertText(committed)
+                    if hadRomanBuffer { self.pendingAutoSpaceCheck = true }
+                    self.romanBuffer = ""
+                    self.trailingSpace = false
+                    self.onStripClear?()
+                } else {
+                    self.render(state)
+                }
+            }
+        }
     }
 
     // MARK: - Private

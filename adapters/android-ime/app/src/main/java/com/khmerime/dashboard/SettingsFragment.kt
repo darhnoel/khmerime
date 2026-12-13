@@ -2,6 +2,7 @@ package com.khmerime.dashboard
 
 import com.khmerime.R
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -12,6 +13,7 @@ import android.widget.TextView
 import androidx.fragment.app.Fragment
 import com.khmerime.input.KeyboardAppearance
 import com.khmerime.input.KeyboardAppearancePreference
+import com.khmerime.input.PersonalWordsStore
 import com.khmerime.input.SmartModePreference
 
 class SettingsFragment : Fragment() {
@@ -32,6 +34,11 @@ class SettingsFragment : Fragment() {
             toggle.setOnCheckedChangeListener { _, checked -> SmartModePreference.setEnabled(ctx, checked) }
         }
 
+        // Saved personal words: the count here, the list in its own screen.
+        view.findViewById<View>(R.id.settingsCustomWordsRow)?.setOnClickListener {
+            startActivity(Intent(it.context, SavedWordsActivity::class.java))
+        }
+
         // Keyboard light/dark choice. The keyboard reads it the next time it opens.
         view.findViewById<RadioGroup>(R.id.settingsAppearanceGroup)?.let { group ->
             val ctx = view.context
@@ -47,6 +54,18 @@ class SettingsFragment : Fragment() {
                 }
             }
         }
+    }
+
+    // The saved-words count may have changed in the list or from the keyboard.
+    override fun onResume() {
+        super.onResume()
+        val ctx = context ?: return
+        val words = try {
+            PersonalWordsStore(ctx.filesDir).load().size
+        } catch (_: java.io.IOException) {
+            null
+        }
+        view?.findViewById<TextView>(R.id.settingsCustomWordsCount)?.text = words?.toString().orEmpty()
     }
 
     private fun getVersionString(): String {

@@ -1044,6 +1044,220 @@ final class KeyboardInputHandlerTests: XCTestCase {
             "Backspace must schedule Smart refinement for the shortened Composition")
         XCTAssertEqual(handler.lastState?.preedit, "k")
     }
+
+    // MARK: - Spell mode (personal words)
+
+    private func makeSpellHandler(
+        dispatcher: KeyboardDispatcher = SynchronousDispatcher(),
+        hasFullAccess: Bool = true,
+        store: PersonalWordsStore? = nil
+    ) -> (KeyboardInputHandler, MockTextProxy, URL) {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("spell-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let proxy = MockTextProxy()
+        let handler = KeyboardInputHandler(proxy: proxy, session: KeyboardSession(), dispatcher: dispatcher)
+        handler.personalWordsStore = store ?? PersonalWordsStore(directory: dir)
+        handler.hasFullAccess = { hasFullAccess }
+        handler.focusIn()
+        return (handler, proxy, dir)
+    }
+
+    // Replaces the guess with `khmer`, key by key, the way a person would on the spelling keys.
+    private func spell(_ khmer: String, in handler: KeyboardInputHandler) {
+        handler.editSpelling { $0.setCursor(index: 999) }
+        for _ in 0..<40 where handler.spelling?.snapshot.text.isEmpty == false {
+            handler.editSpelling { $0.backspace() }
+        }
+        for scalar in khmer.unicodeScalars {
+            handler.editSpelling { $0.press(text: String(scalar)) }
+        }
+    }
+
+    func testPencilOpensSpellModeOnTheWholeComposition() {
+        let (handler, _, _) = makeSpellHandler()
+        var transitions: [KeyboardState] = []
+        handler.onTransition = { transitions.append($0) }
+        type("meyli", into: handler)
+
+        handler.openSpellMode()
+
+        XCTAssertEqual(handler.keyboardState, .spell)
+        XCTAssertEqual(transitions.last, .spell)
+        XCTAssertEqual(handler.spelling?.target.roman, "meyli")
+        XCTAssertNil(handler.spelling?.target.segmentIndex)
+        XCTAssertEqual(handler.spelling?.snapshot.text.isEmpty, false, "the guess is prefilled")
+    }
+
+    func testSaveWithoutFullAccessStaysInSpellMode() throws {
+        let (handler, proxy, dir) = makeSpellHandler(hasFullAccess: false)
+        type("meyli", into: handler)
+        handler.openSpellMode()
+        spell("ម៉ីលិ", in: handler)
+
+        handler.saveSpelling()
+
+        XCTAssertEqual(handler.keyboardState, .spell, "Save without Full Access keeps the person spelling")
+        XCTAssertEqual(handler.spelling?.notice, SpellCopy.needsFullAccess)
+        XCTAssertEqual(handler.spelling?.snapshot.text, "ម៉ីលិ", "the spelling is kept")
+        XCTAssertEqual(proxy.text, "meyli", "nothing is committed")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("personal_words.tsv").path))
+    }
+
+    func testSaveWhenTheStoreWriteFailsStaysInSpellMode() {
+        struct DiskFull: Error {}
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("spell-fail-\(UUID().uuidString)")
+        let failing = PersonalWordsStore(directory: dir, write: { _, _ in throw DiskFull() })
+        let (handler, proxy, _) = makeSpellHandler(store: failing)
+        type("meyli", into: handler)
+        handler.openSpellMode()
+        spell("ម៉ីលិ", in: handler)
+
+        handler.saveSpelling()
+
+        XCTAssertEqual(handler.keyboardState, .spell)
+        XCTAssertEqual(handler.spelling?.notice, SpellCopy.saveFailed, "Full Access is on: the write itself failed")
+        XCTAssertEqual(handler.spelling?.notice, "មិនអាចរក្សាទុកបាន")
+        XCTAssertEqual(proxy.text, "meyli")
+    }
+
+    func testSavingASpelledWordCommitsItAndRanksItFirstNextTime() throws {
+        let (handler, proxy, dir) = makeSpellHandler()
+        var spellClosed = false
+        handler.onSpellChanged = { if $0 == nil { spellClosed = true } }
+        type("meyli", into: handler)
+        handler.openSpellMode()
+        spell("ម៉ីលិ", in: handler)
+
+        handler.saveSpelling()
+        handler.textDidChange()
+
+        XCTAssertNil(handler.spelling)
+        XCTAssertTrue(spellClosed)
+        XCTAssertEqual(handler.keyboardState, .qwerty)
+        XCTAssertEqual(proxy.text, "ម៉ីលិ", "Save replaces the roman with the spelled word")
+        XCTAssertEqual(
+            try String(contentsOf: dir.appendingPathComponent("personal_words.tsv"), encoding: .utf8),
+            "meyli\tម៉ីលិ\n"
+        )
+
+        handler.spaceTapped()
+        type("meyli", into: handler)
+        XCTAssertEqual(handler.lastState?.phraseCandidates.first?.text, "ម៉ីលិ")
+        XCTAssertEqual(handler.lastState?.phraseCandidates.first?.personal, true, "the saved word carries ★")
+        XCTAssertTrue(StripPresentationSpec.stripShowsPersonal(state: handler.lastState!))
+
+        handler.spaceTapped()
+        XCTAssertEqual(proxy.text, "ម៉ីលិ ម៉ីលិ ")
+    }
+
+    func testCancelLeavesSpellModeWithNothingSaved() {
+        let (handler, proxy, dir) = makeSpellHandler()
+        type("meyli", into: handler)
+        handler.openSpellMode()
+        spell("ម៉ីលិ", in: handler)
+
+        handler.cancelSpelling()
+
+        XCTAssertNil(handler.spelling)
+        XCTAssertEqual(handler.keyboardState, .qwerty)
+        XCTAssertEqual(proxy.text, "meyli", "back to the guess, still composing")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("personal_words.tsv").path))
+    }
+
+    func testSpellingATappedSegmentKeepsThePhraseComposing() {
+        let (handler, proxy, _) = makeSpellHandler()
+        type("khnhomtov", into: handler)
+        handler.chipTapped(at: 1)
+        handler.chipTapped(at: 1)
+        XCTAssertEqual(handler.lastState?.segmentEditActive, true)
+
+        handler.openSpellMode()
+        XCTAssertEqual(handler.spelling?.target.segmentIndex, 1)
+        XCTAssertEqual(handler.spelling?.target.roman, "tov")
+        spell("ទៅៗ", in: handler)
+        handler.saveSpelling()
+
+        XCTAssertNil(handler.spelling)
+        XCTAssertEqual(handler.lastState?.segmentEditActive, false, "Segment Edit Mode ends")
+        XCTAssertEqual(handler.lastState?.segments[1].output, "ទៅៗ")
+        XCTAssertFalse(proxy.text.isEmpty, "the phrase is still composing")
+        XCTAssertFalse(proxy.text.contains("ទៅ"), "nothing Khmer is committed yet")
+    }
+
+    func testSpellTargetIsDroppedWhenTheFieldWasClearedBeforeItArrived() {
+        let dispatcher = QueueingDispatcher()
+        let (handler, proxy, _) = makeSpellHandler(dispatcher: dispatcher)
+        func drain() {
+            while !dispatcher.sessionBlocks.isEmpty || !dispatcher.mainBlocks.isEmpty {
+                if !dispatcher.sessionBlocks.isEmpty { dispatcher.sessionBlocks.removeFirst()() }
+                else { dispatcher.mainBlocks.removeFirst()() }
+            }
+        }
+        drain()
+        type("meyli", into: handler)
+        drain()
+
+        handler.openSpellMode()
+        dispatcher.sessionBlocks.removeFirst()()   // the target is computed …
+        proxy.text = ""                            // … the host clears its field …
+        handler.textDidChange()
+        drain()                                    // … then the target reaches main
+
+        XCTAssertNil(handler.spelling, "nothing is composing any more, so ✎ opens nothing")
+        XCTAssertEqual(handler.keyboardState, .qwerty)
+    }
+
+    func testAnExternalClearClosesSpellMode() {
+        let (handler, proxy, _) = makeSpellHandler()
+        type("meyli", into: handler)
+        handler.openSpellMode()
+        XCTAssertNotNil(handler.spelling)
+
+        proxy.text = ""
+        handler.textDidChange()
+
+        XCTAssertNil(handler.spelling)
+        XCTAssertEqual(handler.keyboardState, .qwerty)
+    }
+
+    func testFocusOutClosesSpellMode() {
+        let (handler, _, _) = makeSpellHandler()
+        type("meyli", into: handler)
+        handler.openSpellMode()
+
+        handler.focusOut()
+
+        XCTAssertNil(handler.spelling)
+        XCTAssertEqual(handler.keyboardState, .qwerty)
+    }
+
+    func testPickingASubscriptPartArmsCoengAndOpensItsTab() {
+        let (handler, _, _) = makeSpellHandler()
+        type("srey", into: handler)
+        handler.openSpellMode()
+        spell("ស្រី", in: handler)
+        handler.editSpelling { $0.selectSyllable(index: 0) }
+        guard let parts = handler.spelling?.snapshot.parts,
+              let sub = parts.firstIndex(where: { $0.hasPrefix("\u{17D2}") }) else {
+            return XCTFail("ស្រី must split into parts with a subscript; got \(String(describing: handler.spelling?.snapshot.parts))")
+        }
+        handler.editSpelling { $0.setTab(tab: 1) }
+
+        handler.selectSpellPart(at: sub)
+
+        XCTAssertEqual(handler.spelling?.snapshot.coengArmed, true)
+        XCTAssertEqual(handler.spelling?.snapshot.tab, 0)
+    }
+
+    func testSavedWordsReachTheSession() {
+        let (handler, _, _) = makeSpellHandler()
+        handler.setPersonalWords([PersonalWord(roman: "meyli", khmer: "ម៉ីលិ")])
+        type("meyli", into: handler)
+        XCTAssertEqual(handler.lastState?.phraseCandidates.first?.text, "ម៉ីលិ")
+        XCTAssertEqual(handler.lastState?.phraseCandidates.first?.personal, true)
+    }
 }
 
 // MARK: - Test Doubles

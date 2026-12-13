@@ -971,4 +971,140 @@ class KhmerInputHandlerBehaviorTest {
 
         assertEquals("mid-composition digit is optimistically inserted", listOf("insert(1)"), textField.ops)
     }
+
+    // ── Personal words: ✎ spell and save ───────────────────────────────────────
+
+    @Test
+    fun spellTargetIsTheWholeCompositionWhileComposing() {
+        val (handler, _) = makeHandler()
+        type("meyli", into = handler)
+
+        var target: com.khmerime.input.SpellTarget? = null
+        handler.spellTarget { target = it }
+
+        assertEquals("meyli", target?.roman)
+        assertEquals(null, target?.segmentIndex)
+        assertTrue("the guess is prefilled", target?.initial?.isNotEmpty() == true)
+    }
+
+    @Test
+    fun spellTargetIsNullWhenIdle() {
+        val (handler, _) = makeHandler()
+        var called = false
+        var target: com.khmerime.input.SpellTarget? = null
+        handler.spellTarget { called = true; target = it }
+        assertTrue(called)
+        assertEquals(null, target)
+    }
+
+    @Test
+    fun savingASpelledWordCommitsItAndRanksItFirstNextTime() {
+        val (handler, textField) = makeHandler()
+        var last = KhmerRenderState()
+        handler.onRender = { last = it }
+        type("meyli", into = handler)
+        var target: com.khmerime.input.SpellTarget? = null
+        handler.spellTarget { target = it }
+
+        handler.finishSpell(target!!, "ម៉ីលិ", personalWordsTsv = "meyli\tម៉ីលិ\n")
+
+        assertEquals("Save replaces the roman with the spelled word", "ម៉ីលិ", textField.text)
+
+        handler.sendSpace()
+        type("meyli", into = handler)
+        assertEquals("ម៉ីលិ", last.phraseCandidates.firstOrNull()?.text)
+        assertTrue("the saved word carries ★", last.phraseCandidates.first().personal)
+
+        handler.sendSpace()
+        assertEquals("ម៉ីលិ ម៉ីលិ ", textField.text)
+    }
+
+    @Test
+    fun spellingATappedSegmentKeepsThePhraseComposing() {
+        val (handler, textField) = makeHandler()
+        var last = KhmerRenderState()
+        handler.onRender = { last = it }
+        type("khnhomtov", into = handler)
+        // Second tap on a focused segment enters Segment Edit Mode.
+        handler.focusSegment(1)
+        handler.focusSegment(1)
+        assertTrue(last.segmentEditActive)
+        var target: com.khmerime.input.SpellTarget? = null
+        handler.spellTarget { target = it }
+        assertEquals(1, target?.segmentIndex)
+        assertEquals("tov", target?.roman)
+
+        handler.finishSpell(target!!, "ទៅៗ", personalWordsTsv = "tov\tទៅៗ\n")
+
+        assertFalse("Segment Edit Mode ends", last.segmentEditActive)
+        assertEquals("ទៅៗ", last.segments[1].output)
+        assertEquals("the phrase is still composing", "khnhomtov", textField.text)
+    }
+
+    // ADR-0012: a single word commits on tap. A saved word for the whole composition is a single
+    // word (no segments), even where the roman would otherwise split into several words.
+    @Test
+    fun tappingASavedSingleWordCommitsIt() {
+        val (handler, textField) = makeHandler()
+        var last = KhmerRenderState()
+        handler.onRender = { last = it }
+        handler.setPersonalWords("khnhomtov\tខ្ញុំទៅ\n")
+        type("khnhomtov", into = handler)
+        assertTrue("drawn as one word, not as segments", last.segments.isEmpty())
+
+        handler.focusSegment(0)
+
+        assertFalse("a tap never opens Segment Edit Mode on it", last.segmentEditActive)
+        assertEquals("ខ្ញុំទៅ", textField.text)
+    }
+
+    // A first tap only highlights a segment; ✎ then spells that segment, not the whole phrase.
+    @Test
+    fun spellTargetIsTheSegmentTappedOnce() {
+        val (handler, _) = makeHandler()
+        type("khnhomtov", into = handler)
+        handler.focusSegment(1)
+
+        var target: com.khmerime.input.SpellTarget? = null
+        handler.spellTarget { target = it }
+
+        assertEquals(1, target?.segmentIndex)
+        assertEquals("tov", target?.roman)
+    }
+
+    // Session work runs inline; main-thread work waits in a queue until drain(), like a real
+    // Looper that has not run yet.
+    private class DeferredMainDispatcher : KhmerDispatcher {
+        var deferMain = false
+        private val queue = ArrayDeque<() -> Unit>()
+        override fun onSession(work: () -> Unit) = work()
+        override fun onMain(work: () -> Unit) {
+            if (deferMain) queue.addLast(work) else work()
+        }
+        override fun afterDelay(millis: Long, work: () -> Unit): com.khmerime.input.Cancellable {
+            work()
+            return com.khmerime.input.Cancellable {}
+        }
+        fun drain() {
+            while (queue.isNotEmpty()) queue.removeFirst()()
+        }
+    }
+
+    @Test
+    fun spellTargetIsDroppedWhenTheFieldWasClearedBeforeItArrived() {
+        val dispatcher = DeferredMainDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        type("meyli", into = handler)
+
+        dispatcher.deferMain = true
+        var called = false
+        var target: com.khmerime.input.SpellTarget? = null
+        handler.spellTarget { called = true; target = it }
+        textField.clearExternally()
+        handler.externalTextDidChange()
+        dispatcher.drain()
+
+        assertTrue(called)
+        assertEquals("nothing is composing any more, so ✎ opens nothing", null, target)
+    }
 }

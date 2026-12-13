@@ -78,6 +78,138 @@
         }
       }
     },
+    "savedWords.add": {
+      "extractionState": "manual",
+      "localizations": {
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "បន្ថែមពាក្យ"
+          }
+        }
+      }
+    },
+    "savedWords.delete": {
+      "extractionState": "manual",
+      "localizations": {
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "លុប"
+          }
+        }
+      }
+    },
+    "savedWords.deleted": {
+      "extractionState": "manual",
+      "localizations": {
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "បានលុប"
+          }
+        }
+      }
+    },
+    "savedWords.done": {
+      "extractionState": "manual",
+      "localizations": {
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "រួចរាល់"
+          }
+        }
+      }
+    },
+    "savedWords.empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ពេលវាយ ចុច ✎ ដើម្បីរក្សាទុកពាក្យដែលក្ដារចុចសរសេរខុស"
+          }
+        }
+      }
+    },
+    "savedWords.export": {
+      "extractionState": "manual",
+      "localizations": {
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "នាំចេញ"
+          }
+        }
+      }
+    },
+    "savedWords.hint.khmer": {
+      "extractionState": "manual",
+      "localizations": {
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ខ្មែរ"
+          }
+        }
+      }
+    },
+    "savedWords.hint.roman": {
+      "extractionState": "manual",
+      "localizations": {
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ឡាតាំង"
+          }
+        }
+      }
+    },
+    "savedWords.more": {
+      "extractionState": "manual",
+      "localizations": {
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ជម្រើសផ្សេងទៀត"
+          }
+        }
+      }
+    },
+    "savedWords.saveFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "មិនអាចរក្សាទុកបាន"
+          }
+        }
+      }
+    },
+    "savedWords.search": {
+      "extractionState": "manual",
+      "localizations": {
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ស្វែងរក"
+          }
+        }
+      }
+    },
+    "savedWords.undo": {
+      "extractionState": "manual",
+      "localizations": {
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "មិនធ្វើវិញ"
+          }
+        }
+      }
+    },
     "settings.appearance.dark": {
       "extractionState": "manual",
       "localizations": {
@@ -150,7 +282,7 @@
         "km": {
           "stringUnit": {
             "state": "translated",
-            "value": "ពាក្យផ្ទាល់ខ្លួន"
+            "value": "ពាក្យរក្សាទុក"
           }
         }
       }

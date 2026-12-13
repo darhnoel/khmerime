@@ -49,7 +49,11 @@ final class CandidateRowView: UIView, KeyboardCandidateRowDisplaying {
         case .charPick:
             selectedIndex = nil
         }
-        rebuild(candidates: state.candidates, selectedIndex: selectedIndex, presentation: presentation)
+        // ★ only in the word candidates of a composition (Segment Edit Mode), never in CharPick.
+        let personal = state.candidates.indices.map {
+            presentation == .composition && StripPresentationSpec.isPersonalCandidate(state: state, index: $0)
+        }
+        rebuild(candidates: state.candidates, personal: personal, selectedIndex: selectedIndex, presentation: presentation)
     }
 
     func showQuickAccess(_ items: [QuickAccessItem], onSelected: @escaping (QuickAccessItem) -> Void) {
@@ -72,7 +76,7 @@ final class CandidateRowView: UIView, KeyboardCandidateRowDisplaying {
         quickAccessItems = []
         onQuickAccessSelected = nil
         pool.setQuickAccessFeedbackEnabled(false, for: [])
-        rebuild(candidates: [], selectedIndex: nil, presentation: .composition)
+        rebuild(candidates: [], personal: [], selectedIndex: nil, presentation: .composition)
     }
 
     // MARK: - Setup
@@ -131,13 +135,26 @@ final class CandidateRowView: UIView, KeyboardCandidateRowDisplaying {
 
     // MARK: - Chips
 
-    private func rebuild(candidates: [String], selectedIndex: Int?, presentation: CandidateRowPresentation) {
+    private func rebuild(
+        candidates: [String],
+        personal: [Bool],
+        selectedIndex: Int?,
+        presentation: CandidateRowPresentation
+    ) {
         let visible = pool.sync(count: candidates.count, in: stack)
         for (idx, label) in visible.enumerated() {
-            label.text = CandidateDisplayText.text(for: candidates[idx])
             let selected = selectedIndex == idx
-            label.font = .systemFont(ofSize: 18, weight: selected ? .semibold : .regular)
-            label.textColor = presentation == .charPick ? .label : (selected ? .label : .secondaryLabel)
+            let font = UIFont.systemFont(ofSize: 18, weight: selected ? .semibold : .regular)
+            let color: UIColor = presentation == .charPick ? .label : (selected ? .label : .secondaryLabel)
+            let text = CandidateDisplayText.text(for: candidates[idx])
+            if personal.indices.contains(idx) && personal[idx] {
+                label.attributedText = StripView.starred(text, attributes: [.font: font, .foregroundColor: color])
+            } else {
+                label.attributedText = nil
+                label.text = text
+                label.font = font
+                label.textColor = color
+            }
         }
         tappableLabels = visible
         // Chip set changed → recompute the centering / edge inset.

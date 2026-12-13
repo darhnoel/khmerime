@@ -33,6 +33,24 @@
             android:exported="true"
             android:theme="@style/Theme.Khmerime.Dashboard" />
 
+        <activity
+            android:name=".dashboard.SavedWordsActivity"
+            android:exported="false"
+            android:parentActivityName=".dashboard.DashboardActivity"
+            android:theme="@style/Theme.Khmerime.Dashboard"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+
+        <!-- Export hands the saved-words file to the share sheet through this provider. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <service
             android:name="com.khmerime.service.KhmerInputMethodService"
             android:label="@string/ime_name"

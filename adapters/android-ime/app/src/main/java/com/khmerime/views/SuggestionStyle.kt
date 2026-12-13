@@ -24,3 +24,26 @@ enum class SuggestionStyle(val textSizeSp: Float, val bold: Boolean, private val
         }
     }
 }
+
+// The glyph drawn before a suggestion. ★ marks a saved personal word (accent orange); ✦ marks a
+// model phrase (ADR-0016), red only when it is not lexicon-verified. A personal word shows ★
+// even when the model also produced it.
+// `color` null = draw in the suggestion's own text color.
+class SuggestionMarker private constructor(val glyph: String, val color: Int?) {
+
+    companion object {
+        const val PERSONAL_COLOR = 0xFFE8894E.toInt()
+        const val UNVERIFIED_COLOR = 0xFFE53935.toInt() // material red 600, reads on light and dark
+
+        private val personal = SuggestionMarker("★ ", PERSONAL_COLOR)
+        private val modelUnverified = SuggestionMarker("✦ ", UNVERIFIED_COLOR)
+        private val model = SuggestionMarker("✦ ", null)
+
+        fun forChip(personal: Boolean, fromModel: Boolean, lexiconVerified: Boolean): SuggestionMarker? = when {
+            personal -> this.personal
+            fromModel && !lexiconVerified -> modelUnverified
+            fromModel -> model
+            else -> null
+        }
+    }
+}

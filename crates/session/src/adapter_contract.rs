@@ -155,6 +155,9 @@ pub struct PhraseCandidate {
     pub from_model: bool,
     /// True when every word in this hypothesis is present in the Lexicon.
     pub lexicon_verified: bool,
+    /// True when this phrase is a saved personal word (the `personal` **Lexicon Pack**) that
+    /// matches the whole composition. Renderers mark it with a ★.
+    pub personal: bool,
 }
 
 /// One word inside a **Phrase Candidate**: its roman slice and Khmer output.
@@ -183,6 +186,9 @@ pub struct CandidateDisplayEntry {
     /// user can tell a model suggestion from a **Lexicon** one. This is a marker, not a filter:
     /// an out-of-Lexicon reading may be a name or a loanword and stays selectable.
     pub from_model: bool,
+    /// True when this candidate is a saved personal word (the `personal` **Lexicon Pack**) for
+    /// the roman this list belongs to. Renderers mark it with a ★.
+    pub personal: bool,
 }
 
 /// Result of processing one adapter command.

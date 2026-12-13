@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Files handed to the share sheet. Export copies the saved words here for sharing; the list
+     itself stays in the files dir. -->
+<paths>
+    <cache-path name="share" path="share/" />
+</paths>

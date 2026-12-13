@@ -6,6 +6,7 @@ import com.khmerime.input.KhmerRenderState
 import com.khmerime.layout.KeyboardPresentationSpec
 import com.khmerime.layout.QuickAccessItem
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.util.AttributeSet
@@ -41,6 +42,17 @@ class PreeditStripView @JvmOverloads constructor(
 
     var onSegmentFocused: ((Int) -> Unit)? = null
 
+    // ✎ at the strip's right end while composing: opens spell mode on the current guess.
+    var onSpell: (() -> Unit)? = null
+    private var pencilVisible = false
+    private var pencilDown = false
+    private val pencilGlyph = "✎"
+    private val pencilPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 22f, resources.displayMetrics)
+    }
+    private val pencilWidth: Int get() = 48.dp
+
     init {
         orientation = VERTICAL
         addView(romanRow, LinearLayout.LayoutParams(
@@ -57,15 +69,18 @@ class PreeditStripView @JvmOverloads constructor(
         romanRow.setSingleLine(true)
         khmerRow.orientation = HORIZONTAL
         khmerRow.gravity = Gravity.CENTER
+        setWillNotDraw(false)
     }
 
     fun render(state: KhmerRenderState, romanHint: String) {
         showCompositionLayout()
+        setPencilVisible(romanHint.isNotEmpty() || state.segments.isNotEmpty())
         romanRow.text = KeyboardPresentationSpec.romanRowText(state, romanHint)
         renderKhmerRow(state)
     }
 
     fun clear() {
+        setPencilVisible(false)
         romanRow.text = ""
         khmerRowPool.sync(0)
     }
@@ -75,6 +90,7 @@ class PreeditStripView @JvmOverloads constructor(
     // targets until render() replaces it with choices for the new composition.
     fun showPendingRoman(romanHint: String) {
         showCompositionLayout()
+        setPencilVisible(romanHint.isNotEmpty())
         romanRow.text = romanHint
         for (index in 0 until khmerRow.childCount) {
             khmerRow.getChildAt(index).setOnClickListener(null)
@@ -82,6 +98,7 @@ class PreeditStripView @JvmOverloads constructor(
     }
 
     fun showIdleShortcuts(items: List<QuickAccessItem>, onSelected: (QuickAccessItem) -> Unit) {
+        setPencilVisible(false)
         romanRow.visibility = GONE
         val labels = khmerRowPool.sync(items.size)
         labels.forEachIndexed { index, label ->
@@ -131,6 +148,7 @@ class PreeditStripView @JvmOverloads constructor(
     private fun renderKhmerRow(state: KhmerRenderState) {
         val texts = KeyboardPresentationSpec.segmentKhmerTexts(state)
         val focusedIdx = KeyboardPresentationSpec.focusedSegmentIndex(state)
+        val personal = KeyboardPresentationSpec.stripShowsPersonal(state)
 
         if (texts.isEmpty()) {
             val candidate = state.candidates.getOrNull(state.selectedIndex ?: 0) ?: ""
@@ -138,13 +156,27 @@ class PreeditStripView @JvmOverloads constructor(
                 khmerRowPool.sync(0)
             } else {
                 styleCandidateLabel(khmerRowPool.sync(1)[0], candidate)
+                if (personal) markPersonal(khmerRowPool.sync(1)[0])
             }
         } else {
             val labels = khmerRowPool.sync(texts.size)
             texts.forEachIndexed { idx, text ->
                 styleSegmentLabel(labels[idx], text, idx, focused = idx == focusedIdx)
             }
+            if (personal) markPersonal(labels[0])
         }
+    }
+
+    // ★ before a saved personal word, in the same accent as the candidate chips.
+    private fun markPersonal(label: TextView) {
+        val marked = android.text.SpannableString("$PERSONAL_MARKER${label.text}")
+        marked.setSpan(
+            android.text.style.ForegroundColorSpan(SuggestionMarker.PERSONAL_COLOR),
+            0,
+            PERSONAL_MARKER.length,
+            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
+        label.text = marked
     }
 
     private fun styleSegmentLabel(label: TextView, text: String, index: Int, focused: Boolean) {
@@ -185,6 +217,57 @@ class PreeditStripView @JvmOverloads constructor(
         )
     }
 
+    private fun setPencilVisible(visible: Boolean) {
+        if (visible == pencilVisible) return
+        pencilVisible = visible
+        // Equal room both sides keeps the word centred and clear of ✎.
+        val side = if (visible) pencilWidth else 0
+        setPadding(side, 0, side, 0)
+        contentDescription = if (visible) context.getString(R.string.spell_open) else null
+        invalidate()
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        if (!pencilVisible) return
+        pencilPaint.color = colorFor(TextRole.Secondary)
+        if (pencilDown) pencilPaint.alpha = 110
+        val cx = width - pencilWidth / 2f
+        val baseline = height / 2f - (pencilPaint.descent() + pencilPaint.ascent()) / 2f
+        canvas.drawText(pencilGlyph, cx, baseline, pencilPaint)
+    }
+
+    private fun inPencil(x: Float): Boolean = pencilVisible && x >= width - pencilWidth
+
+    // Touches on ✎ never reach the segment labels underneath.
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean =
+        ev.actionMasked == MotionEvent.ACTION_DOWN && inPencil(ev.x)
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (!inPencil(event.x)) return false
+                pencilDown = true
+                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                invalidate()
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                if (!pencilDown) return false
+                pencilDown = false
+                invalidate()
+                if (inPencil(event.x) && event.y in 0f..height.toFloat()) onSpell?.invoke()
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                pencilDown = false
+                invalidate()
+                return true
+            }
+        }
+        return pencilDown
+    }
+
     // Text colors follow the theme the view was last told about, not the one
     // it saw when a label was filled in: a light→dark switch that lands after
     // the idle digits were drawn otherwise leaves them black on the dark keyboard.
@@ -213,4 +296,8 @@ class PreeditStripView @JvmOverloads constructor(
 
     private val Int.dp: Int
         get() = (this * resources.displayMetrics.density).toInt()
+
+    private companion object {
+        const val PERSONAL_MARKER = "★ "
+    }
 }

@@ -17,6 +17,13 @@
         android:visibility="invisible"
         android:background="@android:color/transparent" />
 
+    <!-- Spell mode strip: replaces the preedit strip while spelling a personal word -->
+    <com.khmerime.views.SpellStripView
+        android:id="@+id/spell_strip"
+        android:layout_width="match_parent"
+        android:layout_height="60dp"
+        android:visibility="gone" />
+
     <!-- Candidate row: suggestion chips while typing, plain marks when idle -->
     <FrameLayout
         android:layout_width="match_parent"

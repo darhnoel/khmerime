@@ -40,13 +40,16 @@ final class PhraseWheelView: UIView, KeyboardCandidateRowDisplaying {
         let selectedIndex = Int(state.selectedPhraseIndex)
         let alternatives = state.phraseCandidates.enumerated()
             .filter { index, _ in index != selectedIndex }
-            // ✦ marks a phrase contributed by an optional model provider. Prepended to the text only —
-            // no layout change, safe for the strip's glyph stack.
+            // ★ marks a saved personal word; ✦ a phrase contributed by an optional model provider.
+            // Prepended to the text only — no layout change, safe for the strip's glyph stack.
             .map { index, phrase in
-                (
+                let marker = CandidateMarker.forChip(
+                    personal: phrase.personal, fromModel: phrase.fromModel, lexiconVerified: phrase.lexiconVerified
+                )
+                return (
                     index: index,
-                    text: phrase.fromModel ? "✦ " + phrase.text : phrase.text,
-                    markerColor: phrase.fromModel && !phrase.lexiconVerified ? UIColor.systemRed : nil
+                    text: CandidateMarker.marked(phrase.text, marker),
+                    markerColor: marker?.color
                 )
             }
         rebuild(alternatives: alternatives)

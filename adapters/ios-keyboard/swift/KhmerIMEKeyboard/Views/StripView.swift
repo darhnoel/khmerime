@@ -4,6 +4,8 @@ final class StripView: UIView, KeyboardStripDisplaying {
 
     private let romanRow = UILabel()
     private let khmerRow = UIStackView()
+    // ✎ at the right end while composing: opens spell mode on the guess.
+    let spellButton = UIButton(type: .system)
     private let segmentPool = StripLabelPool()
     private var tappableSegmentLabels: [UILabel] = []
     private var quickAccessItems: [QuickAccessItem] = []
@@ -12,6 +14,10 @@ final class StripView: UIView, KeyboardStripDisplaying {
     var onKhmerRowTapped: (() -> Void)?
     var onKhmerRowLongPressed: (() -> Void)?
     var onSegmentFocused: ((Int) -> Void)?
+    var onSpellTapped: (() -> Void)?
+
+    // Width kept clear at both ends for ✎, so the word stays centred.
+    static let spellButtonWidth: CGFloat = 44
 
     // Pure hit-test: which label (if any) contains `point`. A single tap
     // recognizer on the whole row delegates to this instead of racing two
@@ -37,9 +43,11 @@ final class StripView: UIView, KeyboardStripDisplaying {
         khmerRow.distribution = .equalSpacing
         romanRow.text = StripPresentationSpec.romanRowText(state: state, romanBuffer: romanBuffer)
         rebuildKhmerRow(state: state)
+        spellButton.isHidden = romanBuffer.isEmpty && state.preedit.isEmpty
     }
 
     func showQuickAccess(_ items: [QuickAccessItem], onSelected: @escaping (QuickAccessItem) -> Void) {
+        spellButton.isHidden = true
         romanRow.isHidden = true
         quickAccessItems = items
         onQuickAccessSelected = onSelected
@@ -59,6 +67,7 @@ final class StripView: UIView, KeyboardStripDisplaying {
     }
 
     func clear() {
+        spellButton.isHidden = true
         romanRow.isHidden = false
         quickAccessItems = []
         onQuickAccessSelected = nil
@@ -85,6 +94,15 @@ final class StripView: UIView, KeyboardStripDisplaying {
         khmerRow.translatesAutoresizingMaskIntoConstraints = false
         addSubview(khmerRow)
 
+        spellButton.setTitle("✎", for: .normal)
+        spellButton.titleLabel?.font = .systemFont(ofSize: 22)
+        spellButton.tintColor = .label
+        spellButton.accessibilityLabel = SpellCopy.openSpelling
+        spellButton.isHidden = true
+        spellButton.translatesAutoresizingMaskIntoConstraints = false
+        spellButton.addTarget(self, action: #selector(spellTapped), for: .touchUpInside)
+        addSubview(spellButton)
+
         let separator = UIView()
         separator.backgroundColor = UIColor.separator
         separator.translatesAutoresizingMaskIntoConstraints = false
@@ -103,6 +121,13 @@ final class StripView: UIView, KeyboardStripDisplaying {
             // BELOW it (clearance for the below-base marks ្ញុ) instead of floating it.
             khmerRow.topAnchor.constraint(equalTo: romanRow.bottomAnchor, constant: 4),
             khmerRow.centerXAnchor.constraint(equalTo: centerXAnchor),
+            khmerRow.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: Self.spellButtonWidth),
+            khmerRow.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -Self.spellButtonWidth),
+
+            spellButton.trailingAnchor.constraint(equalTo: trailingAnchor),
+            spellButton.topAnchor.constraint(equalTo: topAnchor),
+            spellButton.bottomAnchor.constraint(equalTo: bottomAnchor),
+            spellButton.widthAnchor.constraint(equalToConstant: Self.spellButtonWidth),
 
             separator.leadingAnchor.constraint(equalTo: leadingAnchor),
             separator.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -123,6 +148,8 @@ final class StripView: UIView, KeyboardStripDisplaying {
             ? state.phraseCandidates[selectedIndex]
             : nil
         let needsUnverifiedMarker = selectedPhrase?.fromModel == true && selectedPhrase?.lexiconVerified == false
+        // A saved personal word shows ★ before the reading (the Phrase Wheel leaves it out).
+        let showsPersonal = StripPresentationSpec.stripShowsPersonal(state: state)
 
         if texts.isEmpty {
             let candidate = state.candidates.isEmpty ? "" :
@@ -138,6 +165,11 @@ final class StripView: UIView, KeyboardStripDisplaying {
             lbl.text = candidate
             lbl.font = .systemFont(ofSize: 18, weight: .medium)
             lbl.textColor = .label
+            if showsPersonal {
+                lbl.attributedText = Self.starred(candidate, attributes: [
+                    .font: UIFont.systemFont(ofSize: 18, weight: .medium), .foregroundColor: UIColor.label,
+                ])
+            }
             tappableSegmentLabels = visible
         } else {
             let visible = segmentPool.sync(count: texts.count, in: khmerRow)
@@ -145,7 +177,15 @@ final class StripView: UIView, KeyboardStripDisplaying {
                 let text = texts[idx]
                 let focused = idx == focusedIdx
                 let showsMarker = needsUnverifiedMarker && idx == 0
-                if focused || showsMarker {
+                let showsStar = showsPersonal && idx == 0
+                if showsStar {
+                    var attributes: [NSAttributedString.Key: Any] = [
+                        .font: focused ? UIFont.systemFont(ofSize: 18, weight: .bold) : UIFont.systemFont(ofSize: 18),
+                        .foregroundColor: focused ? UIColor.label : UIColor.secondaryLabel,
+                    ]
+                    if focused { attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+                    lbl.attributedText = Self.starred(text, attributes: attributes)
+                } else if focused || showsMarker {
                     var attributes: [NSAttributedString.Key: Any] = [
                         .font: focused
                             ? UIFont.systemFont(ofSize: 18, weight: .bold)
@@ -173,6 +213,15 @@ final class StripView: UIView, KeyboardStripDisplaying {
             }
             tappableSegmentLabels = visible
         }
+    }
+
+    // "★ " + text, the star in the accent colour and never underlined.
+    static func starred(_ text: String, attributes: [NSAttributedString.Key: Any]) -> NSAttributedString {
+        let result = NSMutableAttributedString(string: CandidateMarker.marked(text, .personal), attributes: attributes)
+        let star = NSRange(location: 0, length: (CandidateMarker.personal.glyph as NSString).length)
+        result.addAttribute(.foregroundColor, value: CandidateMarker.personalColor, range: star)
+        result.removeAttribute(.underlineStyle, range: star)
+        return result
     }
 
     // MARK: - Tap / long-press on khmer row
@@ -203,6 +252,10 @@ final class StripView: UIView, KeyboardStripDisplaying {
         } else {
             return
         }
+    }
+
+    @objc private func spellTapped() {
+        onSpellTapped?()
     }
 
     @objc private func khmerRowLongPressed(_ gr: UILongPressGestureRecognizer) {
