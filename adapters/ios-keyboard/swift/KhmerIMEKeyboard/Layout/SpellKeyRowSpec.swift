@@ -52,6 +52,20 @@ enum SpellKeyRowSpec {
             .map { UInt8($0) }
     }
 
+    // Selects part `index` of the selected syllable and gets the keys ready to replace it: a
+    // subscript part arms the subscript toggle (any other part disarms it), and the tab that has
+    // the part opens. Shared by the keyboard's spell mode and the app's spelling panel.
+    static func selectPart(_ editor: KhmerSpellEditor, index: Int) -> IosSpellSnapshot {
+        var snapshot = editor.selectPart(index: UInt32(index))
+        let part = snapshot.parts.indices.contains(index) ? snapshot.parts[index] : ""
+        let isSubscript = part.unicodeScalars.first == coeng
+        if isSubscript != snapshot.coengArmed { snapshot = editor.toggleCoeng() }
+        if let tab = tabForPart(part), tab != snapshot.tab {
+            snapshot = editor.setTab(tab: tab)
+        }
+        return snapshot
+    }
+
     // The key rows of one tab (0 Consonants, 1 Vowels, 2 Others), from the Rust spelling editor.
     static func layout(tab: UInt8) -> [[IosSpellKey]] {
         layouts.indices.contains(Int(tab)) ? layouts[Int(tab)] : []

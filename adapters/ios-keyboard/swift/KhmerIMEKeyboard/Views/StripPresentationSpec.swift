@@ -47,31 +47,3 @@ enum StripPresentationSpec {
         return "✏ " + parts.joined(separator: " · ")
     }
 }
-
-// CandidateMarker
-// ===============
-// The glyph in front of a suggestion: ★ for a saved personal word (accent orange), ✦ for a
-// phrase from the optional model provider (red while the Lexicon has not verified it). ★ wins.
-enum CandidateMarker: Equatable {
-    case personal
-    case modelUnverified
-    case model
-
-    static func forChip(personal: Bool, fromModel: Bool, lexiconVerified: Bool) -> CandidateMarker? {
-        if personal { return .personal }
-        if fromModel { return lexiconVerified ? .model : .modelUnverified }
-        return nil
-    }
-
-    var glyph: String {
-        switch self {
-        case .personal: return "★ "
-        case .modelUnverified, .model: return "✦ "
-        }
-    }
-
-    // The marked chip text: the glyph, then the suggestion.
-    static func marked(_ text: String, _ marker: CandidateMarker?) -> String {
-        (marker?.glyph ?? "") + text
-    }
-}

@@ -1,0 +1,56 @@
+import Foundation
+
+// SavedWordsFilter
+// ================
+// What the saved-words list shows: the words newest first (the file keeps them oldest first),
+// narrowed by the search text. The query matches the roman ignoring case, or the Khmer as a
+// plain substring; each match carries the matched range (UTF-16 offsets, as NSAttributedString
+// counts) so the row can colour it. Same rules and threshold as the Android SavedWordsFilter.
+
+struct SavedWordMatch: Equatable {
+    let word: PersonalWord
+    let romanRange: Range<Int>?
+    let khmerRange: Range<Int>?
+}
+
+enum SavedWordsFilter {
+
+    // From this many words the search field (with the count) and the scroll thumb show.
+    static let searchThreshold = 30
+
+    static func visible(_ words: [PersonalWord], query: String) -> [SavedWordMatch] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let newestFirst = words.reversed()
+        if q.isEmpty { return newestFirst.map { SavedWordMatch(word: $0, romanRange: nil, khmerRange: nil) } }
+        return newestFirst.compactMap { word in
+            let roman = range(of: q, in: word.roman, options: [.caseInsensitive, .literal])
+            let khmer = range(of: q, in: word.khmer, options: .literal)
+            if roman == nil && khmer == nil { return nil }
+            return SavedWordMatch(word: word, romanRange: roman, khmerRange: khmer)
+        }
+    }
+
+    static func showsSearch(total: Int) -> Bool { total >= searchThreshold }
+
+    // The count inside the search field: "512", or "4 / 512" while searching.
+    static func countLabel(shown: Int, total: Int, query: String) -> String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "\(total)" : "\(shown) / \(total)"
+    }
+
+    // Done needs both halves of the pair.
+    static func canSave(roman: String, khmer: String) -> Bool {
+        !clean(roman).isEmpty && !clean(khmer).isEmpty
+    }
+
+    // A field as it goes into the file: what was typed, minus the tab and line breaks the file
+    // uses as separators, and minus spaces at the ends.
+    static func clean(_ text: String) -> String {
+        text.replacingOccurrences(of: "[\\t\\r\\n]+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+    }
+
+    private static func range(of query: String, in text: String, options: NSString.CompareOptions) -> Range<Int>? {
+        let found = (text as NSString).range(of: query, options: options)
+        return found.location == NSNotFound ? nil : found.location..<(found.location + found.length)
+    }
+}

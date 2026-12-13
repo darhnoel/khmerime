@@ -52,4 +52,24 @@ final class SpellKeyRowSpecTests: XCTestCase {
         XCTAssertEqual(SpellKeyRowSpec.tabForPart("៎"), 2)
         XCTAssertNil(SpellKeyRowSpec.tabForPart("x"))
     }
+
+    // Selecting a subscript part arms the subscript and opens the consonants; a vowel part
+    // disarms it and opens the vowels. Shared by the keyboard and the app's spelling panel.
+    func testSelectPartOpensThePartsTab() {
+        let editor = KhmerSpellEditor(initial: "ខ្មែរ")
+        _ = editor.selectSyllable(index: 0)
+        var snapshot = editor.snapshot()
+        let subscriptIndex = snapshot.parts.firstIndex { $0.unicodeScalars.first == "\u{17D2}" }
+        let vowelIndex = snapshot.parts.firstIndex { $0 == "ែ" }
+        XCTAssertNotNil(subscriptIndex)
+        XCTAssertNotNil(vowelIndex)
+
+        snapshot = SpellKeyRowSpec.selectPart(editor, index: subscriptIndex!)
+        XCTAssertTrue(snapshot.coengArmed)
+        XCTAssertEqual(snapshot.tab, 0)
+
+        snapshot = SpellKeyRowSpec.selectPart(editor, index: vowelIndex!)
+        XCTAssertFalse(snapshot.coengArmed)
+        XCTAssertEqual(snapshot.tab, 1)
+    }
 }

@@ -72,6 +72,19 @@ targets:
       # Only the spelling editor's UniFFI namespace: the keyboard's bindings reference the whole
       # engine and would add ~40 MB to the app. With this file alone the linker keeps ~0.4 MB.
       - path: KhmerIMEKeyboard/Generated/khmerime_ios_spell.swift
+      # The spelling keyboard, reused by the saved-words list to edit a word's Khmer.
+      - path: KhmerIMEKeyboard/Input/SpellCopy.swift
+      - path: KhmerIMEKeyboard/Layout/KeyAreaView.swift
+      - path: KhmerIMEKeyboard/Layout/UIView+Descendants.swift
+      - path: KhmerIMEKeyboard/Layout/KeyboardLayoutMetrics.swift
+      - path: KhmerIMEKeyboard/Layout/SpellKeyRowSpec.swift
+      - path: KhmerIMEKeyboard/Views/BackspaceButton.swift
+      - path: KhmerIMEKeyboard/Views/CandidateMarker.swift
+      - path: KhmerIMEKeyboard/Views/GlassColorSpec.swift
+      - path: KhmerIMEKeyboard/Views/GlassKeyPressAnimator.swift
+      - path: KhmerIMEKeyboard/Views/KeyStyle.swift
+      - path: KhmerIMEKeyboard/Views/SpellKeyAreaView.swift
+      - path: KhmerIMEKeyboard/Views/SpellStripView.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.khmerime.KhmerIME
@@ -142,6 +155,7 @@ targets:
       - path: KhmerIMEKeyboard/Layout/UIView+Descendants.swift
       - path: KhmerIMEKeyboard/Views/CandidateRowLayout.swift
       - path: KhmerIMEKeyboard/Views/CandidateRowView.swift
+      - path: KhmerIMEKeyboard/Views/CandidateMarker.swift
       - path: KhmerIMEKeyboard/Views/CandidateSurfaceView.swift
       - path: KhmerIMEKeyboard/Views/PhraseWheelLayout.swift
       - path: KhmerIMEKeyboard/Views/PhraseWheelView.swift
@@ -158,6 +172,8 @@ targets:
       - path: KhmerIMEKeyboard/Views/SpellKeyAreaView.swift
       - path: KhmerIMEKeyboard/Generated/khmerime_ios_keyboard.swift
       - path: KhmerIMEKeyboard/Generated/khmerime_ios_spell.swift
+      # The app has no test target; its saved-words filter is tested here.
+      - path: KhmerIME/Dashboard/SavedWordsFilter.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.khmerime.KhmerIMEKeyboardTests

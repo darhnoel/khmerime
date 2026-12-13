@@ -142,17 +142,3 @@ final class PhraseWheelView: UIView, KeyboardCandidateRowDisplaying {
         }
     }
 }
-
-extension CandidateMarker {
-    // The accent orange of ★ (#e8894e), the same as Android.
-    static let personalColor = UIColor(red: 0xE8 / 255, green: 0x89 / 255, blue: 0x4E / 255, alpha: 1)
-
-    // The glyph's colour; nil keeps the text colour.
-    var color: UIColor? {
-        switch self {
-        case .personal: return Self.personalColor
-        case .modelUnverified: return .systemRed
-        case .model: return nil
-        }
-    }
-}

@@ -751,16 +751,7 @@ final class KeyboardInputHandler {
     // A part opens the tab its replacement is on; a subscript part also turns the subscript
     // toggle on, so the next consonant replaces it with that consonant's subscript.
     func selectSpellPart(at index: Int) {
-        editSpelling { editor in
-            var snapshot = editor.selectPart(index: UInt32(index))
-            let part = snapshot.parts.indices.contains(index) ? snapshot.parts[index] : ""
-            let isSubscript = part.unicodeScalars.first == "\u{17D2}"
-            if isSubscript != snapshot.coengArmed { snapshot = editor.toggleCoeng() }
-            if let tab = SpellKeyRowSpec.tabForPart(part), tab != snapshot.tab {
-                snapshot = editor.setTab(tab: tab)
-            }
-            return snapshot
-        }
+        editSpelling { SpellKeyRowSpec.selectPart($0, index: index) }
     }
 
     // Save: store roman → Khmer, hand the session the new list, apply the word, leave spell mode.

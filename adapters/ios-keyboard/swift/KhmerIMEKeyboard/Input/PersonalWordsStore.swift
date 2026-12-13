@@ -48,6 +48,9 @@ final class PersonalWordsStore {
         self.write = write
     }
 
+    // The words file itself (the app's Export shares a copy of it).
+    var fileURL: URL { file }
+
     // The store in the shared App Group container; nil when the container is unavailable.
     static func appGroup() -> PersonalWordsStore? {
         guard let container = FileManager.default.containerURL(
@@ -82,10 +85,22 @@ final class PersonalWordsStore {
         try save(try read().filter { $0 != word })
     }
 
-    // Edits a word where it stands in the list.
+    // Puts a word back at `index` in the file (Undo after a delete); past the end it goes last.
+    // Nothing changes when the pair is already there.
+    @discardableResult
+    func insert(_ word: PersonalWord, at index: Int) throws -> [PersonalWord] {
+        var words = try read()
+        if words.contains(word) { return words }
+        words.insert(word, at: min(max(index, 0), words.count))
+        return try save(words)
+    }
+
+    // Edits a word where it stands in the list. Editing it into a pair that is already saved
+    // keeps one copy (the first).
     @discardableResult
     func replace(_ old: PersonalWord, with new: PersonalWord) throws -> [PersonalWord] {
-        try save(try read().map { $0 == old ? new : $0 })
+        var seen = Set<PersonalWord>()
+        return try save(try read().map { $0 == old ? new : $0 }.filter { seen.insert($0).inserted })
     }
 
     static func parse(_ tsv: String) -> [PersonalWord] {

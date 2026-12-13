@@ -2,13 +2,14 @@ import UIKit
 
 // SettingsViewController — Iteration 3 (ADR-0011). The Standard/Smart toggle persists a shared
 // preference the keyboard extension reads (see SmartModePreference); it's inert without a registered
-// provider, so in the OSS build it has no visible effect. Custom Words and Clear Learned History
-// still show "Coming soon" (iOS has no learned-history persistence yet).
+// provider, so in the OSS build it has no visible effect. ពាក្យផ្ទាល់ខ្លួន shows how many personal
+// words are saved and opens the saved-words list. Clear Learned History still shows "Coming soon"
+// (iOS has no learned-history persistence yet).
 final class SettingsViewController: UITableViewController {
 
     private struct Item {
         // What sits at the trailing edge of the row.
-        enum Kind { case detail, smartModeSwitch, appearanceChoice }
+        enum Kind { case detail, smartModeSwitch, appearanceChoice, savedWords }
 
         let title: String
         let detail: String
@@ -32,7 +33,11 @@ final class SettingsViewController: UITableViewController {
     // Segment order of the appearance control.
     private static let appearances: [KeyboardAppearance] = [.system, .light, .dark]
 
-    private lazy var sections: [Section] = [
+    // The saved personal words, counted again each time Settings appears.
+    private let personalWords = PersonalWordsStore.appGroup()
+    private var savedWordCount = 0
+
+    private var sections: [Section] { [
         Section(header: "",
                 items: [Item(title: String(localized: "settings.item.appearance"), detail: "", isMuted: false, kind: .appearanceChoice)]),
         Section(header: String(localized: "settings.section.prediction"),
@@ -41,12 +46,12 @@ final class SettingsViewController: UITableViewController {
                     Item(title: String(localized: "settings.item.nextWord"), detail: String(localized: "settings.comingSoon"), isMuted: true),
                 ]),
         Section(header: String(localized: "settings.section.words"),
-                items: [Item(title: String(localized: "settings.item.customWords"), detail: String(localized: "settings.comingSoon"), isMuted: true)]),
+                items: [Item(title: String(localized: "settings.item.customWords"), detail: "\(savedWordCount)", isMuted: false, kind: .savedWords)]),
         Section(header: String(localized: "settings.section.data"),
                 items: [Item(title: String(localized: "settings.item.clearHistory"), detail: String(localized: "settings.comingSoon"), isMuted: true)]),
         Section(header: String(localized: "settings.section.about"),
                 items: [Item(title: String(localized: "settings.item.version"), detail: SettingsViewController.versionString, isMuted: false)]),
-    ]
+    ] }
 
     init() { super.init(style: .insetGrouped) }
 
@@ -59,6 +64,13 @@ final class SettingsViewController: UITableViewController {
         view.backgroundColor = Brand.ink
         tableView.backgroundColor = Brand.ink
         tableView.separatorColor = UIColor.white.withAlphaComponent(0.08)
+    }
+
+    // The list may have changed in the saved-words screen or from the keyboard.
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        savedWordCount = personalWords?.load().count ?? 0
+        tableView.reloadData()
     }
 
     override func numberOfSections(in tableView: UITableView) -> Int { sections.count }
@@ -83,6 +95,9 @@ final class SettingsViewController: UITableViewController {
         switch item.kind {
         case .detail:
             break
+        case .savedWords:
+            cell.selectionStyle = .default
+            cell.accessoryType = .disclosureIndicator
         case .smartModeSwitch:
             let toggle = UISwitch()
             toggle.isOn = smartMode.isEnabled
@@ -100,6 +115,14 @@ final class SettingsViewController: UITableViewController {
             cell.accessoryView = choice
         }
         return cell
+    }
+
+    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        guard sections[indexPath.section].items[indexPath.row].kind == .savedWords else { return }
+        // The back button shows the arrow only (the dashboard has no title to show).
+        tabBarController?.navigationItem.backButtonDisplayMode = .minimal
+        navigationController?.pushViewController(SavedWordsViewController(), animated: true)
     }
 
     // Saved for the keyboard, which reads it the next time it appears.
