@@ -59,6 +59,10 @@ pub struct ImeSession {
     pub(crate) selection_touched: bool,
     pub(crate) segmented_session: Option<SegmentedSession>,
     pub(crate) segment_edit_state: Option<SegmentEditState>,
+    /// True once the person tapped a segment of the current Segmented Session to highlight it
+    /// ([`ImeSession::focus_segment`]); ✎ then spells that segment. Cleared whenever the session is
+    /// rebuilt.
+    pub(crate) segment_tapped: bool,
     pub(crate) visible_refined_segments: Option<Vec<String>>,
     pub(crate) cursor_location: CursorLocation,
     pub(crate) input_mode: InputMode,
@@ -236,6 +240,7 @@ impl ImeSession {
             selection_touched: false,
             segmented_session: None,
             segment_edit_state: None,
+            segment_tapped: false,
             visible_refined_segments: None,
             cursor_location: CursorLocation::default(),
             input_mode: InputMode::Roman,
@@ -356,6 +361,7 @@ impl ImeSession {
         self.selection_touched = false;
         self.segmented_session = None;
         self.segment_edit_state = None;
+        self.segment_tapped = false;
         self.visible_refined_segments = None;
     }
 

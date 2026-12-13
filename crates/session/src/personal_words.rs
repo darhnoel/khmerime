@@ -23,8 +23,8 @@ pub struct PersonalWord {
 
 /// What the spelling screen opens on: the roman to spell and the Khmer to start from.
 ///
-/// `segment_index` is `Some` when the person tapped a segment in Segment Edit Mode and `None` when
-/// they spell the whole composition.
+/// `segment_index` is `Some` when the person tapped a segment (or is editing one in Segment Edit
+/// Mode) and `None` when they spell the whole composition.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SpellTarget {
     pub segment_index: Option<usize>,
@@ -104,15 +104,20 @@ impl ImeSession {
     }
 
     /// The word the spelling screen should open on, or `None` when nothing is composing. In
-    /// Segment Edit Mode it is the tapped segment; otherwise it is the whole composition.
+    /// Segment Edit Mode it is the edited segment; after the person tapped a segment it is that
+    /// segment; otherwise it is the whole composition.
     pub fn spell_target(&self) -> Option<SpellTarget> {
         if self.composition_raw.is_empty() {
             return None;
         }
-        if let (Some(edit), Some(session)) = (&self.segment_edit_state, &self.segmented_session) {
-            if let Some(segment) = session.segments.get(edit.index) {
+        if let Some(session) = &self.segmented_session {
+            let index = match &self.segment_edit_state {
+                Some(edit) => Some(edit.index),
+                None => self.segment_tapped.then_some(session.focused),
+            };
+            if let Some((index, segment)) = index.and_then(|index| Some((index, session.segments.get(index)?))) {
                 return Some(SpellTarget {
-                    segment_index: Some(edit.index),
+                    segment_index: Some(index),
                     roman: segment.input.clone(),
                     initial: segment.selected_text(),
                 });
@@ -254,6 +259,7 @@ impl ImeSession {
         // with no segments: a tap commits it (ADR-0012) and Space commits `candidates[0]`, the
         // saved word, which keeps its ★ through the candidate's personal flag.
         self.segmented_session = None;
+        self.segment_tapped = false;
     }
 
     /// Put each segment's personal words first in its candidates, keeping the segment's chosen
@@ -552,6 +558,63 @@ mod tests {
         assert_eq!(target.segment_index, Some(1));
         assert_eq!(target.roman, "tov");
         assert_eq!(target.initial, "ទៅ");
+    }
+
+    // On a phone the first tap on a segment only highlights it. ✎ then spells that segment.
+    #[test]
+    fn spell_target_follows_a_tapped_segment() {
+        let mut session = session();
+        type_ascii(&mut session, "khnhomtov");
+        session.focus_segment(1);
+
+        let target = session.spell_target().expect("a target while composing");
+
+        assert_eq!(target.segment_index, Some(1));
+        assert_eq!(target.roman, "tov");
+        assert_eq!(target.initial, "ទៅ");
+    }
+
+    #[test]
+    fn spell_target_follows_a_tapped_first_segment() {
+        let mut session = session();
+        type_ascii(&mut session, "khnhomtov");
+        session.focus_segment(1);
+        session.focus_segment(0);
+
+        let target = session.spell_target().expect("a target while composing");
+
+        assert_eq!(target.segment_index, Some(0));
+        assert_eq!(target.roman, "khnhom");
+    }
+
+    #[test]
+    fn spell_target_is_whole_again_after_typing() {
+        let mut session = session();
+        type_ascii(&mut session, "khnhomtov");
+        session.focus_segment(1);
+        type_ascii(&mut session, "phsar");
+
+        let target = session.spell_target().expect("a target while composing");
+
+        assert_eq!(target.segment_index, None);
+        assert_eq!(target.roman, "khnhomtovphsar");
+    }
+
+    #[test]
+    fn finish_tapped_segment_keeps_phrase_open() {
+        let mut session = session();
+        type_ascii(&mut session, "khnhomtov");
+        session.focus_segment(1);
+        let target = session.spell_target().expect("a target");
+        session.set_personal_words(words(&[("tov", "ទៅៗ")]));
+
+        let result = session.finish_spell(&target, "ទៅៗ");
+
+        assert!(result.consumed);
+        assert_eq!(result.commit_text, None);
+        let snapshot = session.snapshot();
+        assert_eq!(snapshot.raw_preedit, "khnhomtov");
+        assert_eq!(snapshot.segment_preview[1].output, "ទៅៗ");
     }
 
     #[test]

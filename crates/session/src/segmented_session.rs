@@ -187,6 +187,7 @@ impl ImeSession {
         }
         session.focused = index;
         self.segmented_session = Some(session);
+        self.segment_tapped = true;
         // Focus-only: leaving Segment Edit Mode is part of "just focus this" —
         // a plain highlight, not an active edit. A follow-up tap re-enters edit.
         self.segment_edit_state = None;
@@ -386,6 +387,7 @@ impl ImeSession {
                 .collect()
         };
         self.selected_phrase_index = index;
+        self.segment_tapped = false;
         self.segmented_session = Some(SegmentedSession {
             raw_input: self.composition_raw.clone(),
             segments,
@@ -399,6 +401,7 @@ impl ImeSession {
     }
 
     pub(crate) fn recompute_composition_state(&mut self) {
+        self.segment_tapped = false;
         if self.composition_raw.is_empty() {
             self.candidates.clear();
             self.phrase_candidates.clear();
@@ -548,6 +551,7 @@ impl ImeSession {
             return self.segmented_session.is_some();
         }
         self.segmented_session = refinement.segmented_session;
+        self.segment_tapped = false;
         self.candidates = refinement.candidates;
         self.phrase_candidates = refinement.phrase_candidates;
         self.selected_phrase_index = 0;
@@ -608,6 +612,7 @@ impl ImeSession {
             return true; // keep the richer live segmentation; the timed-out refine is worse
         }
         self.segmented_session = refinement.segmented_session;
+        self.segment_tapped = false;
         self.candidates = refinement.candidates;
         self.phrase_candidates = refinement.phrase_candidates;
         self.selected_phrase_index = 0;
@@ -621,6 +626,7 @@ impl ImeSession {
             .transliterator
             .shadow_observation(&self.composition_raw, &self.history);
         let transliterator = &self.transliterator;
+        self.segment_tapped = false;
         self.segmented_session =
             build_segmented_session(&observation, &self.composition_raw, &self.history, &|input, history| {
                 exact_matches_first(
