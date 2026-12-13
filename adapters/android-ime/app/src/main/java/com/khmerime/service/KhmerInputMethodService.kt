@@ -50,6 +50,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.accessibility.AccessibilityManager
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -407,6 +408,12 @@ class KhmerInputMethodService : InputMethodService() {
             view.onLongPress = {
                 getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
             }
+        }
+        // Sliding on the space bar moves the cursor. With TalkBack on, space stays tap-only.
+        if (view is GlassKeyView && key.action == KeyboardKeyAction.Space &&
+            getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled != true
+        ) {
+            view.onSlideStep = { handler?.moveCursor(it) ?: false }
         }
         // Keypress preview bubble on letter keys only (iOS parity — no bubble over
         // space/backspace/return/toggles).
