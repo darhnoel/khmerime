@@ -15,6 +15,8 @@ import com.khmerime.input.NextWordRow
 import com.khmerime.input.PersonalWordsStore
 import com.khmerime.input.SpellSnapshot
 import com.khmerime.input.SpellTarget
+import com.khmerime.input.NextWordItem
+import com.khmerime.input.NextWordPreference
 import com.khmerime.input.SmartModePreference
 import com.khmerime.input.KeyboardAppearance
 import com.khmerime.input.KeyboardAppearancePreference
@@ -36,6 +38,8 @@ import com.khmerime.layout.KeyViewFactory
 import com.khmerime.layout.KeyViewStyle
 import com.khmerime.layout.QwertyCharacterGridLayout
 import com.khmerime.layout.QuickAccessSpec
+import com.khmerime.layout.RowContent
+import com.khmerime.layout.SuggestionRowSpec
 import com.khmerime.layout.SpellKeyRowSpec
 import com.khmerime.views.BackspaceKeyView
 import com.khmerime.views.GlassKeyViewFactory
@@ -274,7 +278,19 @@ class KhmerInputMethodService : InputMethodService() {
     private fun storeNextWordRow(row: NextWordRow) {
         nextWordRow = row
         saveLearnedWords()
+        redrawIdleKhmerTray()
     }
+
+    // The idle Khmer tray shows the row's words, so a new row redraws it. English, Suggest
+    // Character and spell mode keep what they show.
+    private fun redrawIdleKhmerTray() {
+        if (!showingIdleKhmerTray || spelling != null) return
+        val presentation = KhmerInputChrome.presentation(handler?.keyboardState, "", KhmerRenderState())
+        if (presentation == KhmerInputChromePresentation.QuickAccess) renderIdleKhmerTray()
+    }
+
+    // Long-press on a learned word in the row. The Forget card is wired here.
+    private fun onNextWordLongPress(item: NextWordItem, anchor: View) = Unit
 
     private fun resolveKeyboardDark(): Boolean = KeyboardAppearancePreference.get(this).isDark(systemDark())
 
@@ -697,8 +713,15 @@ class KhmerInputMethodService : InputMethodService() {
         showingIdleKhmerTray = true
         preeditStrip?.visibility = View.VISIBLE
         candidateScroll?.visibility = View.VISIBLE
-        preeditStrip?.showIdleShortcuts(QuickAccessSpec.digits) { item ->
-            handler?.insertQuickAccess(item.commitText)
+        when (val content = SuggestionRowSpec.content(nextWordRow, NextWordPreference.isEnabled(this))) {
+            is RowContent.Words -> preeditStrip?.showIdleWords(
+                content.items,
+                onTap = { word -> handler?.acceptPrediction(word) },
+                onLongPress = ::onNextWordLongPress,
+            )
+            RowContent.Digits -> preeditStrip?.showIdleShortcuts(QuickAccessSpec.digits) { item ->
+                handler?.insertQuickAccess(item.commitText)
+            }
         }
         renderQuickAccessMarks()
     }

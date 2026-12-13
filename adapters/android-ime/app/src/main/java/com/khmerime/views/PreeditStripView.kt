@@ -3,6 +3,7 @@ package com.khmerime.views
 import com.khmerime.R
 import android.content.res.Configuration
 import com.khmerime.input.KhmerRenderState
+import com.khmerime.input.NextWordItem
 import com.khmerime.layout.KeyboardPresentationSpec
 import com.khmerime.layout.QuickAccessItem
 import android.content.Context
@@ -117,13 +118,46 @@ class PreeditStripView @JvmOverloads constructor(
     }
 
     fun showIdleShortcuts(items: List<QuickAccessItem>, onSelected: (QuickAccessItem) -> Unit) {
-        setPencilVisible(false)
-        romanRow.visibility = GONE
-        val labels = khmerRowPool.sync(items.size)
+        val labels = beginIdleRow(items.size)
         labels.forEachIndexed { index, label ->
             val item = items[index]
             label.text = item.displayText
             label.contentDescription = item.accessibilityLabel ?: item.displayText
+            label.setOnClickListener { onSelected(item) }
+        }
+    }
+
+    // The next-word row: one chip per word, separated by view margins (the chip text is the
+    // word alone). Only a learned word answers a long-press.
+    fun showIdleWords(
+        items: List<NextWordItem>,
+        onTap: (String) -> Unit,
+        onLongPress: (NextWordItem, View) -> Unit,
+    ) {
+        val labels = beginIdleRow(items.size)
+        labels.forEachIndexed { index, label ->
+            val item = items[index]
+            label.text = item.text
+            label.contentDescription = item.text
+            label.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+                .also { it.setMargins(WORD_GAP.dp, 0, WORD_GAP.dp, 0) }
+            label.setOnClickListener { onTap(item.text) }
+            if (item.learned) {
+                label.setOnLongClickListener {
+                    onLongPress(item, label)
+                    true
+                }
+            }
+        }
+    }
+
+    // Shared by the idle digits and words: hides the roman line, then sizes `count` equal-width
+    // labels with the idle styling and tap feedback. Listeners from the previous render are cleared.
+    private fun beginIdleRow(count: Int): List<TextView> {
+        setPencilVisible(false)
+        romanRow.visibility = GONE
+        val labels = khmerRowPool.sync(count)
+        labels.forEach { label ->
             label.gravity = Gravity.CENTER
             label.setPadding(0, 0, 0, 0)
             label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
@@ -135,6 +169,8 @@ class PreeditStripView @JvmOverloads constructor(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 1f,
             )
+            label.setOnLongClickListener(null)
+            label.isLongClickable = false
             label.setOnTouchListener { view, event ->
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
@@ -147,13 +183,13 @@ class PreeditStripView @JvmOverloads constructor(
                 }
                 false
             }
-            label.setOnClickListener { onSelected(item) }
         }
         khmerRow.layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             0,
             1f,
         )
+        return labels
     }
 
     private fun showCompositionLayout() {
@@ -228,6 +264,8 @@ class PreeditStripView @JvmOverloads constructor(
         label.animate().cancel()
         label.alpha = 1f
         label.setOnTouchListener(null)
+        label.setOnLongClickListener(null)
+        label.isLongClickable = false
         label.gravity = Gravity.NO_GRAVITY
         label.setPadding(8.dp, 0, 8.dp, 0)
         label.layoutParams = LinearLayout.LayoutParams(
@@ -319,5 +357,6 @@ class PreeditStripView @JvmOverloads constructor(
     private companion object {
         const val PERSONAL_MARKER = "★ "
         const val CARET = "|"
+        const val WORD_GAP = 3
     }
 }
