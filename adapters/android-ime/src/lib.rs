@@ -12,11 +12,12 @@ use jni::sys::{jboolean, jint, jlong, jstring};
 use jni::JNIEnv;
 use khmerime_core::{DecoderConfig, SpanProposalMode, Transliterator};
 use khmerime_session::{
-    parse_personal_words_tsv, ImeSession, ImeSessionOptions, InputMode, NativeKeyEvent, PhraseCandidate,
-    SegmentPreviewEntry, SegmentedPreviewMode, SessionCommand, SessionResult, SessionSnapshot, SpellTarget,
+    parse_personal_words_tsv, ForgottenPair, ImeSession, ImeSessionOptions, InputMode, NativeKeyEvent, NextWordRow,
+    NextWordRowKind, PhraseCandidate, SegmentPreviewEntry, SegmentedPreviewMode, SessionCommand, SessionResult,
+    SessionSnapshot, SpellTarget,
 };
 use khmerime_spell::{spell_layout, SpellEditor, SpellKey, SpellSnapshot, SpellTab};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 // ── Key constants ─────────────────────────────────────────────────────────────
 
@@ -479,6 +480,193 @@ pub extern "C" fn Java_com_khmerime_input_KhmerImeSession_nativeSetPersonalWords
     render_json(&mut env, &s.snapshot(), &SessionResult::default())
 }
 
+// ── Learned words and the next-word row ───────────────────────────────────────
+
+#[derive(Serialize)]
+struct NextWordItemJson {
+    text: String,
+    learned: bool,
+}
+
+#[derive(Serialize)]
+struct NextWordRowJson {
+    kind: &'static str,
+    items: Vec<NextWordItemJson>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct ForgottenPairJson {
+    previous: String,
+    word: String,
+    count: u32,
+}
+
+// The row as `{"kind":"start"|"next"|"digits","items":[{"text":…,"learned":…}]}`.
+fn next_word_row_json(row: &NextWordRow) -> String {
+    let kind = match row.kind {
+        NextWordRowKind::Start => "start",
+        NextWordRowKind::Next => "next",
+        NextWordRowKind::Digits => "digits",
+    };
+    let json = NextWordRowJson {
+        kind,
+        items: row
+            .items
+            .iter()
+            .map(|item| NextWordItemJson {
+                text: item.text.clone(),
+                learned: item.learned,
+            })
+            .collect(),
+    };
+    serde_json::to_string(&json).expect("next-word row must serialize")
+}
+
+// The forgotten pair as JSON, or "" when nothing was forgotten.
+fn forgotten_json(pair: Option<ForgottenPair>) -> String {
+    match pair {
+        Some(pair) => serde_json::to_string(&ForgottenPairJson {
+            previous: pair.previous,
+            word: pair.word,
+            count: pair.count,
+        })
+        .expect("forgotten pair must serialize"),
+        None => String::new(),
+    }
+}
+
+// Puts a pair from `forgotten_json` back. JSON that does not parse restores nothing.
+fn restore_learned_json(s: &mut ImeSession, json: &str) {
+    if let Ok(pair) = serde_json::from_str::<ForgottenPairJson>(json) {
+        s.restore_learned(ForgottenPair {
+            previous: pair.previous,
+            word: pair.word,
+            count: pair.count,
+        });
+    }
+}
+
+fn jni_string(env: &mut JNIEnv, value: &JString) -> String {
+    env.get_string(value).map(Into::into).unwrap_or_default()
+}
+
+fn new_jstring(env: &JNIEnv, value: &str) -> jstring {
+    env.new_string(value).expect("new_string must not fail").into_raw()
+}
+
+// Replace Learned History and the learned pairs from the learned-words file body.
+#[no_mangle]
+pub extern "C" fn Java_com_khmerime_input_KhmerImeSession_nativeSetLearnedWords(
+    mut env: JNIEnv,
+    _obj: JObject,
+    handle: jlong,
+    tsv: JString,
+) {
+    let s = unsafe { session_mut(handle) };
+    let tsv = jni_string(&mut env, &tsv);
+    s.set_learned_words(&tsv);
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_khmerime_input_KhmerImeSession_nativeLearnedWordsTsv(
+    env: JNIEnv,
+    _obj: JObject,
+    handle: jlong,
+) -> jstring {
+    let s = unsafe { session_mut(handle) };
+    new_jstring(&env, &s.learned_words_tsv())
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_khmerime_input_KhmerImeSession_nativeTakeLearnedChanged(
+    _env: JNIEnv,
+    _obj: JObject,
+    handle: jlong,
+) -> jboolean {
+    let s = unsafe { session_mut(handle) };
+    s.take_learned_changed() as jboolean
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_khmerime_input_KhmerImeSession_nativeSetLearningEnabled(
+    _env: JNIEnv,
+    _obj: JObject,
+    handle: jlong,
+    enabled: jboolean,
+) {
+    let s = unsafe { session_mut(handle) };
+    s.set_learning_enabled(enabled != 0);
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_khmerime_input_KhmerImeSession_nativeNextWordRow(
+    env: JNIEnv,
+    _obj: JObject,
+    handle: jlong,
+) -> jstring {
+    let s = unsafe { session_mut(handle) };
+    new_jstring(&env, &next_word_row_json(&s.next_word_row()))
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_khmerime_input_KhmerImeSession_nativeNextWordRowForText(
+    mut env: JNIEnv,
+    _obj: JObject,
+    handle: jlong,
+    text: JString,
+) -> jstring {
+    let s = unsafe { session_mut(handle) };
+    let text = jni_string(&mut env, &text);
+    new_jstring(&env, &next_word_row_json(&s.next_word_row_for_text(&text)))
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_khmerime_input_KhmerImeSession_nativeAcceptPrediction(
+    mut env: JNIEnv,
+    _obj: JObject,
+    handle: jlong,
+    word: JString,
+) -> jstring {
+    let s = unsafe { session_mut(handle) };
+    let word = jni_string(&mut env, &word);
+    new_jstring(&env, &next_word_row_json(&s.accept_prediction(&word)))
+}
+
+// The forgotten pair as JSON, or "" when `word` had no learned pair.
+#[no_mangle]
+pub extern "C" fn Java_com_khmerime_input_KhmerImeSession_nativeForgetLearned(
+    mut env: JNIEnv,
+    _obj: JObject,
+    handle: jlong,
+    word: JString,
+) -> jstring {
+    let s = unsafe { session_mut(handle) };
+    let word = jni_string(&mut env, &word);
+    new_jstring(&env, &forgotten_json(s.forget_learned(&word)))
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_khmerime_input_KhmerImeSession_nativeRestoreLearned(
+    mut env: JNIEnv,
+    _obj: JObject,
+    handle: jlong,
+    json: JString,
+) {
+    let s = unsafe { session_mut(handle) };
+    let json = jni_string(&mut env, &json);
+    restore_learned_json(s, &json);
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_khmerime_input_KhmerImeSession_nativeClearLearned(
+    _env: JNIEnv,
+    _obj: JObject,
+    handle: jlong,
+) {
+    let s = unsafe { session_mut(handle) };
+    s.clear_learned();
+}
+
 #[derive(Serialize)]
 struct SpellTargetJson {
     segment_index: Option<u64>,
@@ -790,6 +978,44 @@ mod tests {
         assert_eq!(moved.roman_cursor, Some(2));
         let json = serde_json::to_string(&moved).expect("render state must serialize");
         assert!(json.contains("\"roman_cursor\":2"), "json: {json}");
+    }
+
+    #[test]
+    fn next_word_row_json_shape() {
+        let mut s = build_session(false);
+        s.set_learned_words("p\t<s>\tខ្ញុំ\t2\n");
+        let row = s.next_word_row_for_text("");
+        let json: serde_json::Value = serde_json::from_str(&next_word_row_json(&row)).expect("row must be JSON");
+        assert_eq!(json["kind"], "start");
+        let items = json["items"].as_array().expect("items must be an array");
+        assert!(!items.is_empty());
+        assert_eq!(items[0]["text"], "ខ្ញុំ");
+        assert_eq!(items[0]["learned"], true);
+        assert!(items.iter().skip(1).all(|item| item["learned"] == false));
+
+        let digits = next_word_row_json(&build_session(false).next_word_row());
+        assert_eq!(digits, r#"{"kind":"digits","items":[]}"#);
+    }
+
+    #[test]
+    fn forget_json_empty_when_nothing_learned() {
+        let mut s = build_session(false);
+        s.next_word_row_for_text("");
+        assert_eq!(forgotten_json(s.forget_learned("ខ្ញុំ")), "");
+    }
+
+    #[test]
+    fn forget_then_restore_round_trips_through_json() {
+        let mut s = build_session(false);
+        s.set_learned_words("p\t<s>\tខ្ញុំ\t3\n");
+        s.next_word_row_for_text("");
+        let json = forgotten_json(s.forget_learned("ខ្ញុំ"));
+        assert_eq!(json, r#"{"previous":"<s>","word":"ខ្ញុំ","count":3}"#);
+        assert_eq!(s.learned_words_tsv(), "");
+
+        restore_learned_json(&mut s, &json);
+        assert_eq!(s.learned_words_tsv(), "p\t<s>\tខ្ញុំ\t3\n");
+        restore_learned_json(&mut s, "not json");
     }
 
     #[test]
