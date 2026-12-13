@@ -322,19 +322,18 @@ platform-android-assets:
 platform-build-ios: platform-ios-assets
 	cargo build -p khmerime_ios_keyboard --target $(IOS_TARGET_DEVICE) --release
 	cargo build -p khmerime_ios_keyboard --target $(IOS_TARGET_SIM) --release
-	mkdir -p $(IOS_BINDGEN_OUT)
+	# Library mode: one Swift file + header per UniFFI namespace in the staticlib —
+	# khmerime_ios_keyboard (the keyboard) and khmerime_ios_spell (the spelling editor, which the
+	# app links on its own). Both import one Clang module, khmerimeFFI (set in each crate's uniffi.toml).
+	rm -rf $(IOS_BINDGEN_OUT) /tmp/khmerime-xcfw-headers
+	mkdir -p $(IOS_BINDGEN_OUT) /tmp/khmerime-xcfw-headers
 	cargo run -p khmerime_ios_keyboard --bin uniffi-bindgen -- \
-		--swift-sources target/$(IOS_TARGET_DEVICE)/release/$(IOS_LIB_NAME) $(IOS_BINDGEN_OUT)
-	cargo run -p khmerime_ios_keyboard --bin uniffi-bindgen -- \
-		--headers target/$(IOS_TARGET_DEVICE)/release/$(IOS_LIB_NAME) $(IOS_BINDGEN_OUT)
-	cargo run -p khmerime_ios_keyboard --bin uniffi-bindgen -- \
-		--modulemap target/$(IOS_TARGET_DEVICE)/release/$(IOS_LIB_NAME) $(IOS_BINDGEN_OUT)
+		--swift-sources --headers target/$(IOS_TARGET_DEVICE)/release/$(IOS_LIB_NAME) $(IOS_BINDGEN_OUT)
 	# XCFramework needs module.modulemap (Clang's implicit name) for canImport() to work.
-	mkdir -p /tmp/khmerime-xcfw-headers
-	cp $(IOS_BINDGEN_OUT)/khmerime_ios_keyboardFFI.h /tmp/khmerime-xcfw-headers/
-	cp $(IOS_BINDGEN_OUT)/khmerime_ios_keyboard.modulemap /tmp/khmerime-xcfw-headers/module.modulemap
-	# Module name must match the Swift import: khmerime_ios_keyboardFFI (not khmerime_ios_keyboard)
-	sed -i '' 's/^module khmerime_ios_keyboard {/module khmerime_ios_keyboardFFI {/' /tmp/khmerime-xcfw-headers/module.modulemap
+	cargo run -p khmerime_ios_keyboard --bin uniffi-bindgen -- \
+		--modulemap --module-name khmerimeFFI --modulemap-filename module.modulemap \
+		target/$(IOS_TARGET_DEVICE)/release/$(IOS_LIB_NAME) /tmp/khmerime-xcfw-headers
+	cp $(IOS_BINDGEN_OUT)/*.h /tmp/khmerime-xcfw-headers/
 	mkdir -p $(IOS_ADAPTER_DIR)/swift/Frameworks
 	rm -rf $(IOS_XCFRAMEWORK_OUT)
 	xcodebuild -create-xcframework \

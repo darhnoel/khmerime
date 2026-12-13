@@ -14,5 +14,5 @@ path = "src/bin/uniffi-bindgen.rs"
 [dependencies]
 khmerime_core    = { path = "../../crates/core", features = ["no-search-index"] }
 khmerime_session = { path = "../../crates/session" }
-khmerime_spell   = { path = "../../crates/spell" }
+khmerime_ios_spell = { path = "../ios-spell" }
 uniffi = { version = "0.31", features = ["cli"] }

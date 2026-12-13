@@ -1,0 +1,5 @@
+# Both iOS UniFFI namespaces share one Clang module, so the xcframework ships a single
+# module.modulemap (see `make platform-build-ios`).
+[bindings.swift]
+ffi_module_name = "khmerimeFFI"
+ffi_module_filename = "khmerime_ios_spellFFI"
