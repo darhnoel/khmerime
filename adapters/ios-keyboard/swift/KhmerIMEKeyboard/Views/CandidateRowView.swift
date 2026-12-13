@@ -24,6 +24,11 @@ final class CandidateRowView: UIView, KeyboardCandidateRowDisplaying {
     private let stack = UIStackView()
     private let pool = StripLabelPool()
     private var tappableLabels: [UILabel] = []
+    // Lets the long-press begin only on a ★ chip (the recognizer holds its delegate weakly).
+    private lazy var savedWordGate = LongPressGate { [weak self] recognizer in
+        guard let self else { return false }
+        return self.savedWordLongPressBegins(at: recognizer.location(in: self.stack), in: self.stack)
+    }
     // Parallel to the chips: the saved word behind a ★ chip, else nil.
     private var savedWords: [PersonalWord?] = []
     private var quickAccessItems: [QuickAccessItem] = []
@@ -125,6 +130,7 @@ final class CandidateRowView: UIView, KeyboardCandidateRowDisplaying {
         stack.addGestureRecognizer(tap)
         let longPress = UILongPressGestureRecognizer(target: self, action: #selector(rowLongPressed(_:)))
         longPress.minimumPressDuration = 0.4
+        longPress.delegate = savedWordGate
         stack.addGestureRecognizer(longPress)
     }
 
@@ -210,11 +216,22 @@ final class CandidateRowView: UIView, KeyboardCandidateRowDisplaying {
 
     // A long-press on a ★ chip reports its saved word; other chips ignore it.
     func handleLongPress(at point: CGPoint, in coordinateSpace: UIView) {
-        let pointInStack = stack.convert(point, from: coordinateSpace)
-        guard let index = StripView.segmentIndex(at: pointInStack, labelFrames: tappableLabels.map { $0.frame }),
-              savedWords.indices.contains(index), let word = savedWords[index] else { return }
+        guard let index = savedWordIndex(at: point, in: coordinateSpace), let word = savedWords[index] else { return }
         let label = tappableLabels[index]
         onSavedWordLongPress?(word, label.convert(label.bounds, to: self))
+    }
+
+    // The long-press begins only on a ★ chip, so a slow press on any other chip stays a tap.
+    func savedWordLongPressBegins(at point: CGPoint, in coordinateSpace: UIView) -> Bool {
+        savedWordIndex(at: point, in: coordinateSpace) != nil
+    }
+
+    // The index of the ★ chip under `point`, if any.
+    private func savedWordIndex(at point: CGPoint, in coordinateSpace: UIView) -> Int? {
+        let pointInStack = stack.convert(point, from: coordinateSpace)
+        guard let index = StripView.segmentIndex(at: pointInStack, labelFrames: tappableLabels.map { $0.frame }),
+              savedWords.indices.contains(index), savedWords[index] != nil else { return nil }
+        return index
     }
 
     @objc private func rowLongPressed(_ gr: UILongPressGestureRecognizer) {
@@ -229,5 +246,18 @@ private enum CandidateDisplayText {
             return "\u{25CC}\(candidate)"
         }
         return candidate
+    }
+}
+
+// A gesture delegate that lets a recognizer begin only where `begins` says.
+final class LongPressGate: NSObject, UIGestureRecognizerDelegate {
+    private let begins: (UIGestureRecognizer) -> Bool
+
+    init(_ begins: @escaping (UIGestureRecognizer) -> Bool) {
+        self.begins = begins
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        begins(gestureRecognizer)
     }
 }

@@ -101,6 +101,12 @@ final class PhraseWheelViewTests: XCTestCase {
         wheel.handleLongPress(at: CGPoint(x: labels[0].frame.midX, y: labels[0].frame.midY), in: labels[0].superview!)
         XCTAssertEqual(reported.map(\.0), [PersonalWord(roman: "meyli", khmer: "ម៉ីលិ")])
         XCTAssertEqual(reported.first?.1, labels[0].convert(labels[0].bounds, to: wheel))
+
+        // The long-press begins only on the ★ card, so a slow press on a plain card stays a tap.
+        XCTAssertTrue(wheel.savedWordLongPressBegins(
+            at: CGPoint(x: labels[0].frame.midX, y: labels[0].frame.midY), in: labels[0].superview!))
+        XCTAssertFalse(wheel.savedWordLongPressBegins(
+            at: CGPoint(x: labels[1].frame.midX, y: labels[1].frame.midY), in: labels[1].superview!))
     }
 
     // MARK: - Helpers

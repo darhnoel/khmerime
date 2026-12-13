@@ -149,6 +149,31 @@ final class CandidateRowViewTests: XCTestCase {
         XCTAssertEqual(reported.first?.1, labels[0].convert(labels[0].bounds, to: row))
     }
 
+    // The long-press begins only on a ★ chip, so a slow press on a plain chip stays a tap and
+    // still selects it.
+    func test_longPress_beginsOnlyOnAStarredCandidate() {
+        let row = CandidateRowView()
+        row.frame = CGRect(x: 0, y: 0, width: 300, height: 44)
+        row.render(IosRenderState(
+            candidates: ["ម៉ីលិ", "មីលី"], candidatePersonal: [true, false], selectedIndex: 0, preedit: "meyli",
+            segments: [], focusedSegmentIndex: nil, commitText: nil, segmentEditActive: true, segmentEditIndex: 0,
+            phraseCandidates: [], selectedPhraseIndex: 0
+        ))
+        row.layoutIfNeeded()
+        let labels = visibleLabels(in: row)
+
+        XCTAssertTrue(row.savedWordLongPressBegins(at: labels[0].frame.center, in: labels[0].superview!))
+        XCTAssertFalse(row.savedWordLongPressBegins(at: labels[1].frame.center, in: labels[1].superview!))
+        XCTAssertFalse(row.savedWordLongPressBegins(at: CGPoint(x: 299, y: 22), in: row))
+        XCTAssertTrue(longPresses(in: row).allSatisfy { $0.delegate != nil }, "the gate decides where it begins")
+        XCTAssertFalse(longPresses(in: row).isEmpty)
+    }
+
+    private func longPresses(in view: UIView) -> [UILongPressGestureRecognizer] {
+        (view.gestureRecognizers ?? []).compactMap { $0 as? UILongPressGestureRecognizer }
+            + view.subviews.flatMap { longPresses(in: $0) }
+    }
+
     func test_clear_hidesAllPreviouslyShownLabels() {
         let row = CandidateRowView()
         row.render(makeState(candidates: ["ខ្ញុំ", "ញុំ"], selectedIndex: 0))
