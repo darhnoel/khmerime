@@ -35,6 +35,7 @@ enum KeyboardResourceTeardown {
         if let key = view as? GlassKeyButton {
             key.onPress = nil
             key.onPreviewChanged = nil
+            key.onHintLongPress = nil
         }
 
         if let backspace = view as? BackspaceButton {
@@ -54,6 +55,10 @@ enum KeyboardResourceTeardown {
             strip.onKhmerRowTapped = nil
             strip.onKhmerRowLongPressed = nil
             strip.onSegmentFocused = nil
+        }
+
+        if let root = view as? KeyboardRootView {
+            root.onForgetRequest = nil
         }
 
         if let candidateRow = view as? CandidateRowView {

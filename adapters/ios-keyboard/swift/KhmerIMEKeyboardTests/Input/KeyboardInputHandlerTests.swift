@@ -58,6 +58,16 @@ final class KeyboardInputHandlerTests: XCTestCase {
         XCTAssertEqual(proxy.text.filter { $0 == "!" }.count, 1, "only the final character is literal")
     }
 
+    // A digit long-press on Q–P mid-word commits the word, then types the digit.
+    func test_hintDigitMidWord_commitsTheWordThenInsertsTheDigit() {
+        let (handler, proxy) = makeHandler()
+        type("khnhom", into: handler)
+
+        handler.sendLiteralKeycap("១")
+
+        XCTAssertEqual(proxy.text, "ខ្ញុំ១")
+    }
+
     func test_quickAccess_insertsExactUnicodeOnRepeatedTaps() {
         let (handler, proxy) = makeHandler()
 

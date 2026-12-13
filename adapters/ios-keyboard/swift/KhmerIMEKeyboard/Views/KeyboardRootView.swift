@@ -3,11 +3,22 @@ import UIKit
 protocol KeyboardStripDisplaying: AnyObject {
     func render(_ state: IosRenderState, romanBuffer: String, cursor: Int?)
     func showQuickAccess(_ items: [QuickAccessItem], onSelected: @escaping (QuickAccessItem) -> Void)
+    // The next-word row. `onLongPress` gets a learned item and its chip's frame in the strip's space.
+    func showIdleWords(
+        _ items: [IosNextWordItem],
+        onTap: @escaping (String) -> Void,
+        onLongPress: @escaping (IosNextWordItem, CGRect) -> Void
+    )
     func clear()
 }
 
 extension KeyboardStripDisplaying {
     func showQuickAccess(_ items: [QuickAccessItem], onSelected: @escaping (QuickAccessItem) -> Void) {}
+    func showIdleWords(
+        _ items: [IosNextWordItem],
+        onTap: @escaping (String) -> Void,
+        onLongPress: @escaping (IosNextWordItem, CGRect) -> Void
+    ) {}
 }
 
 // NOTE: input-click feedback is NOT wired here. KeyboardRootView is a plain UIView
@@ -30,6 +41,10 @@ final class KeyboardRootView: UIView {
     let spellKeyAreaView: SpellKeyAreaView
     private var keyPreviewPopup: KeyPreviewPopupView?
     private weak var keyPreviewSourceKey: UIView?
+
+    // A long-press on a learned word in the next-word row: the item and its chip's frame in
+    // this view's space.
+    var onForgetRequest: ((IosNextWordItem, CGRect) -> Void)?
 
     // Height constraints for the two chrome rows. Driven by KeyboardChrome.Rows
     // so roman composition can reserve both rows while CharPick reserves only
@@ -166,14 +181,27 @@ final class KeyboardRootView: UIView {
         candidateRowDisplay.render(state, presentation: presentation)
     }
 
+    // The idle Khmer chrome: the strip shows `content` (the next-word row's words, or the
+    // digits) unless CharPick owns the keys; the candidate row shows the marks. A word tap goes
+    // to `onWordTapped`; a digit or mark tap goes to `onSelected`.
     func showQuickAccess(
         charPickOnly: Bool,
+        content: RowContent = .digits,
+        onWordTapped: @escaping (String) -> Void = { _ in },
         onSelected: @escaping (QuickAccessItem) -> Void
     ) {
         if charPickOnly {
             stripDisplay.clear()
         } else {
-            stripDisplay.showQuickAccess(QuickAccessSpec.digits, onSelected: onSelected)
+            switch content {
+            case .digits:
+                stripDisplay.showQuickAccess(QuickAccessSpec.digits, onSelected: onSelected)
+            case .words(let items):
+                stripDisplay.showIdleWords(items, onTap: onWordTapped) { [weak self] item, chipFrame in
+                    guard let self else { return }
+                    self.onForgetRequest?(item, self.stripView.convert(chipFrame, to: self))
+                }
+            }
         }
         candidateRowDisplay.showQuickAccess(QuickAccessSpec.marks, onSelected: onSelected)
     }

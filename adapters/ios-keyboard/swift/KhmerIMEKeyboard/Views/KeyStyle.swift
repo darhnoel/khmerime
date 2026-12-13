@@ -16,12 +16,36 @@ class GlassKeyButton: UIButton {
         didSet { updateGlassAppearance() }
     }
 
-    // Fires on every touchesBegan, bypassing UIControl's single-touch tracking.
-    // Use this instead of addTarget(for: .touchDown) for keys that must register
-    // every rapid tap even when two touches physically overlap.
+    // Fires on every touchesBegan (touch-up on a hinted key), bypassing UIControl's
+    // single-touch tracking. Use this instead of addTarget(for: .touchDown) for keys that must
+    // register every rapid tap even when two touches physically overlap.
     var onPress: (() -> Void)?
     var previewLabel: String?
     var onPreviewChanged: ((GlassKeyButton, String?) -> Void)?
+
+    // A small glyph in the top-right corner (the Khmer top row's digits). A hinted key sends
+    // its tap on touch-up; a hold of `hintHoldDuration` hands the hint to `onHintLongPress`
+    // instead, and the touch-up then sends nothing.
+    var hint: String? {
+        didSet { updateHintLabel() }
+    }
+    var onHintLongPress: ((String) -> Void)?
+    static let hintHoldDuration: TimeInterval = 0.35
+
+    // Schedules the hold and returns its cancel. Swappable for tests.
+    typealias HoldScheduler = (_ delay: TimeInterval, _ work: @escaping () -> Void) -> () -> Void
+    var holdScheduler: HoldScheduler = { delay, work in
+        let item = DispatchWorkItem(block: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+        return { item.cancel() }
+    }
+
+    // The hinted key whose tap waits for touch-up. Any key's touch-down sends it first, so fast
+    // typing across Q–P keeps the letters in the order they were pressed.
+    private static weak var deferredTapKey: GlassKeyButton?
+    private var hasDeferredTap = false
+    private var cancelHold: (() -> Void)?
+    private var hintLabel: UILabel?
 
     private var isPressed = false
     private var isPreviewVisible = false
@@ -58,9 +82,14 @@ class GlassKeyButton: UIButton {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        Self.sendDeferredTap()
         performKeyPressFeedback()
         showPreviewIfNeeded()
-        onPress?()
+        if hint != nil {
+            deferTap()
+        } else {
+            onPress?()
+        }
         super.touchesBegan(touches, with: event)
         ensurePressAnimator().press()
         isPressed = true
@@ -72,6 +101,7 @@ class GlassKeyButton: UIButton {
         ensurePressAnimator().release()
         isPressed = false
         updateGlassAppearance()
+        sendOwnDeferredTap()
         hidePreviewIfNeeded()
     }
 
@@ -80,7 +110,79 @@ class GlassKeyButton: UIButton {
         ensurePressAnimator().release()
         isPressed = false
         updateGlassAppearance()
+        dropDeferredTap()
         hidePreviewIfNeeded()
+    }
+
+    // MARK: - Hinted keys
+
+    private static func sendDeferredTap() {
+        deferredTapKey?.sendOwnDeferredTap()
+    }
+
+    private func deferTap() {
+        dropDeferredTap()
+        hasDeferredTap = true
+        Self.deferredTapKey = self
+        cancelHold = holdScheduler(Self.hintHoldDuration) { [weak self] in self?.fireHint() }
+    }
+
+    private func sendOwnDeferredTap() {
+        let pending = hasDeferredTap
+        dropDeferredTap()
+        if pending { onPress?() }
+    }
+
+    private func dropDeferredTap() {
+        cancelHold?()
+        cancelHold = nil
+        hasDeferredTap = false
+        if Self.deferredTapKey === self { Self.deferredTapKey = nil }
+    }
+
+    // The hold: the preview shows the hint, the hint goes in, and the release sends nothing.
+    private func fireHint() {
+        cancelHold = nil
+        guard hasDeferredTap, let hint else { return }
+        dropDeferredTap()
+        if isPreviewVisible { onPreviewChanged?(self, hint) }
+        onHintLongPress?(hint)
+    }
+
+    private func updateHintLabel() {
+        guard let hint else {
+            hintLabel?.isHidden = true
+            return
+        }
+        let label = hintLabel ?? makeHintLabel()
+        label.text = hint
+        label.isHidden = false
+        setNeedsLayout()
+    }
+
+    private func makeHintLabel() -> UILabel {
+        let label = UILabel()
+        label.font = .systemFont(ofSize: GlassColorSpec.keyHintFontSize)
+        label.isUserInteractionEnabled = false
+        label.isAccessibilityElement = false
+        addSubview(label)
+        hintLabel = label
+        updateHintColor()
+        return label
+    }
+
+    private func layoutHintLabel() {
+        guard let hintLabel, !hintLabel.isHidden else { return }
+        let margin: CGFloat = 4
+        let size = hintLabel.sizeThatFits(bounds.size)
+        hintLabel.frame = CGRect(
+            x: bounds.width - margin - size.width, y: margin, width: size.width, height: size.height
+        )
+        bringSubviewToFront(hintLabel)
+    }
+
+    private func updateHintColor() {
+        hintLabel?.textColor = GlassColorSpec.keyHintTextColor(isDark: traitCollection.userInterfaceStyle == .dark)
     }
 
     // The press animation scales the button down to (1 - pressScaleDepth). UIKit
@@ -117,12 +219,14 @@ class GlassKeyButton: UIButton {
     override func layoutSubviews() {
         super.layoutSubviews()
         updateBlurViewLayout()
+        layoutHintLabel()
         updateGlassAppearance()
     }
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
         updateGlassAppearance()
+        updateHintColor()
     }
 
     private func ensurePressAnimator() -> GlassKeyPressAnimator {

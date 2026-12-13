@@ -13,6 +13,16 @@ final class StripView: UIView, KeyboardStripDisplaying {
     private var quickAccessItems: [QuickAccessItem] = []
     private var onQuickAccessSelected: ((QuickAccessItem) -> Void)?
 
+    // The next-word row: chips sized to their words in a row that scrolls sideways. Shown in
+    // place of the Khmer row while the idle words are up.
+    let idleWordScroll = UIScrollView()
+    private let idleWordContent = UIView()
+    private let idleWordRow = UIStackView()
+    private var idleWordPool: [WordChipLabel] = []
+    private var idleWords: [IosNextWordItem] = []
+    private var onIdleWordTap: ((String) -> Void)?
+    private var onIdleWordLongPress: ((IosNextWordItem, CGRect) -> Void)?
+
     var onKhmerRowTapped: (() -> Void)?
     var onKhmerRowLongPressed: (() -> Void)?
     var onSegmentFocused: ((Int) -> Void)?
@@ -20,6 +30,9 @@ final class StripView: UIView, KeyboardStripDisplaying {
 
     // Width kept clear at both ends for ✎, so the word stays centred.
     static let spellButtonWidth: CGFloat = 44
+    // Room either side of a next-word chip's word, and between chips (Android parity).
+    static let wordChipPadding: CGFloat = 14
+    static let wordChipGap: CGFloat = 6
 
     // Pure hit-test: which label (if any) contains `point`. A single tap
     // recognizer on the whole row delegates to this instead of racing two
@@ -38,6 +51,7 @@ final class StripView: UIView, KeyboardStripDisplaying {
     // MARK: - Public API
 
     func render(_ state: IosRenderState, romanBuffer: String, cursor: Int? = nil) {
+        hideIdleWords()
         romanRow.isHidden = false
         quickAccessItems = []
         onQuickAccessSelected = nil
@@ -54,6 +68,7 @@ final class StripView: UIView, KeyboardStripDisplaying {
     }
 
     func showQuickAccess(_ items: [QuickAccessItem], onSelected: @escaping (QuickAccessItem) -> Void) {
+        hideIdleWords()
         spellButton.isHidden = true
         romanRow.isHidden = true
         quickAccessItems = items
@@ -73,7 +88,52 @@ final class StripView: UIView, KeyboardStripDisplaying {
         segmentPool.setQuickAccessFeedbackEnabled(true, for: visible)
     }
 
+    // The next-word row: one chip per word, each as wide as its word, in a row that scrolls
+    // sideways and starts at its first word. A tap sends the word; a long-press on a learned
+    // word sends the item and the chip's frame in this strip's space. A long-press elsewhere on
+    // the row keeps the CharPick toggle.
+    func showIdleWords(
+        _ items: [IosNextWordItem],
+        onTap: @escaping (String) -> Void,
+        onLongPress: @escaping (IosNextWordItem, CGRect) -> Void
+    ) {
+        spellButton.isHidden = true
+        romanRow.isHidden = true
+        khmerRow.isHidden = true
+        quickAccessItems = []
+        onQuickAccessSelected = nil
+        segmentPool.setQuickAccessFeedbackEnabled(false, for: [])
+        segmentPool.sync(count: 0, in: khmerRow)
+        tappableSegmentLabels = []
+
+        idleWords = items
+        onIdleWordTap = onTap
+        onIdleWordLongPress = onLongPress
+        while idleWordPool.count < items.count {
+            let chip = WordChipLabel()
+            idleWordRow.addArrangedSubview(chip)
+            idleWordPool.append(chip)
+        }
+        for (index, chip) in idleWordPool.enumerated() {
+            guard index < items.count else {
+                chip.isHidden = true
+                continue
+            }
+            chip.isHidden = false
+            chip.text = items[index].text
+            chip.accessibilityLabel = items[index].text
+        }
+        idleWordScroll.isHidden = false
+        idleWordScroll.contentOffset = .zero
+    }
+
+    // The visible next-word chips, in row order.
+    var idleWordChips: [UILabel] {
+        Array(idleWordPool.prefix(idleWords.count))
+    }
+
     func clear() {
+        hideIdleWords()
         spellButton.isHidden = true
         romanRow.isHidden = false
         quickAccessItems = []
@@ -143,7 +203,104 @@ final class StripView: UIView, KeyboardStripDisplaying {
             separator.heightAnchor.constraint(equalToConstant: 0.5),
         ])
 
+        setupIdleWordRow()
         addKhmerRowTapGesture()
+    }
+
+    private func setupIdleWordRow() {
+        idleWordScroll.showsHorizontalScrollIndicator = false
+        idleWordScroll.showsVerticalScrollIndicator = false
+        idleWordScroll.bounces = false
+        idleWordScroll.alwaysBounceVertical = false
+        idleWordScroll.isHidden = true
+        idleWordScroll.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(idleWordScroll)
+
+        idleWordContent.translatesAutoresizingMaskIntoConstraints = false
+        idleWordScroll.addSubview(idleWordContent)
+
+        idleWordRow.axis = .horizontal
+        idleWordRow.spacing = Self.wordChipGap
+        idleWordRow.alignment = .fill
+        idleWordRow.distribution = .fill
+        idleWordRow.translatesAutoresizingMaskIntoConstraints = false
+        idleWordContent.addSubview(idleWordRow)
+
+        // The content is as wide as the chips, and at least as wide as the strip, so a short
+        // row sits centred and a long one scrolls.
+        let content = idleWordScroll.contentLayoutGuide
+        let frame = idleWordScroll.frameLayoutGuide
+        let fitWidth = idleWordContent.widthAnchor.constraint(equalToConstant: 0)
+        fitWidth.priority = .fittingSizeLevel
+        NSLayoutConstraint.activate([
+            idleWordScroll.topAnchor.constraint(equalTo: topAnchor),
+            idleWordScroll.leadingAnchor.constraint(equalTo: leadingAnchor),
+            idleWordScroll.trailingAnchor.constraint(equalTo: trailingAnchor),
+            idleWordScroll.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -0.5),
+
+            idleWordContent.topAnchor.constraint(equalTo: content.topAnchor),
+            idleWordContent.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            idleWordContent.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            idleWordContent.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            idleWordContent.heightAnchor.constraint(equalTo: frame.heightAnchor),
+            idleWordContent.widthAnchor.constraint(greaterThanOrEqualTo: frame.widthAnchor),
+            fitWidth,
+
+            idleWordRow.topAnchor.constraint(equalTo: idleWordContent.topAnchor),
+            idleWordRow.bottomAnchor.constraint(equalTo: idleWordContent.bottomAnchor),
+            idleWordRow.centerXAnchor.constraint(equalTo: idleWordContent.centerXAnchor),
+            idleWordRow.leadingAnchor.constraint(greaterThanOrEqualTo: idleWordContent.leadingAnchor, constant: 4),
+            idleWordRow.trailingAnchor.constraint(lessThanOrEqualTo: idleWordContent.trailingAnchor, constant: -4),
+        ])
+
+        // A drag scrolls the row: the tap and the long-press both fail once the finger moves.
+        let tap = UITapGestureRecognizer(target: self, action: #selector(idleWordTapGesture(_:)))
+        idleWordScroll.addGestureRecognizer(tap)
+        let longPress = UILongPressGestureRecognizer(target: self, action: #selector(idleWordLongPressGesture(_:)))
+        longPress.minimumPressDuration = 0.4
+        idleWordScroll.addGestureRecognizer(longPress)
+    }
+
+    // Every composing render passes here, so a row that is already hidden costs nothing.
+    private func hideIdleWords() {
+        guard !idleWordScroll.isHidden else { return }
+        idleWordScroll.isHidden = true
+        khmerRow.isHidden = false
+        idleWords = []
+        onIdleWordTap = nil
+        onIdleWordLongPress = nil
+        idleWordPool.forEach { $0.isHidden = true }
+    }
+
+    // MARK: - Next-word row taps
+
+    // The chip under `point` (in this strip's space), if any.
+    private func idleWordIndex(at point: CGPoint) -> Int? {
+        let frames = idleWordChips.map { $0.convert($0.bounds, to: self) }
+        return Self.segmentIndex(at: point, labelFrames: frames)
+    }
+
+    func idleWordTapped(at point: CGPoint) {
+        guard let index = idleWordIndex(at: point) else { return }
+        onIdleWordTap?(idleWords[index].text)
+    }
+
+    func idleWordLongPressed(at point: CGPoint) {
+        if let index = idleWordIndex(at: point), idleWords[index].learned {
+            let chip = idleWordChips[index]
+            onIdleWordLongPress?(idleWords[index], chip.convert(chip.bounds, to: self))
+        } else {
+            onKhmerRowLongPressed?()
+        }
+    }
+
+    @objc private func idleWordTapGesture(_ gr: UITapGestureRecognizer) {
+        idleWordTapped(at: gr.location(in: self))
+    }
+
+    @objc private func idleWordLongPressGesture(_ gr: UILongPressGestureRecognizer) {
+        guard gr.state == .began else { return }
+        idleWordLongPressed(at: gr.location(in: self))
     }
 
     // MARK: - Khmer row chips
@@ -269,5 +426,56 @@ final class StripView: UIView, KeyboardStripDisplaying {
     @objc private func khmerRowLongPressed(_ gr: UILongPressGestureRecognizer) {
         guard gr.state == .began else { return }
         onKhmerRowLongPressed?()
+    }
+}
+
+// A next-word chip: the word alone, as wide as the word plus padding, never truncated. A touch
+// on it clicks and dims it briefly; the scroll view holds touches back while a drag may start,
+// so a drag gives no feedback.
+private final class WordChipLabel: UILabel {
+    private static let haptic = UIImpactFeedbackGenerator(style: .light)
+    private static let minimumWidth: CGFloat = 48
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        font = .systemFont(ofSize: 20, weight: .regular)
+        textColor = .label
+        textAlignment = .center
+        numberOfLines = 1
+        lineBreakMode = .byClipping
+        isUserInteractionEnabled = true
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+        setContentCompressionResistancePriority(.required, for: .horizontal)
+        setContentHuggingPriority(.required, for: .horizontal)
+    }
+
+    required init?(coder: NSCoder) { fatalError("use init(frame:)") }
+
+    override var intrinsicContentSize: CGSize {
+        let size = super.intrinsicContentSize
+        return CGSize(width: max(size.width + 2 * StripView.wordChipPadding, Self.minimumWidth), height: size.height)
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        UIDevice.current.playInputClick()
+        Self.haptic.impactOccurred(intensity: 0.5)
+        Self.haptic.prepare()
+        UIView.animate(withDuration: 0.08) { self.alpha = 0.65 }
+        super.touchesBegan(touches, with: event)
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        restore()
+        super.touchesEnded(touches, with: event)
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        restore()
+        super.touchesCancelled(touches, with: event)
+    }
+
+    private func restore() {
+        UIView.animate(withDuration: 0.22) { self.alpha = 1 }
     }
 }

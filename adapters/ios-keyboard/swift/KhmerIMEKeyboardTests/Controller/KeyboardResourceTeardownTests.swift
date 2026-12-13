@@ -12,6 +12,7 @@ final class KeyboardResourceTeardownTests: XCTestCase {
         let key = GlassKeyButton()
         key.onPress = {}
         key.onPreviewChanged = { _, _ in }
+        key.onHintLongPress = { _ in }
         key.addTarget(target, action: #selector(TeardownTarget.action), for: .touchUpInside)
         nested.addSubview(key)
 
@@ -42,10 +43,22 @@ final class KeyboardResourceTeardownTests: XCTestCase {
         candidateRow.onCandidateSelected = { _ in }
         nested.addSubview(candidateRow)
 
+        let rootView = KeyboardRootView(
+            metrics: KeyboardLayoutMetrics(device: .phone),
+            stripView: StripView(),
+            qwertyView: UIView(),
+            numericView: UIView(),
+            symbolsView: UIView(),
+            candidateRowView: CandidateRowView()
+        )
+        rootView.onForgetRequest = { _, _ in }
+        nested.addSubview(rootView)
+
         KeyboardResourceTeardown.releaseInteractions(in: root)
 
         XCTAssertNil(key.onPress)
         XCTAssertNil(key.onPreviewChanged)
+        XCTAssertNil(key.onHintLongPress)
         XCTAssertNil(key.actions(forTarget: target, forControlEvent: .touchUpInside))
         XCTAssertNil(backspace.onTap)
         XCTAssertNil(backspace.onHoldFire)
@@ -56,6 +69,7 @@ final class KeyboardResourceTeardownTests: XCTestCase {
         XCTAssertNil(strip.onKhmerRowLongPressed)
         XCTAssertNil(strip.onSegmentFocused)
         XCTAssertNil(candidateRow.onCandidateSelected)
+        XCTAssertNil(rootView.onForgetRequest)
     }
 
     func test_releaseCallbacksClearsEveryHandlerCallback() {

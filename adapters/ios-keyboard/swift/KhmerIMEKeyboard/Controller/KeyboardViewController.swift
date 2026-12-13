@@ -50,6 +50,8 @@ class KeyboardViewController: UIInputViewController {
     private let learnedWords = LearnedWordsStore.appGroup().map { LearnedWordsSync(store: $0) }
     // The next-word row the handler emitted last, for the chrome to draw.
     private var nextWordRow: IosNextWordRow?
+    // The Settings switch for the next-word row (App Group), read each time the keyboard appears.
+    private var nextWordEnabled = NextWordPreference().isEnabled
 
     // MARK: - Layout
 
@@ -125,6 +127,7 @@ class KeyboardViewController: UIInputViewController {
         let appearance = KeyboardAppearancePreference().appearance
         overrideUserInterfaceStyle = appearance.interfaceStyle
         view.backgroundColor = appearance.backdropColor ?? .clear
+        nextWordEnabled = NextWordPreference().isEnabled
         // The app's saved-words list may have edited the file since the keyboard last looked.
         if let handler, let words = personalWords?.loadIfChanged() {
             handler.setPersonalWords(words)
@@ -323,7 +326,11 @@ class KeyboardViewController: UIInputViewController {
             guard let self, let spell else { return }
             self.rootView?.renderSpell(roman: spell.target.roman, snapshot: spell.snapshot, notice: spell.notice)
         }
-        handler.onNextWordRow = { [weak self] row in self?.nextWordRow = row }
+        handler.onNextWordRow = { [weak self] row in
+            guard let self else { return }
+            self.nextWordRow = row
+            self.renderChrome(state: self.latestRenderState, romanHint: self.latestRomanHint)
+        }
         handler.onEnglishSuggestions = { [weak self] words in
             guard let self else { return }
             self.englishSuggestions = words
@@ -348,7 +355,11 @@ class KeyboardViewController: UIInputViewController {
         case .hidden:
             rootView?.clearStrip()
         case .quickAccess:
-            rootView?.showQuickAccess(charPickOnly: false) { [weak self] item in
+            rootView?.showQuickAccess(
+                charPickOnly: false,
+                content: SuggestionRowSpec.content(row: nextWordRow, nextWordEnabled: nextWordEnabled),
+                onWordTapped: { [weak self] word in self?.handler?.acceptPrediction(word) }
+            ) { [weak self] item in
                 self?.handler?.insertQuickAccess(item.commitText)
             }
         case .charPickQuickAccess:
@@ -461,6 +472,7 @@ class KeyboardViewController: UIInputViewController {
 
         setupStripCallbacks()
         wireBackspaceButtons()
+        wireHintKeys()
         wireSpaceSlide()
         wireGlobeButtons()
         heightConstraint = KeyboardHostLayout.install(
@@ -489,6 +501,16 @@ class KeyboardViewController: UIInputViewController {
     @objc private func voiceOverStatusChanged() {
         let enabled = !UIAccessibility.isVoiceOverRunning
         spaceSlides.forEach { $0.setEnabled(enabled) }
+    }
+
+    // A hold on a hinted top-row key inserts its digit through the keycap path, which commits a
+    // word in progress first.
+    private func wireHintKeys() {
+        rootView.allDescendants(tag: KeyboardLayerFactory.letterKeyTag)
+            .compactMap { $0 as? GlassKeyButton }
+            .forEach { key in
+                key.onHintLongPress = { [weak self] digit in self?.handler?.sendLiteralKeycap(digit) }
+            }
     }
 
     private func wireBackspaceButtons() {

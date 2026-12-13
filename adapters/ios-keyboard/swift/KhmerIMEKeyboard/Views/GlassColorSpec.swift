@@ -49,6 +49,15 @@ enum GlassColorSpec {
         UIColor(red: 0xE9/255, green: 0x8A/255, blue: 0x4E/255, alpha: 1)
     }
 
+    // The small muted hint in a key's top-right corner (the digits on Q–P). Android parity.
+    static func keyHintTextColor(isDark: Bool) -> UIColor {
+        isDark
+            ? UIColor(white: 1, alpha: 150/255)
+            : UIColor(white: 0, alpha: 140/255)
+    }
+
+    static let keyHintFontSize: CGFloat = 10
+
     static func candidateBorderWidth() -> CGFloat { 1.5 }
 
     static func blurRadius(scale: CGFloat) -> CGFloat { 12 * scale }
