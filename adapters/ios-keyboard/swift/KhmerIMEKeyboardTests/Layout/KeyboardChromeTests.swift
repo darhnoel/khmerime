@@ -58,6 +58,15 @@ final class KeyboardChromeTests: XCTestCase {
 
     // MARK: - helpers
 
+    // Spell mode keeps both chrome rows, so the keyboard keeps its height while spelling.
+    func test_spellModeKeepsBothRows() {
+        let presentation = KeyboardChrome.presentation(
+            isEnglish: false, keyboardState: .spell, romanHint: "meyli", state: makeState(candidates: [])
+        )
+        XCTAssertEqual(presentation, .spell)
+        XCTAssertEqual(presentation.rows, .stripAndCandidate)
+    }
+
     private func makeState(
         candidates: [String],
         phraseCandidates: [String] = [],

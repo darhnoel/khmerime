@@ -66,6 +66,9 @@ targets:
       # extension reads it. Both compile the same source; the App Group makes the value shared.
       - path: KhmerIMEKeyboard/Input/SmartModePreference.swift
       - path: KhmerIMEKeyboard/Input/KeyboardAppearancePreference.swift
+      # The saved personal words file (App Group container): the keyboard saves words, the app's
+      # saved-words list reads and edits them.
+      - path: KhmerIMEKeyboard/Input/PersonalWordsStore.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.khmerime.KhmerIME
@@ -117,6 +120,8 @@ targets:
       - path: KhmerIMEKeyboard/Input/ShiftLatch.swift
       - path: KhmerIMEKeyboard/Input/SmartModePreference.swift
       - path: KhmerIMEKeyboard/Input/KeyboardAppearancePreference.swift
+      - path: KhmerIMEKeyboard/Input/PersonalWordsStore.swift
+      - path: KhmerIMEKeyboard/Input/SpellCopy.swift
       - path: KhmerIMEKeyboard/Input/TextProxy.swift
       - path: KhmerIMEKeyboard/Controller/KeyboardResourceTeardown.swift
       - path: KhmerIMEKeyboard/Layout/KeyboardChrome.swift
@@ -128,6 +133,7 @@ targets:
       - path: KhmerIMEKeyboard/Layout/KeyboardLayoutMetrics.swift
       - path: KhmerIMEKeyboard/Layout/KeyboardViewHierarchyBuilder.swift
       - path: KhmerIMEKeyboard/Layout/QwertyCharacterGridLayout.swift
+      - path: KhmerIMEKeyboard/Layout/SpellKeyRowSpec.swift
       - path: KhmerIMEKeyboard/Layout/UIView+Descendants.swift
       - path: KhmerIMEKeyboard/Views/CandidateRowLayout.swift
       - path: KhmerIMEKeyboard/Views/CandidateRowView.swift
@@ -143,6 +149,8 @@ targets:
       - path: KhmerIMEKeyboard/Views/StripLabelPool.swift
       - path: KhmerIMEKeyboard/Views/StripPresentationSpec.swift
       - path: KhmerIMEKeyboard/Views/StripView.swift
+      - path: KhmerIMEKeyboard/Views/SpellStripView.swift
+      - path: KhmerIMEKeyboard/Views/SpellKeyAreaView.swift
       - path: KhmerIMEKeyboard/Generated/khmerime_ios_keyboard.swift
     settings:
       base:

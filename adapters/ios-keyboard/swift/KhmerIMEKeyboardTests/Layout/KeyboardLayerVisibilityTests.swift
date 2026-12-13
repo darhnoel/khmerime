@@ -38,4 +38,15 @@ final class KeyboardLayerVisibilityTests: XCTestCase {
         XCTAssertFalse(visibility.showsSymbols)
         XCTAssertTrue(visibility.showsCandidateRow)
     }
+
+    // Spell mode: the spelling keys take the key layers' and the candidate row's place.
+    func test_spellHidesEveryKeyLayerAndTheCandidateRow() {
+        let visibility = KeyboardLayerVisibility(state: .spell)
+
+        XCTAssertFalse(visibility.showsQwerty)
+        XCTAssertFalse(visibility.showsNumeric)
+        XCTAssertFalse(visibility.showsSymbols)
+        XCTAssertFalse(visibility.showsCandidateRow)
+        XCTAssertTrue(visibility.showsSpell)
+    }
 }

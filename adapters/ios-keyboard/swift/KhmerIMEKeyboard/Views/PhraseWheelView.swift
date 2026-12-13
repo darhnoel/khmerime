@@ -40,13 +40,16 @@ final class PhraseWheelView: UIView, KeyboardCandidateRowDisplaying {
         let selectedIndex = Int(state.selectedPhraseIndex)
         let alternatives = state.phraseCandidates.enumerated()
             .filter { index, _ in index != selectedIndex }
-            // ✦ marks a phrase contributed by an optional model provider. Prepended to the text only —
-            // no layout change, safe for the strip's glyph stack.
+            // ★ marks a saved personal word; ✦ a phrase contributed by an optional model provider.
+            // Prepended to the text only — no layout change, safe for the strip's glyph stack.
             .map { index, phrase in
-                (
+                let marker = CandidateMarker.forChip(
+                    personal: phrase.personal, fromModel: phrase.fromModel, lexiconVerified: phrase.lexiconVerified
+                )
+                return (
                     index: index,
-                    text: phrase.fromModel ? "✦ " + phrase.text : phrase.text,
-                    markerColor: phrase.fromModel && !phrase.lexiconVerified ? UIColor.systemRed : nil
+                    text: CandidateMarker.marked(phrase.text, marker),
+                    markerColor: marker?.color
                 )
             }
         rebuild(alternatives: alternatives)
@@ -136,6 +139,20 @@ final class PhraseWheelView: UIView, KeyboardCandidateRowDisplaying {
         let frames = tappableLabels.map { $0.frame }
         if let index = StripView.segmentIndex(at: point, labelFrames: frames) {
             onPhraseSelected?(tappableLabels[index].tag)
+        }
+    }
+}
+
+extension CandidateMarker {
+    // The accent orange of ★ (#e8894e), the same as Android.
+    static let personalColor = UIColor(red: 0xE8 / 255, green: 0x89 / 255, blue: 0x4E / 255, alpha: 1)
+
+    // The glyph's colour; nil keeps the text colour.
+    var color: UIColor? {
+        switch self {
+        case .personal: return Self.personalColor
+        case .modelUnverified: return .systemRed
+        case .model: return nil
         }
     }
 }

@@ -46,6 +46,8 @@ enum KeyboardChrome {
         case englishSuggestions
         case quickAccess
         case composition
+        // Spell mode: the spelling strip and the tab row fill both rows.
+        case spell
 
         var rowCount: Int {
             switch self {
@@ -53,7 +55,7 @@ enum KeyboardChrome {
                 return 0
             case .charPickQuickAccess, .charPickCandidates, .englishSuggestions:
                 return 1
-            case .quickAccess, .composition:
+            case .quickAccess, .composition, .spell:
                 return 2
             }
         }
@@ -64,7 +66,7 @@ enum KeyboardChrome {
                 return .none
             case .charPickQuickAccess, .charPickCandidates, .englishSuggestions:
                 return .candidateOnly
-            case .quickAccess, .composition:
+            case .quickAccess, .composition, .spell:
                 return .stripAndCandidate
             }
         }
@@ -76,6 +78,7 @@ enum KeyboardChrome {
         romanHint: String,
         state: IosRenderState
     ) -> Presentation {
+        if keyboardState == .spell { return .spell }
         if isEnglish { return .englishSuggestions }
         if keyboardState == .charPick {
             return state.candidates.isEmpty ? .charPickQuickAccess : .charPickCandidates

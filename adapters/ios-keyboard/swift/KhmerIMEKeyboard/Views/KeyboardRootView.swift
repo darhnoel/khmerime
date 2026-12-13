@@ -23,6 +23,11 @@ final class KeyboardRootView: UIView {
     private let numericView: UIView
     private let symbolsView: UIView
     private let candidateRowView: UIView
+    private let stripView: UIView
+    // Spell mode: the spelling strip covers the strip's slot; the spelling keys cover the
+    // candidate row's slot (their tab row) and the key area, so the keyboard keeps its height.
+    let spellStripView = SpellStripView()
+    let spellKeyAreaView: SpellKeyAreaView
     private var keyPreviewPopup: KeyPreviewPopupView?
     private weak var keyPreviewSourceKey: UIView?
 
@@ -48,6 +53,8 @@ final class KeyboardRootView: UIView {
         self.numericView = numericView
         self.symbolsView = symbolsView
         self.candidateRowView = candidateRowView
+        self.stripView = stripView
+        self.spellKeyAreaView = SpellKeyAreaView(tabRowHeight: metrics.candidateRowHeight)
         self.stripReservedHeight = metrics.stripHeight
         self.candidateRowReservedHeight = metrics.candidateRowHeight
         self.stripHeightConstraint = stripView.heightAnchor.constraint(equalToConstant: metrics.stripHeight)
@@ -58,7 +65,7 @@ final class KeyboardRootView: UIView {
         super.init(frame: .zero)
 
         backgroundColor = .clear
-        for view in [stripView, candidateRowView, qwertyView, numericView, symbolsView] {
+        for view in [stripView, candidateRowView, qwertyView, numericView, symbolsView, spellStripView, spellKeyAreaView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -94,6 +101,16 @@ final class KeyboardRootView: UIView {
             symbolsView.leadingAnchor.constraint(equalTo: leadingAnchor),
             symbolsView.trailingAnchor.constraint(equalTo: trailingAnchor),
             symbolsView.bottomAnchor.constraint(equalTo: bottomAnchor),
+
+            spellStripView.topAnchor.constraint(equalTo: stripView.topAnchor),
+            spellStripView.bottomAnchor.constraint(equalTo: stripView.bottomAnchor),
+            spellStripView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            spellStripView.trailingAnchor.constraint(equalTo: trailingAnchor),
+
+            spellKeyAreaView.topAnchor.constraint(equalTo: candidateRowView.topAnchor),
+            spellKeyAreaView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            spellKeyAreaView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            spellKeyAreaView.trailingAnchor.constraint(equalTo: trailingAnchor),
         ])
 
         apply(.qwerty)
@@ -127,6 +144,16 @@ final class KeyboardRootView: UIView {
         numericView.isHidden = !visibility.showsNumeric
         symbolsView.isHidden = !visibility.showsSymbols
         candidateRowView.isHidden = !visibility.showsCandidateRow
+        stripView.isHidden = visibility.showsSpell
+        spellStripView.isHidden = !visibility.showsSpell
+        spellKeyAreaView.isHidden = !visibility.showsSpell
+        if visibility.showsSpell { hideKeyPreview() }
+    }
+
+    // Spell mode: draws the word being spelled in the spelling strip and keys.
+    func renderSpell(roman: String, snapshot: IosSpellSnapshot, notice: String?) {
+        spellStripView.render(roman: roman, snapshot: snapshot, notice: notice)
+        spellKeyAreaView.render(snapshot)
     }
 
     func render(_ state: IosRenderState, romanHint: String, keyboardState: KeyboardState) {

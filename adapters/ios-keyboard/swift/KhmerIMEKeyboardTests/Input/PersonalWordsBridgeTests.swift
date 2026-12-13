@@ -54,7 +54,7 @@ final class PersonalWordsBridgeTests: XCTestCase {
     }
 
     func testSpellLayoutFirstConsonantRowHasTenKeys() {
-        let rows = spellLayout(tab: 0)
+        let rows: [[IosSpellKey]] = spellLayout(tab: 0)
         XCTAssertEqual(rows.count, 4)
         XCTAssertEqual(rows[0].count, 10)
         XCTAssertEqual(rows[0][0].kind, "text")

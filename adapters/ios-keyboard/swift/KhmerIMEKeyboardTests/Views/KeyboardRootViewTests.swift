@@ -275,6 +275,40 @@ final class KeyboardRootViewTests: XCTestCase {
         XCTAssertEqual(fixture.qwertyView.bounds.height, qwertyHeight)
     }
 
+    func test_applySpellShowsTheSpellingViewsInPlaceOfStripCandidatesAndKeys() {
+        let fixture = makeRootView()
+
+        fixture.rootView.apply(.spell)
+
+        XCTAssertTrue(fixture.qwertyView.isHidden)
+        XCTAssertTrue(fixture.numericView.isHidden)
+        XCTAssertTrue(fixture.symbolsView.isHidden)
+        XCTAssertTrue(fixture.candidateRowView.isHidden)
+        XCTAssertTrue(fixture.stripView.isHidden)
+        XCTAssertFalse(fixture.rootView.spellStripView.isHidden)
+        XCTAssertFalse(fixture.rootView.spellKeyAreaView.isHidden)
+
+        fixture.rootView.apply(.qwerty)
+
+        XCTAssertFalse(fixture.qwertyView.isHidden)
+        XCTAssertFalse(fixture.stripView.isHidden)
+        XCTAssertTrue(fixture.rootView.spellStripView.isHidden)
+        XCTAssertTrue(fixture.rootView.spellKeyAreaView.isHidden)
+    }
+
+    // While the subscript toggle is on, consonants show their subscript and ឡ stays plain.
+    func test_spellKeysShowSubscriptsWhileArmed() {
+        let fixture = makeRootView()
+        let editor = KhmerSpellEditor(initial: "ស")
+        let armed = editor.toggleCoeng()
+
+        fixture.rootView.renderSpell(roman: "srey", snapshot: armed, notice: nil)
+
+        let labels = fixture.rootView.spellKeyAreaView.keyLabels
+        XCTAssertEqual(labels.first?.first, "◌្ក")
+        XCTAssertTrue(labels.last?.contains("ឡ") == true)
+    }
+
     private func makeRootView() -> (
         rootView: KeyboardRootView,
         stripView: SpyStripView,
