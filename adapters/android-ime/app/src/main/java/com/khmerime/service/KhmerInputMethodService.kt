@@ -126,6 +126,7 @@ class KhmerInputMethodService : InputMethodService() {
     private val forgetFlow = ForgetFlow(
         schedule = { delayMs, block -> sessionDispatcher.afterDelay(delayMs, block) },
         forget = ::forget,
+        context = { handler?.textBeforeCaret },
         onChange = ::showForgetUi,
     )
 
@@ -214,6 +215,7 @@ class KhmerInputMethodService : InputMethodService() {
             oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd,
         )
         handler?.externalTextDidChange()
+        forgetFlow.textChanged()
     }
 
     // ── View creation ──────────────────────────────────────────────────────────
@@ -300,6 +302,7 @@ class KhmerInputMethodService : InputMethodService() {
     // caret move, so the learned words are written here too.
     private fun storeNextWordRow(row: NextWordRow) {
         nextWordRow = row
+        forgetFlow.rowChanged()
         saveLearnedWords()
         redrawIdleKhmerTray()
     }
@@ -328,10 +331,15 @@ class KhmerInputMethodService : InputMethodService() {
 
     // Forget on the card. A learned pair leaves the session (the row redraws and the learned words
     // are written with it); a saved word leaves personal_words.tsv and the session takes the new
-    // list, so its ★ chip goes. Returns Undo, or null when nothing was forgotten.
-    private fun forget(target: ForgetTarget): (() -> Unit)? = when (target) {
-        is ForgetTarget.Learned -> handler?.forgetLearned(target.word)
-        is ForgetTarget.Saved -> forgetSaved(target.roman, target.word)
+    // list, so its ★ chip goes. `done` gets Undo, or null when nothing was forgotten.
+    private fun forget(target: ForgetTarget, done: (undo: (() -> Unit)?) -> Unit) {
+        when (target) {
+            is ForgetTarget.Learned -> {
+                val h = handler
+                if (h == null) done(null) else h.forgetLearned(target.word, done)
+            }
+            is ForgetTarget.Saved -> done(forgetSaved(target.roman, target.word))
+        }
     }
 
     private fun forgetSaved(roman: String, khmer: String): (() -> Unit)? {

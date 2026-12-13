@@ -98,6 +98,9 @@ class KhmerInputHandler(
     // moves with nothing composing.
     var onNextWordRow: ((NextWordRow) -> Unit)? = null
 
+    // The text before the caret (the Forget card compares it to see whether the context moved).
+    val textBeforeCaret: String? get() = proxy.textBeforeCursor
+
     // ── Lifecycle ─────────────────────────────────────────────────────────────
 
     fun focusIn() {
@@ -648,21 +651,25 @@ class KhmerInputHandler(
     }
 
     // The Forget card on a learned word in the row: removes the learned pair from the current
-    // context to `word` and emits the row without it. Returns Undo, which puts the pair back and
-    // emits the row again. Both run on the session queue, so Undo always follows the forget.
-    fun forgetLearned(word: String): () -> Unit {
-        var forgotten: ForgottenPair? = null
+    // context to `word` and emits the row without it. Then `done` gets, on main, Undo (it puts the
+    // pair back and emits the row again), or null when nothing was learned there. Both run on the
+    // session queue, so Undo always follows the forget.
+    fun forgetLearned(word: String, done: (undo: (() -> Unit)?) -> Unit) {
         dispatcher.onSession {
-            forgotten = session.forgetLearned(word)
+            val forgotten = session.forgetLearned(word)
+            val row = session.nextWordRow()
+            dispatcher.onMain {
+                emitNextWordRow(row)
+                done(forgotten?.let { pair -> { restoreLearned(pair) } })
+            }
+        }
+    }
+
+    private fun restoreLearned(pair: ForgottenPair) {
+        dispatcher.onSession {
+            session.restoreLearned(pair)
             val row = session.nextWordRow()
             dispatcher.onMain { emitNextWordRow(row) }
-        }
-        return {
-            dispatcher.onSession {
-                forgotten?.let(session::restoreLearned)
-                val row = session.nextWordRow()
-                dispatcher.onMain { emitNextWordRow(row) }
-            }
         }
     }
 

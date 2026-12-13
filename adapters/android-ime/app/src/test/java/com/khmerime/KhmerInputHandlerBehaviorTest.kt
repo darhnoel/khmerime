@@ -1843,14 +1843,31 @@ class KhmerInputHandlerBehaviorTest {
         h.handler.sendSpace()
         assertTrue("learned before: ${h.rows.last().items}", h.rows.last().items.any { it.text == "ចង់" && it.learned })
 
-        val undo = h.handler.forgetLearned("ចង់")
+        var undo: (() -> Unit)? = null
+        h.handler.forgetLearned("ចង់") { undo = it }
 
         assertFalse("forgotten: ${h.rows.last().items}", h.rows.last().items.any { it.text == "ចង់" && it.learned })
         assertFalse(session.learnedWordsTsv(), session.learnedWordsTsv().contains("p\tខ្ញុំ\tចង់"))
 
-        undo()
+        undo!!()
 
         assertTrue("restored: ${h.rows.last().items}", h.rows.last().items.any { it.text == "ចង់" && it.learned })
         assertTrue(session.learnedWordsTsv(), session.learnedWordsTsv().contains("p\tខ្ញុំ\tចង់"))
+    }
+
+    @Test
+    fun forgetLearned_whenNothingIsLearnedThere_reportsNull() {
+        val session = KhmerImeSession()
+        session.setLearnedWords("p\tខ្ញុំ\tចង់\t3\n")
+        val h = rowHandler(session)
+        type("khnhom", into = h.handler)
+        h.handler.sendSpace()
+        var reported = false
+        var undo: (() -> Unit)? = {}
+
+        h.handler.forgetLearned("not a learned word") { reported = true; undo = it }
+
+        assertTrue(reported)
+        assertEquals(null, undo)
     }
 }

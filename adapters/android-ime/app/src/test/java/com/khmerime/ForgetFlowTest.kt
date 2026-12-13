@@ -41,12 +41,19 @@ class ForgetFlowTest {
         val forgotten = mutableListOf<ForgetTarget>()
         val restored = mutableListOf<ForgetTarget>()
         val shown = mutableListOf<ForgetUi>()
+        // The text before the caret.
+        var context: String? = "ខ្ញុំ"
+        // When set, `forget` waits for the test to report back.
+        var holdReport = false
+        var report: (() -> Unit)? = null
         val flow = ForgetFlow(
             schedule = clock::schedule,
-            forget = { target ->
+            forget = { target, done ->
                 forgotten.add(target)
-                ({ restored.add(target) })
+                val finish = { done({ restored.add(target) }) }
+                if (holdReport) report = finish else finish()
             },
+            context = { context },
             onChange = { shown.add(it) },
         )
     }
@@ -127,7 +134,12 @@ class ForgetFlowTest {
     @Test
     fun nothingForgotten_closesTheCard_withNoNotice() {
         val clock = FakeClock()
-        val flow = ForgetFlow(schedule = clock::schedule, forget = { null }, onChange = {})
+        val flow = ForgetFlow(
+            schedule = clock::schedule,
+            forget = { _, done -> done(null) },
+            context = { null },
+            onChange = {},
+        )
         flow.longPress(learned)
 
         flow.confirm()
@@ -146,5 +158,89 @@ class ForgetFlowTest {
 
         assertEquals(ForgetUi.Hidden, h.flow.ui)
         assertTrue(h.restored.isEmpty())
+    }
+
+    @Test
+    fun forgetReportingLate_afterReset_showsNoNotice() {
+        val h = Harness()
+        h.holdReport = true
+        h.flow.longPress(learned)
+        h.flow.confirm()
+        assertEquals("the card closes at once", ForgetUi.Hidden, h.flow.ui)
+
+        h.flow.reset()
+        h.report?.invoke()
+
+        assertEquals(ForgetUi.Hidden, h.flow.ui)
+        h.flow.undo()
+        assertTrue(h.restored.isEmpty())
+    }
+
+    @Test
+    fun forgetReportingInTime_showsTheNotice() {
+        val h = Harness()
+        h.holdReport = true
+        h.flow.longPress(learned)
+        h.flow.confirm()
+
+        h.report?.invoke()
+
+        assertEquals(ForgetUi.Notice("ខ្ញុំ"), h.flow.ui)
+    }
+
+    @Test
+    fun rowChanged_closesAnOpenCard() {
+        val h = Harness()
+        h.flow.longPress(learned)
+
+        h.flow.rowChanged()
+
+        assertEquals(ForgetUi.Hidden, h.flow.ui)
+    }
+
+    @Test
+    fun rowChanged_keepsTheNotice() {
+        val h = Harness()
+        h.flow.longPress(learned)
+        h.flow.confirm()
+
+        h.flow.rowChanged()
+
+        assertEquals(ForgetUi.Notice("ខ្ញុំ"), h.flow.ui)
+    }
+
+    @Test
+    fun textChanged_withAnotherContext_closesTheCard() {
+        val h = Harness()
+        h.flow.longPress(learned)
+
+        h.context = "ទៅ"
+        h.flow.textChanged()
+
+        assertEquals(ForgetUi.Hidden, h.flow.ui)
+    }
+
+    @Test
+    fun textChanged_withAnotherContext_endsTheNotice() {
+        val h = Harness()
+        h.flow.longPress(learned)
+        h.flow.confirm()
+
+        h.context = "ទៅ"
+        h.flow.textChanged()
+        h.flow.undo()
+
+        assertEquals(ForgetUi.Hidden, h.flow.ui)
+        assertTrue(h.restored.isEmpty())
+    }
+
+    @Test
+    fun textChanged_withTheSameContext_keepsTheCard() {
+        val h = Harness()
+        h.flow.longPress(learned)
+
+        h.flow.textChanged()
+
+        assertEquals(ForgetUi.Card(ForgetTarget.Learned("ខ្ញុំ")), h.flow.ui)
     }
 }
