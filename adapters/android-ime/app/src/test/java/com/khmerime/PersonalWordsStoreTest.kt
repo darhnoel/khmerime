@@ -97,6 +97,41 @@ class PersonalWordsStoreTest {
     }
 
     @Test
+    fun insertPutsAWordBackWhereItWas() {
+        val store = store()
+        store.add("a", "ក")
+        store.add("b", "ខ")
+        store.add("c", "គ")
+        store.remove(PersonalWord("b", "ខ"))
+
+        store.insert(1, PersonalWord("b", "ខ"))
+
+        assertEquals(listOf("a", "b", "c"), store.load().map { it.roman })
+    }
+
+    @Test
+    fun insertPastTheEndAppendsAndSkipsAPairAlreadyThere() {
+        val store = store()
+        store.add("a", "ក")
+
+        store.insert(5, PersonalWord("b", "ខ"))
+        store.insert(0, PersonalWord("b", "ខ"))
+
+        assertEquals(listOf("a", "b"), store.load().map { it.roman })
+    }
+
+    @Test
+    fun replaceOntoAnExistingPairKeepsOneCopy() {
+        val store = store()
+        store.add("a", "ក")
+        store.add("b", "ខ")
+
+        store.replace(PersonalWord("a", "ក"), PersonalWord("b", "ខ"))
+
+        assertEquals(listOf(PersonalWord("b", "ខ")), store.load())
+    }
+
+    @Test
     fun failedRenameKeepsTheSavedListAndThrows() {
         file.writeText("meyli\tម៉ីលិ\n", Charsets.UTF_8)
         val store = PersonalWordsStore(dir.root, rename = { _, _ -> false })

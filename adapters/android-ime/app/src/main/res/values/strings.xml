@@ -61,6 +61,22 @@
     <string name="spell_tab_vowels">ា ិ ់</string>
     <string name="spell_tab_others">ឥ ១ ។</string>
 
+    <!-- Saved-words list (proposed wording; the owner confirms) -->
+    <string name="saved_words_title">@string/settings_custom_words</string>
+    <string name="saved_words_delete">លុប</string>
+    <string name="saved_words_done">រួចរាល់</string>
+    <string name="saved_words_undo">មិនធ្វើវិញ</string>
+    <string name="saved_words_deleted">បានលុប</string>
+    <string name="saved_words_export">នាំចេញ</string>
+    <string name="saved_words_search">ស្វែងរក</string>
+    <string name="saved_words_empty">ពេលវាយ ចុច ✎ ដើម្បីរក្សាទុកពាក្យដែលក្ដារចុចសរសេរខុស</string>
+    <string name="saved_words_save_failed">រក្សាទុកមិនបាន</string>
+    <string name="saved_words_khmer_hint">ខ្មែរ</string>
+    <string name="saved_words_roman_hint">ឡាតាំង</string>
+    <string name="saved_words_back">ថយក្រោយ</string>
+    <string name="saved_words_add">បន្ថែមពាក្យ</string>
+    <string name="saved_words_more">ជម្រើសផ្សេងទៀត</string>
+
     <string name="support_heading">គាំទ្រ KhmerIME</string>
     <string name="support_body">KhmerIME ជាគម្រោងស្ម័គ្រចិត្ត។ ការគាំទ្ររបស់អ្នកជួយឲ្យក្រុមការងារយើងខ្ញុំអាចបន្តការអភិវឌ្ឍ ការរចនា និងការថែទាំជាបន្តបន្ទាប់។</string>
     <string name="support_qr_caption">ABA Mobile</string>

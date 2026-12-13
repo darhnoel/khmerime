@@ -2,6 +2,7 @@ package com.khmerime.layout
 
 import com.khmerime.input.KhmerSpellEditor
 import com.khmerime.input.SpellKey
+import com.khmerime.input.SpellSnapshot
 
 // What the spelling keyboard draws, kept apart from the views so it runs on the JVM.
 object SpellKeyRowSpec {
@@ -37,6 +38,19 @@ object SpellKeyRowSpec {
         if (part.firstOrNull() == COENG) return CONSONANT_TAB
         return layouts.indexOfFirst { rows -> rows.any { row -> row.any { it.text == part } } }
             .takeIf { it >= 0 }
+    }
+
+    // Selects a part of the selected syllable. The part opens the tab its replacement is on; a
+    // subscript part also turns the subscript toggle on, so the next consonant replaces it with
+    // that consonant's subscript.
+    fun selectPart(editor: KhmerSpellEditor, index: Int): SpellSnapshot {
+        var snapshot = editor.selectPart(index)
+        val part = snapshot.parts.getOrNull(index).orEmpty()
+        if (part.startsWith("្") != snapshot.coengArmed) snapshot = editor.toggleCoeng()
+        tabForPart(part)?.let { tab ->
+            if (tab != snapshot.tab) snapshot = editor.setTab(tab)
+        }
+        return snapshot
     }
 
     const val CONSONANT_TAB = 0

@@ -708,18 +708,8 @@ class KhmerInputMethodService : InputMethodService() {
         showSpelling(spell)
     }
 
-    // A part opens the tab its replacement is on; a subscript part also turns the subscript
-    // toggle on, so the next consonant replaces it with that consonant's subscript.
     private fun selectSpellPart(index: Int) {
-        spellEdit { editor ->
-            var snapshot = editor.selectPart(index)
-            val part = snapshot.parts.getOrNull(index).orEmpty()
-            if (part.startsWith("្") != snapshot.coengArmed) snapshot = editor.toggleCoeng()
-            SpellKeyRowSpec.tabForPart(part)?.let { tab ->
-                if (tab != snapshot.tab) snapshot = editor.setTab(tab)
-            }
-            snapshot
-        }
+        spellEdit { editor -> SpellKeyRowSpec.selectPart(editor, index) }
     }
 
     private fun showSpelling(spell: Spelling) {
