@@ -52,6 +52,24 @@ class PersonalWordsStore(
         write(words.toMutableList().apply { add(index.coerceIn(0, size), word) })
     }
 
+    // The keyboard's Forget on a ★ chip: removes the saved words that give `khmer` for `roman`,
+    // matched as the keyboard matches them (case, symbols and spaces in the roman, and spaces in
+    // the Khmer, are ignored). Returns them with where they stood, for restore; writes nothing
+    // when none match.
+    fun forget(roman: String, khmer: String): List<IndexedValue<PersonalWord>> {
+        val key = romanKey(roman)
+        val text = khmerKey(khmer)
+        val words = load()
+        val removed = words.withIndex().filter { romanKey(it.value.roman) == key && khmerKey(it.value.khmer) == text }
+        if (removed.isNotEmpty()) write(words.filterIndexed { index, _ -> removed.none { it.index == index } })
+        return removed
+    }
+
+    // Undo for forget: puts each word back where it stood.
+    fun restore(removed: List<IndexedValue<PersonalWord>>) {
+        removed.sortedBy { it.index }.forEach { insert(it.index, it.value) }
+    }
+
     // Edits a word where it stands in the list. Editing it into a pair that is already saved
     // keeps one copy.
     fun replace(old: PersonalWord, new: PersonalWord) {
@@ -97,5 +115,12 @@ class PersonalWordsStore(
 
         fun serialize(words: List<PersonalWord>): String =
             words.joinToString(separator = "") { "${it.roman}\t${it.khmer}\n" }
+
+        // Rust normalize_pack_key: ASCII letters, digits and `_`, lower-cased.
+        private fun romanKey(roman: String): String =
+            roman.filter { (it in 'a'..'z') || (it in 'A'..'Z') || (it in '0'..'9') || it == '_' }.lowercase()
+
+        // Rust normalized_suggestion_key: whitespace removed.
+        private fun khmerKey(khmer: String): String = khmer.filterNot { it.isWhitespace() }
     }
 }

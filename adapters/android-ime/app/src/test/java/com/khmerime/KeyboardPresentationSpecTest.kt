@@ -398,4 +398,29 @@ class KeyboardPresentationSpecTest {
         )
         assertNull(KeyboardPresentationSpec.romanRowCaretOffset(segs("ab"), "abcd", 3)) // stale, shorter state
     }
+
+    // ── Forget a saved word (★) ──────────────────────────────────────────────
+
+    @Test
+    fun candidateRoman_isTheFocusedSegmentsRoman_elseTheComposition() {
+        val segmented = KhmerRenderState(
+            preedit = "ខ្ញុំទៅ",
+            segments = listOf(KhmerSegmentEntry("ខ្ញុំ", "khnhom"), KhmerSegmentEntry("ទៅ", "tov", focused = true)),
+            focusedSegmentIndex = 1,
+        )
+        assertEquals("tov", KeyboardPresentationSpec.candidateRoman(segmented))
+        assertEquals("khnhom", KeyboardPresentationSpec.candidateRoman(KhmerRenderState(preedit = "khnhom")))
+    }
+
+    @Test
+    fun phraseRoman_joinsThePhrasesSegmentRoman() {
+        val state = KhmerRenderState(
+            phraseCandidates = listOf(
+                KhmerPhraseCandidate("ទៅ"),
+                KhmerPhraseCandidate("ខ្ញុំ", segments = listOf(KhmerSegmentEntry("ខ្ញុំ", "khnhom")), personal = true),
+            ),
+        )
+        assertEquals("khnhom", KeyboardPresentationSpec.phraseRoman(state, 1))
+        assertEquals("", KeyboardPresentationSpec.phraseRoman(state, 5))
+    }
 }

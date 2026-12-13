@@ -1833,4 +1833,24 @@ class KhmerInputHandlerBehaviorTest {
         h.handler.sendSpace()
         assertEquals("the rebuilt session keeps learning off", learned, session.learnedWordsTsv())
     }
+
+    @Test
+    fun forgetLearned_dropsThePairFromTheRow_andUndoPutsItBack() {
+        val session = KhmerImeSession()
+        session.setLearnedWords("p\tខ្ញុំ\tចង់\t3\n")
+        val h = rowHandler(session)
+        type("khnhom", into = h.handler)
+        h.handler.sendSpace()
+        assertTrue("learned before: ${h.rows.last().items}", h.rows.last().items.any { it.text == "ចង់" && it.learned })
+
+        val undo = h.handler.forgetLearned("ចង់")
+
+        assertFalse("forgotten: ${h.rows.last().items}", h.rows.last().items.any { it.text == "ចង់" && it.learned })
+        assertFalse(session.learnedWordsTsv(), session.learnedWordsTsv().contains("p\tខ្ញុំ\tចង់"))
+
+        undo()
+
+        assertTrue("restored: ${h.rows.last().items}", h.rows.last().items.any { it.text == "ចង់" && it.learned })
+        assertTrue(session.learnedWordsTsv(), session.learnedWordsTsv().contains("p\tខ្ញុំ\tចង់"))
+    }
 }
