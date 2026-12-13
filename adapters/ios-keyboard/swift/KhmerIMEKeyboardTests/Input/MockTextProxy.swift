@@ -13,7 +13,10 @@
 
 final class MockTextProxy: TextProxy {
 
-    var text = ""
+    // Setting `text` from a test is a change made by the app; a caret past the new end goes to the end.
+    var text = "" {
+        didSet { if let caret = caretUTF16, caret > text.utf16.count { caretUTF16 = nil } }
+    }
     var autoSpaceAfterInsert = false
     // Device behaviour: documentContextBeforeInput lags one edit behind the
     // keyboard's own insert/delete (it is fresh again by textDidChange()).
@@ -27,13 +30,33 @@ final class MockTextProxy: TextProxy {
     private var contextBeforeCaretMove: (before: String, after: String)?
 
     // A device applies each caret move asynchronously: with this on, adjustTextPosition only
-    // queues the move and the context shows it once applyNextCaretMove() runs.
+    // queues the move and the context shows it once applyNextCaretMove() runs. The app applies
+    // the keyboard's edits in order, so an insert or delete sent after a queued move waits
+    // behind it.
     var appliesCaretMovesOneAtATime = false
-    private var queuedCaretMoves: [Int] = []
+    private enum Op { case move(Int), insert(String), delete }
+    private var queuedOps: [Op] = []
 
+    // Applies the queued edits up to and including the next caret move.
     func applyNextCaretMove() {
-        guard !queuedCaretMoves.isEmpty else { return }
-        placeCaret(atUTF16: (caretUTF16 ?? text.utf16.count) + queuedCaretMoves.removeFirst())
+        while !queuedOps.isEmpty {
+            let op = queuedOps.removeFirst()
+            apply(op)
+            if case .move = op { return }
+        }
+    }
+
+    // Applies everything still queued.
+    func applyPendingEdits() {
+        while !queuedOps.isEmpty { apply(queuedOps.removeFirst()) }
+    }
+
+    private func apply(_ op: Op) {
+        switch op {
+        case .move(let offset): placeCaret(atUTF16: (caretUTF16 ?? text.utf16.count) + offset)
+        case .insert(let s): applyInsert(s)
+        case .delete: applyDelete()
+        }
     }
 
     var textBeforeCaret: String { split().before }
@@ -57,6 +80,11 @@ final class MockTextProxy: TextProxy {
     }
 
     func insertText(_ s: String) {
+        if !queuedOps.isEmpty { queuedOps.append(.insert(s)); return }
+        applyInsert(s)
+    }
+
+    private func applyInsert(_ s: String) {
         textBeforeLastEdit = text
         contextBeforeCaretMove = nil
         // iOS only appends the autocorrect space for word replacements, not for
@@ -70,6 +98,11 @@ final class MockTextProxy: TextProxy {
     }
 
     func deleteBackward() {
+        if !queuedOps.isEmpty { queuedOps.append(.delete); return }
+        applyDelete()
+    }
+
+    private func applyDelete() {
         var (before, after) = split()
         guard !before.isEmpty else { return }
         textBeforeLastEdit = text
@@ -91,7 +124,7 @@ final class MockTextProxy: TextProxy {
 
     func adjustTextPosition(byCharacterOffset offset: Int) {
         if appliesCaretMovesOneAtATime {
-            queuedCaretMoves.append(offset)
+            queuedOps.append(.move(offset))
             return
         }
         if contextLags && contextBeforeCaretMove == nil {

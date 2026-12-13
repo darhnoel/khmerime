@@ -2,7 +2,7 @@ import Foundation
 
 // RomanFieldDiff
 // ==============
-// The roman sits at the end of the field, and an edit mid-roman changes only its tail. Keep the
+// Rewrites the roman in the field with the app's caret at its end (Segment Edit Mode): keep the
 // common prefix, delete the rest of `old` and insert the rest of `new`. Counted in Characters,
 // the unit `deleteBackward()` removes.
 enum RomanFieldDiff {
