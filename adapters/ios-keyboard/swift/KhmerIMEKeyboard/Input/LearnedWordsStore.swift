@@ -3,7 +3,7 @@ import Foundation
 // LearnedWordsStore
 // =================
 // The learned words on disk: `learned_words.tsv` in the App Group container
-// (group.com.khmerime), so the keyboard and the app's Forget card share one file. The session's
+// (group.com.khmerime), so the keyboard and the app's Settings share one file. The session's
 // TSV body is kept whole (`h<TAB>word<TAB>count` history lines, `p<TAB>previous<TAB>word<TAB>count`
 // pair lines). The file is excluded from backup and device transfer; every write sets that flag
 // again because an atomic write replaces the file.
@@ -11,7 +11,7 @@ import Foundation
 // Writes are atomic (`Data.write(options: .atomic)`): a crash mid-write leaves the old file whole.
 // `write` is the write step, a seam for tests.
 //
-// Another process (the app's Forget card) can change the file while the keyboard runs. `save`
+// Another process (the app's Settings clear) can change the file while the keyboard runs. `save`
 // compares the file's modification date and size with the last look; a changed file is handed
 // back for the session to adopt and the write is skipped, so the keyboard never overwrites a clear.
 //
@@ -45,7 +45,7 @@ final class LearnedWordsStore {
         self.write = write
     }
 
-    // The words file itself (the app's Forget card reads its size and clears it through the store).
+    // The words file itself (the app's Settings clears it through the store).
     var fileURL: URL { file }
 
     // The store in the shared App Group container; nil when the container is unavailable.

@@ -45,6 +45,11 @@ final class KeyboardRootView: UIView {
     // A long-press on a learned word in the next-word row: the item and its chip's frame in
     // this view's space.
     var onForgetRequest: ((IosNextWordItem, CGRect) -> Void)?
+    // A long-press on a ★ chip in the candidate row: the saved word and the chip's frame in this
+    // view's space.
+    var onSavedForgetRequest: ((PersonalWord, CGRect) -> Void)?
+    // The Forget card and its notice, above everything else.
+    let forgetCardView = ForgetCardView()
 
     // Height constraints for the two chrome rows. Driven by KeyboardChrome.Rows
     // so roman composition can reserve both rows while CharPick reserves only
@@ -127,6 +132,19 @@ final class KeyboardRootView: UIView {
             spellKeyAreaView.leadingAnchor.constraint(equalTo: leadingAnchor),
             spellKeyAreaView.trailingAnchor.constraint(equalTo: trailingAnchor),
         ])
+
+        forgetCardView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(forgetCardView)
+        NSLayoutConstraint.activate([
+            forgetCardView.topAnchor.constraint(equalTo: topAnchor),
+            forgetCardView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            forgetCardView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            forgetCardView.trailingAnchor.constraint(equalTo: trailingAnchor),
+        ])
+        candidateRowView.onSavedWordLongPress = { [weak self, weak candidateRowView] word, chipFrame in
+            guard let self, let candidateRowView else { return }
+            self.onSavedForgetRequest?(word, candidateRowView.convert(chipFrame, to: self))
+        }
 
         apply(.qwerty)
         setChromeRows(.none)   // appear collapsed; expands on first keystroke
@@ -217,6 +235,24 @@ final class KeyboardRootView: UIView {
         candidateRowDisplay.clear()
     }
 
+    // Draws what ForgetFlow shows: the card under `anchor` (root space), or the notice over the
+    // row the word sat in (the strip for a learned word, the candidate row for a saved one).
+    func showForget(_ ui: ForgetUi, anchor: CGRect) {
+        switch ui {
+        case .hidden:
+            forgetCardView.hide()
+        case .card:
+            forgetCardView.showCard(under: anchor)
+        case .notice(let target):
+            let row: UIView
+            switch target {
+            case .learned: row = stripView
+            case .saved: row = candidateRowView
+            }
+            forgetCardView.showNotice(word: target.word, over: row)
+        }
+    }
+
     func showKeyPreview(label: String, from sourceKey: UIView) {
         keyPreviewPopup?.removeFromSuperview()
         let popup = KeyPreviewPopupView(label: label)
@@ -239,6 +275,8 @@ final class KeyboardRootView: UIView {
     // along with the chrome expansion.
     override func layoutSubviews() {
         super.layoutSubviews()
+        // The notice follows its row as the chrome resizes.
+        forgetCardView.setNeedsLayout()
         guard let popup = keyPreviewPopup else { return }
         guard let key = keyPreviewSourceKey, key.superview != nil else {
             hideKeyPreview()

@@ -43,7 +43,7 @@ final class LearnedWordsSync {
     }
 
     // Hands the session the file when it changed since the store last looked (the first look
-    // included; the app's Forget card may have cleared it). `adopted` runs on main once the session
+    // included; the app's Settings may have cleared it). `adopted` runs on main once the session
     // holds the file's words; an unchanged file adopts nothing and `adopted` does not run.
     func load(
         into session: KeyboardSession,

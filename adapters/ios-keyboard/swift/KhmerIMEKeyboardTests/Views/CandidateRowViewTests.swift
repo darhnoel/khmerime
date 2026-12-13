@@ -124,6 +124,31 @@ final class CandidateRowViewTests: XCTestCase {
         XCTAssertNil(selected, "tapping empty row space (past the last chip) must not select anything")
     }
 
+    // A long-press on a ★ word candidate reports the saved word: the focused segment's roman and
+    // the candidate, with the chip's frame in the row's space.
+    func test_longPress_onAStarredCandidate_reportsTheSavedWord() {
+        let row = CandidateRowView()
+        row.frame = CGRect(x: 0, y: 0, width: 300, height: 44)
+        row.render(IosRenderState(
+            candidates: ["ម៉ីលិ", "មីលី"], candidatePersonal: [true, false], selectedIndex: 0, preedit: "meylisok",
+            segments: [IosSegmentEntry(output: "ម៉ីលិ", input: "meyli", focused: true),
+                       IosSegmentEntry(output: "សុខ", input: "sok", focused: false)],
+            focusedSegmentIndex: 0, commitText: nil, segmentEditActive: true, segmentEditIndex: 0,
+            phraseCandidates: [], selectedPhraseIndex: 0
+        ))
+        row.layoutIfNeeded()
+        var reported: [(PersonalWord, CGRect)] = []
+        row.onSavedWordLongPress = { reported.append(($0, $1)) }
+
+        let labels = visibleLabels(in: row)
+        row.handleLongPress(at: labels[1].frame.center, in: labels[1].superview!)
+        XCTAssertTrue(reported.isEmpty, "a word that is not saved opens no card")
+
+        row.handleLongPress(at: labels[0].frame.center, in: labels[0].superview!)
+        XCTAssertEqual(reported.map(\.0), [PersonalWord(roman: "meyli", khmer: "ម៉ីលិ")])
+        XCTAssertEqual(reported.first?.1, labels[0].convert(labels[0].bounds, to: row))
+    }
+
     func test_clear_hidesAllPreviouslyShownLabels() {
         let row = CandidateRowView()
         row.render(makeState(candidates: ["ខ្ញុំ", "ញុំ"], selectedIndex: 0))

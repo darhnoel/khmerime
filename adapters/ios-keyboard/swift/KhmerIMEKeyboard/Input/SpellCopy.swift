@@ -16,3 +16,16 @@ enum SpellCopy {
     // The three tabs, labelled by their first letters.
     static let tabs = ["ក ខ គ", "ា ិ ់", "ឥ ១ ។"]
 }
+
+// ForgetCopy
+// ==========
+// The Khmer words of the Forget card and its notice (the next-word plan's Copy table, the same
+// as Android's forget_action, forgotten_notice and saved_words_undo).
+enum ForgetCopy {
+    // The card under a long-pressed learned word or ★ chip.
+    static let forgetAction = "⊘ បំភ្លេច"
+    // The notice after a forget: "បានបំភ្លេច X", X being the word.
+    static func forgotten(_ word: String) -> String { "បានបំភ្លេច " + word }
+    // The notice's Undo.
+    static let undo = "មិនធ្វើវិញ"
+}

@@ -1840,6 +1840,105 @@ final class KeyboardInputHandlerTests: XCTestCase {
         io.drain()
         XCTAssertEqual(try String(contentsOf: store.fileURL, encoding: .utf8), handler.session.learnedWordsTsv())
     }
+
+    // MARK: - Forget card
+
+    private func learnedItem(_ row: IosNextWordRow?) -> IosNextWordItem? {
+        row?.items.first { $0.text == nextWord && $0.learned }
+    }
+
+    // A row for ខ្ញុំ that lists the learned ទៅ.
+    private func makeLearnedRowHandler() -> (KeyboardInputHandler, MockTextProxy, RowLog) {
+        let (handler, proxy, rows) = makeNextWordHandler()
+        handler.session.setLearnedWords("p\t\(firstWord)\t\(nextWord)\t3\n")
+        proxy.text = firstWord
+        handler.refreshNextWordRow()
+        XCTAssertNotNil(learnedItem(rows.last), "the row lists the learned word; got \(String(describing: rows.last))")
+        return (handler, proxy, rows)
+    }
+
+    func test_forgetLearned_dropsThePairFromTheRow_andRestorePutsItBack() {
+        let (handler, _, rows) = makeLearnedRowHandler()
+        var reported: [IosForgottenPair?] = []
+
+        handler.forgetLearned(nextWord) { reported.append($0) }
+
+        XCTAssertEqual(reported, [IosForgottenPair(previous: firstWord, word: nextWord, count: 3)])
+        XCTAssertNil(learnedItem(rows.last), "the row after the forget; got \(String(describing: rows.last))")
+        XCTAssertFalse(handler.session.learnedWordsTsv().contains("p\t\(firstWord)\t\(nextWord)\t"))
+
+        handler.restoreLearned(reported[0]!)
+
+        XCTAssertNotNil(learnedItem(rows.last), "Undo puts the word back; got \(String(describing: rows.last))")
+    }
+
+    func test_forgetLearned_aBuiltinWord_reportsNothing() {
+        let (handler, _, _) = makeLearnedRowHandler()
+        var reported: [IosForgottenPair?] = []
+
+        handler.forgetLearned("ចង់") { reported.append($0) }
+
+        XCTAssertEqual(reported, [nil])
+    }
+
+    func test_forgetSaved_dropsTheStar_andRestoreBringsItBack() throws {
+        let (handler, _, dir) = makeSpellHandler()
+        let store = PersonalWordsStore(directory: dir)
+        let word = PersonalWord(roman: "meyli", khmer: "ម៉ីលិ")
+        handler.personalWordsStore = store
+        handler.setPersonalWords(try store.add(roman: word.roman, khmer: word.khmer))
+        type("meyli", into: handler)
+        XCTAssertEqual(handler.lastState?.phraseCandidates.first?.personal, true)
+        let io = BlockQueue()
+        handler.personalWordsIO = io.run
+        var reported: [PersonalWordsRemoval?] = []
+
+        handler.forgetSaved(word) { reported.append($0) }
+
+        XCTAssertTrue(reported.isEmpty, "the file is written on the io queue")
+        io.drain()
+        XCTAssertEqual(reported.count, 1)
+        XCTAssertEqual(reported.first??.removed.map(\.word), [word])
+        XCTAssertEqual(store.load(), [])
+        XCTAssertFalse(handler.lastState?.phraseCandidates.contains { $0.personal } ?? true,
+            "the ★ goes; got \(String(describing: handler.lastState?.phraseCandidates))")
+
+        handler.restoreSaved(reported[0]!)
+        io.drain()
+
+        XCTAssertEqual(store.load(), [word])
+        XCTAssertEqual(handler.lastState?.phraseCandidates.first?.personal, true, "Undo brings the ★ back")
+    }
+
+    func test_forgetSaved_withoutFullAccess_reportsNothing_andKeepsTheFile() throws {
+        let (handler, _, dir) = makeSpellHandler(hasFullAccess: false)
+        let store = PersonalWordsStore(directory: dir)
+        let word = PersonalWord(roman: "meyli", khmer: "ម៉ីលិ")
+        handler.personalWordsStore = store
+        try store.add(roman: word.roman, khmer: word.khmer)
+        handler.personalWordsIO = { $0() }
+        var reported: [PersonalWordsRemoval?] = []
+
+        handler.forgetSaved(word) { reported.append($0) }
+
+        XCTAssertEqual(reported.count, 1)
+        XCTAssertNil(reported.first!)
+        XCTAssertEqual(store.load(), [word])
+    }
+
+    func test_forgetSaved_whenTheWriteFails_reportsNothing() throws {
+        let (handler, _, dir) = makeSpellHandler()
+        let word = PersonalWord(roman: "meyli", khmer: "ម៉ីលិ")
+        try PersonalWordsStore(directory: dir).add(roman: word.roman, khmer: word.khmer)
+        handler.personalWordsStore = PersonalWordsStore(directory: dir) { _, _ in throw CocoaError(.fileWriteNoPermission) }
+        handler.personalWordsIO = { $0() }
+        var reported: [PersonalWordsRemoval?] = []
+
+        handler.forgetSaved(word) { reported.append($0) }
+
+        XCTAssertEqual(reported.count, 1)
+        XCTAssertNil(reported.first!)
+    }
 }
 
 // The rows a handler emitted, oldest first.

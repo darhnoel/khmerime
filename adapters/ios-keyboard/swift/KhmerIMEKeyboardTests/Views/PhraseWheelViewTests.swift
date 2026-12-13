@@ -72,6 +72,37 @@ final class PhraseWheelViewTests: XCTestCase {
             .label, "the Khmer suggestion itself must keep the normal text colour")
     }
 
+    // A long-press on a ★ card reports the saved word: the phrase's roman (its segments' roman
+    // joined) and its Khmer. Other cards open no card.
+    func test_longPress_onAStarredCard_reportsTheSavedWord() {
+        let wheel = PhraseWheelView()
+        wheel.frame = CGRect(x: 0, y: 0, width: 300, height: 44)
+        wheel.render(IosRenderState(
+            candidates: [], selectedIndex: nil, preedit: "meyli", segments: [],
+            focusedSegmentIndex: nil, commitText: nil, segmentEditActive: false, segmentEditIndex: nil,
+            phraseCandidates: [
+                IosPhraseCandidate(text: "មីលី", segments: [], fromModel: false, lexiconVerified: true),
+                IosPhraseCandidate(text: "ម៉ីលិ",
+                                   segments: [IosSegmentEntry(output: "ម៉ី", input: "mey", focused: false),
+                                              IosSegmentEntry(output: "លិ", input: "li", focused: false)],
+                                   fromModel: false, lexiconVerified: true, personal: true),
+                IosPhraseCandidate(text: "មេលី", segments: [], fromModel: false, lexiconVerified: true),
+            ],
+            selectedPhraseIndex: 0
+        ))
+        wheel.layoutIfNeeded()
+        var reported: [(PersonalWord, CGRect)] = []
+        wheel.onSavedWordLongPress = { reported.append(($0, $1)) }
+
+        let labels = visibleLabels(in: wheel)
+        wheel.handleLongPress(at: CGPoint(x: labels[1].frame.midX, y: labels[1].frame.midY), in: labels[1].superview!)
+        XCTAssertTrue(reported.isEmpty)
+
+        wheel.handleLongPress(at: CGPoint(x: labels[0].frame.midX, y: labels[0].frame.midY), in: labels[0].superview!)
+        XCTAssertEqual(reported.map(\.0), [PersonalWord(roman: "meyli", khmer: "ម៉ីលិ")])
+        XCTAssertEqual(reported.first?.1, labels[0].convert(labels[0].bounds, to: wheel))
+    }
+
     // MARK: - Helpers
 
     private func makeState(phrases: [String], selectedPhraseIndex: UInt64 = 0) -> IosRenderState {

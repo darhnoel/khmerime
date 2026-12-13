@@ -4,6 +4,9 @@ protocol KeyboardCandidateRowDisplaying: AnyObject {
     func render(_ state: IosRenderState, presentation: CandidateRowPresentation)
     func showQuickAccess(_ items: [QuickAccessItem], onSelected: @escaping (QuickAccessItem) -> Void)
     func clear()
+    // A long-press on a ★ chip: the saved word (the roman it was matched on and the Khmer) and the
+    // chip's frame in the row's space.
+    var onSavedWordLongPress: ((PersonalWord, CGRect) -> Void)? { get set }
 }
 
 extension KeyboardCandidateRowDisplaying {
@@ -21,6 +24,8 @@ final class CandidateRowView: UIView, KeyboardCandidateRowDisplaying {
     private let stack = UIStackView()
     private let pool = StripLabelPool()
     private var tappableLabels: [UILabel] = []
+    // Parallel to the chips: the saved word behind a ★ chip, else nil.
+    private var savedWords: [PersonalWord?] = []
     private var quickAccessItems: [QuickAccessItem] = []
     private var onQuickAccessSelected: ((QuickAccessItem) -> Void)?
 
@@ -28,6 +33,7 @@ final class CandidateRowView: UIView, KeyboardCandidateRowDisplaying {
     private static let edgeInset: CGFloat = 8
 
     var onCandidateSelected: ((Int) -> Void)?
+    var onSavedWordLongPress: ((PersonalWord, CGRect) -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -54,6 +60,8 @@ final class CandidateRowView: UIView, KeyboardCandidateRowDisplaying {
             presentation == .composition && StripPresentationSpec.isPersonalCandidate(state: state, index: $0)
         }
         rebuild(candidates: state.candidates, personal: personal, selectedIndex: selectedIndex, presentation: presentation)
+        let roman = StripPresentationSpec.candidateRoman(state: state)
+        savedWords = state.candidates.indices.map { personal[$0] ? PersonalWord(roman: roman, khmer: state.candidates[$0]) : nil }
     }
 
     func showQuickAccess(_ items: [QuickAccessItem], onSelected: @escaping (QuickAccessItem) -> Void) {
@@ -68,6 +76,7 @@ final class CandidateRowView: UIView, KeyboardCandidateRowDisplaying {
             label.accessibilityLabel = item.accessibilityLabel ?? item.displayText
         }
         tappableLabels = visible
+        savedWords = []
         pool.setQuickAccessFeedbackEnabled(true, for: visible)
         setNeedsLayout()
     }
@@ -77,6 +86,7 @@ final class CandidateRowView: UIView, KeyboardCandidateRowDisplaying {
         onQuickAccessSelected = nil
         pool.setQuickAccessFeedbackEnabled(false, for: [])
         rebuild(candidates: [], personal: [], selectedIndex: nil, presentation: .composition)
+        savedWords = []
     }
 
     // MARK: - Setup
@@ -113,6 +123,9 @@ final class CandidateRowView: UIView, KeyboardCandidateRowDisplaying {
 
         let tap = UITapGestureRecognizer(target: self, action: #selector(rowTapped(_:)))
         stack.addGestureRecognizer(tap)
+        let longPress = UILongPressGestureRecognizer(target: self, action: #selector(rowLongPressed(_:)))
+        longPress.minimumPressDuration = 0.4
+        stack.addGestureRecognizer(longPress)
     }
 
     // Center the chips while they all fit; once they overflow, apply the normal
@@ -191,6 +204,22 @@ final class CandidateRowView: UIView, KeyboardCandidateRowDisplaying {
 
     @objc private func rowTapped(_ gr: UITapGestureRecognizer) {
         handleTap(at: gr.location(in: stack), in: stack)
+    }
+
+    // MARK: - Long-press → Forget card
+
+    // A long-press on a ★ chip reports its saved word; other chips ignore it.
+    func handleLongPress(at point: CGPoint, in coordinateSpace: UIView) {
+        let pointInStack = stack.convert(point, from: coordinateSpace)
+        guard let index = StripView.segmentIndex(at: pointInStack, labelFrames: tappableLabels.map { $0.frame }),
+              savedWords.indices.contains(index), let word = savedWords[index] else { return }
+        let label = tappableLabels[index]
+        onSavedWordLongPress?(word, label.convert(label.bounds, to: self))
+    }
+
+    @objc private func rowLongPressed(_ gr: UILongPressGestureRecognizer) {
+        guard gr.state == .began else { return }
+        handleLongPress(at: gr.location(in: stack), in: stack)
     }
 }
 

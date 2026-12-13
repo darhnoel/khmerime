@@ -131,6 +131,50 @@ final class KeyboardRootViewTests: XCTestCase {
         XCTAssertEqual(requests.first?.1, fixture.stripView.convert(chipFrame, to: fixture.rootView))
     }
 
+    // A long-press on a ★ chip reaches onSavedForgetRequest with the chip's frame in root space.
+    func test_savedWordLongPress_forwardsSavedForgetRequestInRootSpace() {
+        let fixture = makeRootView()
+        fixture.rootView.frame = CGRect(x: 0, y: 0, width: 390, height: 300)
+        fixture.rootView.setChromeRows(.stripAndCandidate)
+        fixture.rootView.layoutIfNeeded()
+        let word = PersonalWord(roman: "meyli", khmer: "ម៉ីលិ")
+        var requests: [(PersonalWord, CGRect)] = []
+        fixture.rootView.onSavedForgetRequest = { requests.append(($0, $1)) }
+
+        let chipFrame = CGRect(x: 10, y: 5, width: 60, height: 40)
+        fixture.candidateRowView.onSavedWordLongPress?(word, chipFrame)
+
+        XCTAssertEqual(requests.map(\.0), [word])
+        XCTAssertEqual(requests.first?.1, fixture.candidateRowView.convert(chipFrame, to: fixture.rootView))
+    }
+
+    // The forget card and notice draw on the topmost overlay; the learned notice covers the strip,
+    // the saved notice the candidate row.
+    func test_showForget_drawsTheCardAndTheNoticeOverTheirRow() {
+        let fixture = makeRootView()
+        fixture.rootView.frame = CGRect(x: 0, y: 0, width: 390, height: 300)
+        fixture.rootView.setChromeRows(.stripAndCandidate)
+        fixture.rootView.layoutIfNeeded()
+        let card = fixture.rootView.forgetCardView
+        XCTAssertTrue(fixture.rootView.subviews.last === card)
+        XCTAssertTrue(card.isHidden)
+
+        fixture.rootView.showForget(.card(.learned(word: "ទៅ")), anchor: CGRect(x: 20, y: 4, width: 60, height: 40))
+        XCTAssertFalse(card.isHidden)
+        XCTAssertEqual(card.cardFrame.minY, 44 + ForgetCardView.gap)
+
+        fixture.rootView.showForget(.notice(.learned(word: "ទៅ")), anchor: .zero)
+        fixture.rootView.layoutIfNeeded()
+        XCTAssertEqual(card.noticeFrame, fixture.stripView.frame)
+
+        fixture.rootView.showForget(.notice(.saved(PersonalWord(roman: "meyli", khmer: "ម៉ីលិ"))), anchor: .zero)
+        fixture.rootView.layoutIfNeeded()
+        XCTAssertEqual(card.noticeFrame, fixture.candidateRowView.frame)
+
+        fixture.rootView.showForget(.hidden, anchor: .zero)
+        XCTAssertTrue(card.isHidden)
+    }
+
     func test_clearStrip_alsoClearsCandidateRow() {
         let fixture = makeRootView()
         fixture.rootView.clearStrip()
@@ -433,6 +477,7 @@ private final class SpyStripView: UIView, KeyboardStripDisplaying {
 }
 
 private final class SpyCandidateRowView: UIView, KeyboardCandidateRowDisplaying {
+    var onSavedWordLongPress: ((PersonalWord, CGRect) -> Void)?
     var renderedState: IosRenderState?
     var renderedPresentation: CandidateRowPresentation?
     var clearCount = 0

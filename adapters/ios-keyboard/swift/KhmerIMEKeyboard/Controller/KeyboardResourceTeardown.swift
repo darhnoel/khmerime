@@ -59,14 +59,27 @@ enum KeyboardResourceTeardown {
 
         if let root = view as? KeyboardRootView {
             root.onForgetRequest = nil
+            root.onSavedForgetRequest = nil
+        }
+
+        if let card = view as? ForgetCardView {
+            card.onForget = nil
+            card.onDismiss = nil
+            card.onUndo = nil
+        }
+
+        if let surface = view as? CandidateSurfaceView {
+            surface.onSavedWordLongPress = nil
         }
 
         if let candidateRow = view as? CandidateRowView {
             candidateRow.onCandidateSelected = nil
+            candidateRow.onSavedWordLongPress = nil
         }
 
         if let wheel = view as? PhraseWheelView {
             wheel.onPhraseSelected = nil
+            wheel.onSavedWordLongPress = nil
         }
     }
 }

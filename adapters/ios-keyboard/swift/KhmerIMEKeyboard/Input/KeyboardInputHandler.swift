@@ -165,6 +165,9 @@ final class KeyboardInputHandler {
     var personalWordsStore: PersonalWordsStore?
     // Writing the shared file needs Full Access; the controller answers from hasFullAccess.
     var hasFullAccess: () -> Bool = { true }
+    // Runs the Forget card's saved-words file work off the main thread, in order.
+    var personalWordsIO: (@escaping () -> Void) -> Void = { KeyboardInputHandler.personalWordsQueue.async(execute: $0) }
+    static let personalWordsQueue = DispatchQueue(label: "com.khmerime.personal-words", qos: .userInitiated)
 
     // MARK: - UI Callbacks
 
@@ -845,7 +848,7 @@ final class KeyboardInputHandler {
 
     // The keyboard is about to show: learning follows the field (off in password and code fields),
     // the learned words pick up any change on disk, and the row is computed for the caret. A file
-    // that changed (learned openers on a first look, a Forget-card clear) redraws the row once the
+    // that changed (learned openers on a first look, a Settings clear) redraws the row once the
     // session holds it.
     func keyboardWillAppear() {
         let allowed = proxy.allowsLearning
@@ -899,6 +902,63 @@ final class KeyboardInputHandler {
     private func landNextWordRow(_ row: IosNextWordRow) {
         if isNextWordIdle { onNextWordRow?(row) }
         saveLearnedWords()
+    }
+
+    // MARK: - Forget card
+
+    // Forgets the learned pair from the row's context to `word`, emits the row, and hands `done`
+    // (on main) the pair for Undo; nil when nothing was learned there.
+    func forgetLearned(_ word: String, done: @escaping (IosForgottenPair?) -> Void) {
+        dispatcher.onSession { [weak self] in
+            guard let self else { return }
+            let pair = self.session.forgetLearned(word)
+            let row = self.session.nextWordRow()
+            self.dispatcher.onMain { [weak self] in
+                self?.landNextWordRow(row)
+                done(pair)
+            }
+        }
+    }
+
+    // Undo for forgetLearned: puts the pair back and emits the row.
+    func restoreLearned(_ pair: IosForgottenPair) {
+        dispatcher.onSession { [weak self] in
+            guard let self else { return }
+            self.session.restoreLearned(pair)
+            let row = self.session.nextWordRow()
+            self.dispatcher.onMain { [weak self] in self?.landNextWordRow(row) }
+        }
+    }
+
+    // Forgets the saved word behind a ★ chip: the file drops it off the main thread, the session
+    // takes the new list (the ★ goes), and `done` (on main) gets what was removed. Nil when there
+    // is no Full Access, no file, nothing to remove, or the write failed.
+    func forgetSaved(_ word: PersonalWord, done: @escaping (PersonalWordsRemoval?) -> Void) {
+        guard hasFullAccess(), let store = personalWordsStore else {
+            done(nil)
+            return
+        }
+        personalWordsIO { [weak self] in
+            let removal = try? store.forget(roman: word.roman, khmer: word.khmer)
+            self?.dispatcher.onMain { [weak self] in
+                guard let self, let removal, !removal.removed.isEmpty else {
+                    done(nil)
+                    return
+                }
+                self.setPersonalWords(removal.words)
+                done(removal)
+            }
+        }
+    }
+
+    // Undo for forgetSaved: the words go back where they stood and the session takes the list.
+    // A failed write leaves the word forgotten.
+    func restoreSaved(_ removal: PersonalWordsRemoval) {
+        guard let store = personalWordsStore else { return }
+        personalWordsIO { [weak self] in
+            guard let words = try? store.restore(removal) else { return }
+            self?.dispatcher.onMain { [weak self] in self?.setPersonalWords(words) }
+        }
     }
 
     // MARK: - Personal words

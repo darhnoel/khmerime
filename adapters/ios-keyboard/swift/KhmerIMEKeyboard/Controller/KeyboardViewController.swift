@@ -52,6 +52,10 @@ class KeyboardViewController: UIInputViewController {
     private var nextWordRow: IosNextWordRow?
     // The Settings switch for the next-word row (App Group), read each time the keyboard appears.
     private var nextWordEnabled = NextWordPreference().isEnabled
+    // The Forget card and its Undo notice; nil while the keyboard is torn down.
+    private var forgetFlow: ForgetFlow?
+    // The long-pressed word's frame in the root view, where the card goes.
+    private var forgetAnchor = CGRect.zero
 
     // MARK: - Layout
 
@@ -128,6 +132,7 @@ class KeyboardViewController: UIInputViewController {
         overrideUserInterfaceStyle = appearance.interfaceStyle
         view.backgroundColor = appearance.backdropColor ?? .clear
         nextWordEnabled = NextWordPreference().isEnabled
+        endForget()
         // The app's saved-words list may have edited the file since the keyboard last looked.
         if let handler, let words = personalWords?.loadIfChanged() {
             handler.setPersonalWords(words)
@@ -145,6 +150,7 @@ class KeyboardViewController: UIInputViewController {
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         logMemory("viewWillDisappear vc=\(debugID) active=\(Self.activeDebugControllerCount)")
+        endForget()
         handler?.saveLearnedWords()
         handler?.focusOut()
     }
@@ -211,6 +217,7 @@ class KeyboardViewController: UIInputViewController {
 
     override func textDidChange(_ textInput: UITextInput?) {
         handler?.textDidChange()
+        forgetFlow?.textChanged()
     }
 
     // TEMPORARY: device-only memory probe for diagnosing System Khmer Fallback.
@@ -256,6 +263,7 @@ class KeyboardViewController: UIInputViewController {
         setupLayout()
         logMemory("after layout vc=\(debugID) active=\(Self.activeDebugControllerCount)")
         wireHandlerCallbacks()
+        wireForgetCard()
     }
 
     private func ensureKeyboardResources() {
@@ -269,6 +277,9 @@ class KeyboardViewController: UIInputViewController {
         guard handler != nil || rootView != nil else { return }
 
         if let handler { KeyboardResourceTeardown.releaseCallbacks(of: handler) }
+        endForget()
+        forgetFlow = nil
+        forgetAnchor = .zero
 
         if let rootView {
             KeyboardResourceTeardown.releaseInteractions(in: rootView)
@@ -328,6 +339,7 @@ class KeyboardViewController: UIInputViewController {
         }
         handler.onNextWordRow = { [weak self] row in
             guard let self else { return }
+            self.forgetFlow?.rowChanged()
             self.nextWordRow = row
             self.renderChrome(state: self.latestRenderState, romanHint: self.latestRomanHint)
         }
@@ -358,16 +370,22 @@ class KeyboardViewController: UIInputViewController {
             rootView?.showQuickAccess(
                 charPickOnly: false,
                 content: SuggestionRowSpec.content(row: nextWordRow, nextWordEnabled: nextWordEnabled),
-                onWordTapped: { [weak self] word in self?.handler?.acceptPrediction(word) }
+                onWordTapped: { [weak self] word in
+                    self?.endForget()
+                    self?.handler?.acceptPrediction(word)
+                }
             ) { [weak self] item in
+                self?.endForget()
                 self?.handler?.insertQuickAccess(item.commitText)
             }
         case .charPickQuickAccess:
             rootView?.showQuickAccess(charPickOnly: true) { [weak self] item in
+                self?.endForget()
                 self?.handler?.insertQuickAccess(item.commitText)
             }
         case .englishSuggestions:
             rootView?.showEnglishSuggestions(englishSuggestions) { [weak self] word in
+                self?.endForget()
                 self?.handler?.selectEnglishSuggestion(word)
             }
         case .composition, .charPickCandidates:
@@ -383,23 +401,27 @@ class KeyboardViewController: UIInputViewController {
 
     // MARK: - Key Actions (forward to handler)
 
-    @objc func toggleEnglishTapped()   { handler?.toggleEnglish() }
+    // Every key and every tap outside the Forget card ends the card and the notice first, so a
+    // forget never runs on a context that has moved on.
+    @objc func toggleEnglishTapped()   { endForget(); handler?.toggleEnglish() }
 
     @objc func letterTapped(_ sender: UIButton) {
+        endForget()
         guard let ch = sender.title(for: .normal)?.lowercased(), !ch.isEmpty else { return }
         handler?.sendChar(ch)
     }
 
     @objc func literalKeyTapped(_ sender: UIButton) {
+        endForget()
         guard let ch = sender.title(for: .normal), !ch.isEmpty else { return }
         handler?.sendLiteralKeycap(ch)
     }
 
-    @objc func backspaceTapped()   { handler?.backspaceTapped() }
-    @objc func spaceTapped()       { handler?.spaceTapped() }
-    @objc func returnTapped()      { handler?.returnTapped() }
-    @objc func togglePanelTapped() { handler?.togglePanel() }
-    @objc func shiftTapped()       { handler?.tapShift(now: ProcessInfo.processInfo.systemUptime) }
+    @objc func backspaceTapped()   { endForget(); handler?.backspaceTapped() }
+    @objc func spaceTapped()       { endForget(); handler?.spaceTapped() }
+    @objc func returnTapped()      { endForget(); handler?.returnTapped() }
+    @objc func togglePanelTapped() { endForget(); handler?.togglePanel() }
+    @objc func shiftTapped()       { endForget(); handler?.tapShift(now: ProcessInfo.processInfo.systemUptime) }
 
     // English mode turns ✦ into Shift and follows its case on the letter keys;
     // Khmer mode restores ✦ and capital keycaps. Redrawn in place.
@@ -414,17 +436,84 @@ class KeyboardViewController: UIInputViewController {
             actions: layerActions
         ).applyEnglishShift(handler.isEnglishMode ? handler.shiftState : nil, to: qwertyView)
     }
-    @objc func numericTapped()     { handler?.switchLayer(to: .numeric) }
-    @objc func symbolsTapped()     { handler?.switchLayer(to: .symbols) }
-    @objc func abcTapped()         { handler?.switchLayer(to: .qwerty) }
+    @objc func numericTapped()     { endForget(); handler?.switchLayer(to: .numeric) }
+    @objc func symbolsTapped()     { endForget(); handler?.switchLayer(to: .symbols) }
+    @objc func abcTapped()         { endForget(); handler?.switchLayer(to: .qwerty) }
+
+    private func endForget() {
+        forgetFlow?.reset()
+    }
+
+    // MARK: - Forget card
+
+    // A long-press on a learned word or a ★ chip opens the card under it; ForgetFlow decides what
+    // shows and the root view draws it.
+    private func wireForgetCard() {
+        forgetFlow = ForgetFlow(
+            schedule: { delay, block in
+                let work = DispatchWorkItem(block: block)
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+                return { work.cancel() }
+            },
+            forget: { [weak self] target, done in
+                guard let self else { return done(nil) }
+                self.forget(target, done: done)
+            },
+            context: { [weak self] in self?.textDocumentProxy.documentContextBeforeInput },
+            onChange: { [weak self] ui in
+                guard let self else { return }
+                self.rootView?.showForget(ui, anchor: self.forgetAnchor)
+            }
+        )
+        rootView.onForgetRequest = { [weak self] item, anchor in
+            self?.forgetAnchor = anchor
+            self?.forgetFlow?.longPress(item)
+        }
+        rootView.onSavedForgetRequest = { [weak self] word, anchor in
+            self?.forgetAnchor = anchor
+            self?.forgetFlow?.longPressSaved(word)
+        }
+        let card = rootView.forgetCardView
+        card.onForget = { [weak self] in self?.forgetFlow?.confirm() }
+        card.onDismiss = { [weak self] in self?.forgetFlow?.dismiss() }
+        card.onUndo = { [weak self] in self?.forgetFlow?.undo() }
+    }
+
+    // A learned pair goes on the session queue; a saved word needs Full Access and is written off
+    // the main thread. `done` gets the Undo, or nil when nothing was forgotten.
+    private func forget(_ target: ForgetTarget, done: @escaping (ForgetFlow.Restore?) -> Void) {
+        guard let handler else { return done(nil) }
+        switch target {
+        case .learned(let word):
+            handler.forgetLearned(word) { [weak self] pair in
+                done(pair.map { pair in { self?.handler?.restoreLearned(pair) } })
+            }
+        case .saved(let word):
+            handler.forgetSaved(word) { [weak self] removal in
+                done(removal.map { removal in { self?.handler?.restoreSaved(removal) } })
+            }
+        }
+    }
 
     // MARK: - Strip Callbacks
 
     private func setupStripCallbacks() {
-        stripView.onKhmerRowTapped      = { [weak self] in self?.handler?.commitComposition() }
-        stripView.onKhmerRowLongPressed = { [weak self] in self?.handler?.togglePanel() }
-        stripView.onSegmentFocused      = { [weak self] index in self?.handler?.chipTapped(at: index) }
-        stripView.onSpellTapped         = { [weak self] in self?.handler?.openSpellMode() }
+        stripView.onKhmerRowTapped = { [weak self] in
+            self?.endForget()
+            self?.handler?.commitComposition()
+        }
+        stripView.onKhmerRowLongPressed = { [weak self] in
+            self?.endForget()
+            self?.handler?.togglePanel()
+        }
+        stripView.onSegmentFocused = { [weak self] index in
+            self?.endForget()
+            self?.handler?.chipTapped(at: index)
+        }
+        stripView.onSpellTapped = { [weak self] in
+            self?.endForget()
+            self?.handler?.openSpellMode()
+        }
 
         let spellStrip = rootView.spellStripView
         spellStrip.onCancel = { [weak self] in self?.handler?.cancelSpelling() }
@@ -456,9 +545,11 @@ class KeyboardViewController: UIInputViewController {
             actions: layerActions
         ).build(
             candidateSelection: { [weak self] index in
+                self?.endForget()
                 self?.handler?.selectCandidate(at: index)
             },
             phraseSelection: { [weak self] index in
+                self?.endForget()
                 self?.handler?.selectPhrase(at: index)
             }
         )
@@ -493,7 +584,8 @@ class KeyboardViewController: UIInputViewController {
             .compactMap { $0 as? UIButton }
             .map { key in
                 SpaceSlideGesture(button: key, haptic: slideHaptic) { [weak self] direction in
-                    self?.handler?.moveCursor(direction) ?? false
+                    self?.endForget()
+                    return self?.handler?.moveCursor(direction) ?? false
                 }
             }
     }
@@ -509,14 +601,23 @@ class KeyboardViewController: UIInputViewController {
         rootView.allDescendants(tag: KeyboardLayerFactory.letterKeyTag)
             .compactMap { $0 as? GlassKeyButton }
             .forEach { key in
-                key.onHintLongPress = { [weak self] digit in self?.handler?.sendLiteralKeycap(digit) }
+                key.onHintLongPress = { [weak self] digit in
+                    self?.endForget()
+                    self?.handler?.sendLiteralKeycap(digit)
+                }
             }
     }
 
     private func wireBackspaceButtons() {
         rootView.allDescendants(ofType: BackspaceButton.self).forEach { btn in
-            btn.onTap      = { [weak self] in self?.handler?.backspaceTapped() }
-            btn.onHoldFire = { [weak self] in self?.handler?.backspaceHoldFired() }
+            btn.onTap = { [weak self] in
+                self?.endForget()
+                self?.handler?.backspaceTapped()
+            }
+            btn.onHoldFire = { [weak self] in
+                self?.endForget()
+                self?.handler?.backspaceHoldFired()
+            }
             btn.onHoldEnd  = { [weak self] in self?.handler?.backspaceHoldEnded() }
         }
     }

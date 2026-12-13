@@ -41,7 +41,13 @@ final class KeyboardResourceTeardownTests: XCTestCase {
 
         let candidateRow = CandidateRowView()
         candidateRow.onCandidateSelected = { _ in }
+        candidateRow.onSavedWordLongPress = { _, _ in }
         nested.addSubview(candidateRow)
+
+        let wheel = PhraseWheelView()
+        wheel.onPhraseSelected = { _ in }
+        wheel.onSavedWordLongPress = { _, _ in }
+        nested.addSubview(wheel)
 
         let rootView = KeyboardRootView(
             metrics: KeyboardLayoutMetrics(device: .phone),
@@ -52,6 +58,10 @@ final class KeyboardResourceTeardownTests: XCTestCase {
             candidateRowView: CandidateRowView()
         )
         rootView.onForgetRequest = { _, _ in }
+        rootView.onSavedForgetRequest = { _, _ in }
+        rootView.forgetCardView.onForget = {}
+        rootView.forgetCardView.onDismiss = {}
+        rootView.forgetCardView.onUndo = {}
         nested.addSubview(rootView)
 
         KeyboardResourceTeardown.releaseInteractions(in: root)
@@ -69,7 +79,14 @@ final class KeyboardResourceTeardownTests: XCTestCase {
         XCTAssertNil(strip.onKhmerRowLongPressed)
         XCTAssertNil(strip.onSegmentFocused)
         XCTAssertNil(candidateRow.onCandidateSelected)
+        XCTAssertNil(candidateRow.onSavedWordLongPress)
+        XCTAssertNil(wheel.onPhraseSelected)
+        XCTAssertNil(wheel.onSavedWordLongPress)
         XCTAssertNil(rootView.onForgetRequest)
+        XCTAssertNil(rootView.onSavedForgetRequest)
+        XCTAssertNil(rootView.forgetCardView.onForget)
+        XCTAssertNil(rootView.forgetCardView.onDismiss)
+        XCTAssertNil(rootView.forgetCardView.onUndo)
     }
 
     func test_releaseCallbacksClearsEveryHandlerCallback() {

@@ -64,6 +64,21 @@ enum StripPresentationSpec {
         state.candidatePersonal.indices.contains(index) && state.candidatePersonal[index]
     }
 
+    // The roman a word candidate was matched on: the focused segment's roman, else the whole
+    // composition. Forget on a ★ chip removes the saved word for this roman.
+    static func candidateRoman(state: IosRenderState) -> String {
+        guard let focused = state.focusedSegmentIndex.map({ Int($0) }), state.segments.indices.contains(focused) else {
+            return state.preedit
+        }
+        return state.segments[focused].input
+    }
+
+    // The roman of phrase candidate `index` (its segments' roman joined); empty when there is none.
+    static func phraseRoman(state: IosRenderState, index: Int) -> String {
+        guard state.phraseCandidates.indices.contains(index) else { return "" }
+        return state.phraseCandidates[index].segments.map(\.input).joined()
+    }
+
     // True when the reading the strip shows is a saved personal word, so the strip draws its ★
     // (the Phrase Wheel leaves the selected reading out). Segment Edit Mode marks its word
     // candidates instead.
