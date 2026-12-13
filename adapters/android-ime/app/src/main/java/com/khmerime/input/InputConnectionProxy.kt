@@ -47,10 +47,16 @@ class InputConnectionProxy(
     override val textAfterCursor: String?
         get() = ic.getTextAfterCursor(256, 0)?.toString()
 
+    // Roman letters are one unit each, so a field without extracted text gets one DPAD key per unit.
+    override fun moveCaret(offset: Int) = moveCaret(offset, arrowPresses = kotlin.math.abs(offset))
+
+    // A field without extracted text moves one cluster per DPAD key, so one key does it.
+    override fun moveCaretOneCluster(offset: Int) = moveCaret(offset, arrowPresses = 1)
+
     // Absolute caret from the field's extracted text, then setSelection. A field that hides its
-    // extracted text or its selection gets one DPAD key per step instead; the field then moves by
-    // its own cluster rule.
-    override fun moveCaret(offset: Int) {
+    // extracted text or its selection gets `arrowPresses` DPAD keys instead; the field then moves
+    // by its own cluster rule.
+    private fun moveCaret(offset: Int, arrowPresses: Int) {
         val extracted = extractedText(ic)
         val caret = extracted?.takeIf { it.selectionStart >= 0 }?.let {
             KhmerCaretStep.caretAfter(it.startOffset + it.selectionStart, it.startOffset + it.selectionEnd, offset)
@@ -60,7 +66,7 @@ class InputConnectionProxy(
             return
         }
         val key = if (offset < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
-        repeat(kotlin.math.abs(offset)) { pressKey(ic, key) }
+        repeat(arrowPresses) { pressKey(ic, key) }
     }
 
     // Non-null only when a non-empty selection exists. getSelectedText returns the

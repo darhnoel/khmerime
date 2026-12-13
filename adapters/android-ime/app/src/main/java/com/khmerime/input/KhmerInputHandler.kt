@@ -542,7 +542,7 @@ class KhmerInputHandler(
             KhmerCaretStep.right(proxy.textAfterCursor ?: "")
         }
         if (step == 0) return false
-        proxy.moveCaret(if (direction < 0) -step else step)
+        proxy.moveCaretOneCluster(if (direction < 0) -step else step)
         // The caret left the end of the text, so Return must not strip the user's space.
         trailingSpace = false
         refreshEnglishSuggestions()

@@ -32,6 +32,10 @@ interface TextProxy {
     // Move the caret `offset` UTF-16 units (negative = left). Default no-op.
     fun moveCaret(offset: Int) {}
 
+    // Move the caret over one grapheme cluster that is `offset` UTF-16 units long (negative =
+    // left). A proxy that steps by the field's own cluster rule moves one cluster.
+    fun moveCaretOneCluster(offset: Int) = moveCaret(offset)
+
     // Non-null when the host field has a non-empty selection. Backspace (and any
     // char insert) must replace the whole selection, not delete a single char —
     // deleteSurroundingText(1,0) does not touch a selection. Default null keeps
