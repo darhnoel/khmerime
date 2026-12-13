@@ -7,9 +7,9 @@ package com.khmerime.input
 //
 // Roman buffer pattern (same as iOS):
 //   1. Each letter is speculatively inserted into the proxy as roman text.
-//   2. On commit (Enter / Space): delete roman chars one-by-one, insert Khmer.
-//   3. romanBuffer tracks how many speculative chars are in the field so we
-//      know how many deleteBackward() calls to make.
+//   2. On commit (Enter / Space): delete the roman around the app's caret, insert Khmer.
+//   3. romanBuffer and romanCursor track the speculative chars in the field and
+//      where the app's caret sits among them.
 
 class KhmerInputHandler(
     private val proxy: TextProxy,
@@ -21,8 +21,8 @@ class KhmerInputHandler(
     private var romanBuffer = ""
 
     // Where the next typed letter goes inside the roman (a char index), or null when it goes at
-    // the end. The field always holds the whole roman with the app's caret after it; only the
-    // session and the strip know where the cursor sits. Mirrors the session's roman cursor.
+    // the end. The field holds the whole roman with the app's caret at this index, so a letter or
+    // ⌫ there is the plain field edit. Mirrors the session's roman cursor.
     var romanCursor: Int? = null
         private set
     private var trailingSpace = false
@@ -105,10 +105,14 @@ class KhmerInputHandler(
     // clear the suggestion strip. Mirrors iOS KeyboardInputHandler.textDidChange.
     fun externalTextDidChange() {
         if (romanBuffer.isEmpty()) return
-        // Our speculative roman is inserted at the cursor, so if the field wasn't
-        // changed externally the text before the cursor still ends with it.
+        // The app's caret sits at the roman cursor, so if the field wasn't changed externally the
+        // roman before the cursor ends the text before the caret and the rest starts the text
+        // after it. A field that cannot report the text after the caret gets the first check only.
+        val cursor = romanCursor ?: romanBuffer.length
         val before = proxy.textBeforeCursor ?: ""
-        if (before.endsWith(romanBuffer)) return
+        val rest = romanBuffer.substring(cursor)
+        val after = if (rest.isEmpty()) "" else proxy.textAfterCursor
+        if (before.endsWith(romanBuffer.substring(0, cursor)) && (after == null || after.startsWith(rest))) return
         // External clear/change: reset composition + strip.
         romanBuffer = ""
         romanCursor = null
@@ -194,10 +198,11 @@ class KhmerInputHandler(
         // auto-commit condition.
         val cursor = romanCursor
         if (cursor != null) {
-            // Mid-roman: the letter joins the roman at the cursor and only the tail of the
-            // field changes. The session inserts at its own cursor in step.
-            showRomanInField(romanBuffer.substring(0, cursor) + ch + romanBuffer.substring(cursor))
-            romanCursor = if (cursor + 1 >= romanBuffer.length) null else cursor + 1
+            // Mid-roman: the letter goes in at the app's caret, which sits at the cursor. The
+            // session inserts at its own cursor in step.
+            proxy.insertText(ch)
+            romanBuffer = romanBuffer.substring(0, cursor) + ch + romanBuffer.substring(cursor)
+            romanCursor = cursor + 1
         } else if (!(romanBuffer.isEmpty() && isSingleKeycap(ch))) {
             proxy.insertText(ch)
             romanBuffer += ch
@@ -216,7 +221,7 @@ class KhmerInputHandler(
                     // For a standalone single-keycap the raw key was never optimistically inserted,
                     // so there is nothing to delete (romanBuffer is empty); only replace the
                     // optimistic roman when we actually inserted one.
-                    if (romanBuffer.isNotEmpty()) proxy.deleteBackward(romanBuffer.length)
+                    deleteRomanInField()
                     proxy.insertText(committed)
                     romanBuffer = ""
                     romanCursor = null
@@ -390,7 +395,7 @@ class KhmerInputHandler(
             }
             KeyboardState.Qwerty,
             KeyboardState.English -> {
-                repeat(romanBuffer.length) { proxy.deleteBackward() }
+                deleteRomanInField()
                 romanBuffer = ""
                 romanCursor = null
                 trailingSpace = false
@@ -448,8 +453,9 @@ class KhmerInputHandler(
             KeyboardState.English -> transitionTo(KeyboardState.Qwerty)
             else -> {
                 dispatcher.onSession { session.processEnter() }
+                // The roman stays in the field as literal text, with the caret after it.
+                moveCaretToRomanEnd()
                 romanBuffer = ""
-                romanCursor = null
                 trailingSpace = false
                 transitionTo(KeyboardState.English)
             }
@@ -492,6 +498,8 @@ class KhmerInputHandler(
         val to = (from + direction).coerceIn(0, romanBuffer.length)
         if (to == from) return false
         romanCursor = if (to >= romanBuffer.length) null else to
+        // Roman letters are one UTF-16 unit each, so the app's caret moves one unit with it.
+        proxy.moveCaret(direction)
         // A move changes no candidates, so the session's reply is not rendered.
         dispatcher.onSession { session.moveRomanCursor(direction) }
         if (decodePending) onPendingDecode?.invoke(romanBuffer) else rerender()
@@ -558,7 +566,7 @@ class KhmerInputHandler(
             dispatcher.onMain {
                 val committed = state.commitText
                 if (!committed.isNullOrEmpty()) {
-                    if (romanBuffer.isNotEmpty()) proxy.deleteBackward(romanBuffer.length)
+                    deleteRomanInField()
                     proxy.insertText(committed)
                     romanBuffer = ""
                     romanCursor = null
@@ -587,7 +595,7 @@ class KhmerInputHandler(
         // decode first so the commit matches what was typed.
         val decode = decodePending
         decodePending = false
-        repeat(romanBuffer.length) { proxy.deleteBackward() }
+        deleteRomanInField()
         romanBuffer = ""
         romanCursor = null
         trailingSpace = false
@@ -605,13 +613,14 @@ class KhmerInputHandler(
                     state.segments.joinToString(separator = "") { it.output }
                 }
                 // Letters typed since the commit went into the field first; the Khmer belongs
-                // before them.
+                // before them. A slide inside them keeps its caret.
                 val typedSince = romanBuffer
-                if (typedSince.isNotEmpty()) proxy.deleteBackward(typedSince.length)
+                if (typedSince.isNotEmpty()) deleteRomanInField()
                 if (khmer.isNotEmpty()) proxy.insertText(khmer)
                 if (suffix != null) proxy.insertText(suffix)
                 if (typedSince.isNotEmpty()) {
                     proxy.insertText(typedSince)
+                    romanCursor?.let { proxy.moveCaret(it - typedSince.length) }
                 } else {
                     render(state)
                 }
@@ -646,14 +655,14 @@ class KhmerInputHandler(
     private fun render(state: KhmerRenderState) {
         lastState = state
         if (state.segmentEditActive) {
-            romanCursor = null
+            moveCaretToRomanEnd()
             showRomanInField(state.segments.joinToString("") { it.input })
         }
         onRender?.invoke(state)
     }
 
-    // Replace the roman in the field with `roman`. Segment Edit Mode and a cursor mid-roman
-    // change the middle of the composition, which the per-key appends and deletes cannot
+    // Replace the roman in the field with `roman`, the app's caret at its end. Segment Edit Mode
+    // changes the middle of the composition, which the per-key appends and deletes cannot
     // express; only the tail after the first difference is rewritten.
     private fun showRomanInField(roman: String) {
         val edit = romanFieldDiff(romanBuffer, roman)
@@ -662,14 +671,29 @@ class KhmerInputHandler(
         romanBuffer = roman
     }
 
-    // Remove the roman letter before the cursor and step the cursor back. False at the start of
-    // the roman, where nothing is deleted.
+    // Remove the roman letter before the cursor (the app's caret sits there) and step the cursor
+    // back. False at the start of the roman, where nothing is deleted.
     private fun deleteBeforeCursor(): Boolean {
         val cursor = romanCursor ?: return false
         if (cursor == 0) return false
-        showRomanInField(romanBuffer.removeRange(cursor - 1, cursor))
+        proxy.deleteBackward()
+        romanBuffer = romanBuffer.removeRange(cursor - 1, cursor)
         romanCursor = cursor - 1
         return true
+    }
+
+    // Remove the whole roman from the field: the letters before the app's caret and after it.
+    private fun deleteRomanInField() {
+        if (romanBuffer.isEmpty()) return
+        val cursor = romanCursor ?: romanBuffer.length
+        proxy.deleteAround(cursor, romanBuffer.length - cursor)
+    }
+
+    // Put the app's caret at the end of the roman and the cursor with it.
+    private fun moveCaretToRomanEnd() {
+        val cursor = romanCursor ?: return
+        proxy.moveCaret(romanBuffer.length - cursor)
+        romanCursor = null
     }
 
     private fun transitionTo(state: KeyboardState) {

@@ -821,6 +821,159 @@ class KhmerInputHandlerBehaviorTest {
         assertEquals(null, handler.romanCursor)
     }
 
+    // ── The app's caret follows the roman cursor ──────────────────────────────
+
+    // The field's text with `|` at the app's caret.
+    private fun fieldWithCaret(textField: InMemoryTextProxy): String =
+        textField.textBeforeCursor + "|" + textField.textAfterCursor
+
+    // The roman the session is composing, or null when nothing composes.
+    private fun composingRoman(handler: KhmerInputHandler): String? {
+        var target: com.khmerime.input.SpellTarget? = null
+        handler.spellTarget { target = it }
+        return target?.roman
+    }
+
+    @Test
+    fun slideWhileComposingMovesTheAppCaret() {
+        val (handler, textField) = makeHandler()
+        type("knhomtouphsar", into = handler)
+
+        repeat(5) { assertTrue(handler.moveCursor(-1)) }
+
+        assertEquals("knhomtou|phsar", fieldWithCaret(textField))
+    }
+
+    @Test
+    fun fixALetterAtTheCaret() {
+        val (handler, textField) = makeHandler()
+        type("knhomtouphsar", into = handler)
+        repeat(5) { handler.moveCursor(-1) }
+
+        handler.sendBackspace()
+        handler.sendChar("v")
+
+        assertEquals("knhomtov|phsar", fieldWithCaret(textField))
+        assertEquals(8, handler.romanCursor)
+    }
+
+    @Test
+    fun spaceMidRomanCommitsTheWholePhrase() {
+        val (handler, textField) = makeHandler()
+        type("knhomtouphsar", into = handler)
+        repeat(5) { handler.moveCursor(-1) }
+        handler.sendBackspace()
+        handler.sendChar("v")
+
+        handler.sendSpace()
+
+        val (reference, referenceField) = makeHandler()
+        type("knhomtovphsar", into = reference)
+        reference.sendSpace()
+        assertEquals(fieldWithCaret(referenceField), fieldWithCaret(textField))
+        assertEquals(referenceField.text + "|", fieldWithCaret(textField))
+    }
+
+    @Test
+    fun returnAndLiteralKeycapMidRomanRemoveTheWholeRoman() {
+        val (handler, textField) = makeHandler()
+        type("abcd", into = handler)
+        repeat(2) { handler.moveCursor(-1) }
+        handler.sendReturn()
+        assertFalse("Return left roman in ${textField.text}", textField.text.any { it in 'a'..'d' })
+
+        val (keycap, keycapField) = makeHandler()
+        type("abcd", into = keycap)
+        repeat(2) { keycap.moveCursor(-1) }
+        keycap.sendLiteralKeycap("។")
+        assertFalse("the keycap left roman in ${keycapField.text}", keycapField.text.any { it in 'a'..'d' })
+        assertTrue(fieldWithCaret(keycapField).endsWith("។|"))
+    }
+
+    @Test
+    fun slideRightBackToTheEndPutsTheCaretAtTheEnd() {
+        val (handler, textField) = makeHandler()
+        type("abcd", into = handler)
+
+        repeat(2) { handler.moveCursor(-1) }
+        repeat(2) { assertTrue(handler.moveCursor(1)) }
+
+        assertEquals("abcd|", fieldWithCaret(textField))
+        assertEquals(null, handler.romanCursor)
+        val ops = textField.ops.size
+        assertFalse(handler.moveCursor(1))
+        assertEquals(ops, textField.ops.size)
+        assertEquals("abcd|", fieldWithCaret(textField))
+    }
+
+    @Test
+    fun ownCaretMoveIsNotAnExternalChange() {
+        val (handler, _) = makeHandler()
+        type("abc", into = handler)
+        handler.moveCursor(-1)
+
+        handler.externalTextDidChange()
+
+        assertEquals("abc", composingRoman(handler))
+        assertEquals(2, handler.romanCursor)
+    }
+
+    @Test
+    fun externalChangeMidRomanStillResets() {
+        val (handler, textField) = makeHandler()
+        type("abc", into = handler)
+        handler.moveCursor(-1)
+
+        textField.clearExternally()
+        handler.externalTextDidChange()
+
+        assertEquals(null, handler.romanCursor)
+        assertEquals(null, composingRoman(handler))
+    }
+
+    @Test
+    fun enMidRomanLeavesTheRomanWithTheCaretAtItsEnd() {
+        val (handler, textField) = makeHandler()
+        type("abc", into = handler)
+        handler.moveCursor(-1)
+
+        handler.toggleEnglish()
+
+        assertEquals("abc|", fieldWithCaret(textField))
+    }
+
+    @Test
+    fun phraseEditFromAMidRomanCaretPutsTheCaretAtTheEnd() {
+        val (handler, textField) = makeHandler()
+        type("khnhomtovkhnhom", into = handler)
+        var lastRendered: KhmerRenderState? = null
+        handler.onRender = { state -> lastRendered = state }
+        repeat(3) { handler.moveCursor(-1) }
+
+        handler.focusSegment(0)
+        handler.focusSegment(0)
+
+        assertTrue("phrase edit is active", lastRendered?.segmentEditActive == true)
+        assertEquals("", textField.textAfterCursor)
+        assertEquals(null, handler.romanCursor)
+    }
+
+    // The next word is typed and slid into before the previous commit lands.
+    @Test
+    fun slideInTheNextWordBeforeTheCommitLandsKeepsTheCaret() {
+        val dispatcher = QueuedTestDispatcher()
+        val (handler, textField) = makeHandler(dispatcher)
+        type("khnhom", into = handler)
+        handler.sendSpace()
+        type("tov", into = handler)
+        assertTrue(handler.moveCursor(-1))
+
+        dispatcher.drain()
+
+        assertEquals("ខ្ញុំ to|v", fieldWithCaret(textField))
+        assertEquals(2, handler.romanCursor)
+    }
+
     @Test
     fun moveAtTheEndOfTheRomanReturnsFalse() {
         val (handler, _) = makeHandler()

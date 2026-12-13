@@ -70,6 +70,12 @@ class InMemoryTextProxy : TextProxy {
         deleteBeforeCaret(count)
     }
 
+    override fun deleteAround(before: Int, after: Int) {
+        ops.add("delAround($before,$after)")
+        buffer.delete(caret, (caret + after).coerceAtMost(buffer.length))
+        deleteBeforeCaret(before)
+    }
+
     private fun deleteBeforeCaret(count: Int) {
         val from = (caret - count).coerceAtLeast(0)
         buffer.delete(from, caret)

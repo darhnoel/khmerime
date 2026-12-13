@@ -16,6 +16,13 @@ interface TextProxy {
         repeat(count) { deleteBackward() }
     }
 
+    // Delete `before` chars before the caret and `after` chars after it. A commit with the caret
+    // inside the roman removes the roman on both sides of it.
+    fun deleteAround(before: Int, after: Int) {
+        moveCaret(after)
+        deleteBackward(before + after)
+    }
+
     val textBeforeCursor: String?
 
     // Text after the caret, or null for proxies that cannot read it. The space-bar slide

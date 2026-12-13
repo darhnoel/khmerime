@@ -25,6 +25,11 @@ class InputConnectionProxy(private val ic: InputConnection) : TextProxy {
         if (count > 0) ic.deleteSurroundingText(count, 0)
     }
 
+    // One IPC removes the roman on both sides of the caret.
+    override fun deleteAround(before: Int, after: Int) {
+        if (before > 0 || after > 0) ic.deleteSurroundingText(before, after)
+    }
+
     override val textBeforeCursor: String?
         get() = ic.getTextBeforeCursor(256, 0)?.toString()
 
