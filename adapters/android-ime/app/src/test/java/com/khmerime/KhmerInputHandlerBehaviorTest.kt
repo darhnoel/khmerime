@@ -1041,6 +1041,37 @@ class KhmerInputHandlerBehaviorTest {
         assertEquals("the phrase is still composing", "khnhomtov", textField.text)
     }
 
+    // ADR-0012: a single word commits on tap. A saved word for the whole composition is a single
+    // word (no segments), even where the roman would otherwise split into several words.
+    @Test
+    fun tappingASavedSingleWordCommitsIt() {
+        val (handler, textField) = makeHandler()
+        var last = KhmerRenderState()
+        handler.onRender = { last = it }
+        handler.setPersonalWords("khnhomtov\tខ្ញុំទៅ\n")
+        type("khnhomtov", into = handler)
+        assertTrue("drawn as one word, not as segments", last.segments.isEmpty())
+
+        handler.focusSegment(0)
+
+        assertFalse("a tap never opens Segment Edit Mode on it", last.segmentEditActive)
+        assertEquals("ខ្ញុំទៅ", textField.text)
+    }
+
+    // A first tap only highlights a segment; ✎ then spells that segment, not the whole phrase.
+    @Test
+    fun spellTargetIsTheSegmentTappedOnce() {
+        val (handler, _) = makeHandler()
+        type("khnhomtov", into = handler)
+        handler.focusSegment(1)
+
+        var target: com.khmerime.input.SpellTarget? = null
+        handler.spellTarget { target = it }
+
+        assertEquals(1, target?.segmentIndex)
+        assertEquals("tov", target?.roman)
+    }
+
     // Session work runs inline; main-thread work waits in a queue until drain(), like a real
     // Looper that has not run yet.
     private class DeferredMainDispatcher : KhmerDispatcher {
