@@ -44,6 +44,11 @@ enum GlassColorSpec {
             : UIColor(red: 210/255, green: 215/255, blue: 225/255, alpha: 245/255)
     }
 
+    // The roman cursor in the strip: brand amber, #E98A4E.
+    static func romanCaretColor() -> UIColor {
+        UIColor(red: 0xE9/255, green: 0x8A/255, blue: 0x4E/255, alpha: 1)
+    }
+
     static func candidateBorderWidth() -> CGFloat { 1.5 }
 
     static func blurRadius(scale: CGFloat) -> CGFloat { 12 * scale }

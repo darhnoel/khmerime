@@ -138,6 +138,17 @@ final class GlassColorSpecTests: XCTestCase {
         XCTAssertGreaterThan(GlassColorSpec.candidateBorderWidth(), 1.0)
     }
 
+    // MARK: - romanCaretColor
+
+    func test_romanCaretColor_isBrandAmber() {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        GlassColorSpec.romanCaretColor().getRed(&r, green: &g, blue: &b, alpha: &a)
+        XCTAssertEqual(r, 0xE9 / 255, accuracy: 0.001)
+        XCTAssertEqual(g, 0x8A / 255, accuracy: 0.001)
+        XCTAssertEqual(b, 0x4E / 255, accuracy: 0.001)
+        XCTAssertEqual(a, 1, accuracy: 0.001)
+    }
+
     // MARK: - Helpers
 
     private func alpha(_ color: UIColor) -> CGFloat {

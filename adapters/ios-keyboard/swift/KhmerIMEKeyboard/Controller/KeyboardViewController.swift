@@ -341,7 +341,7 @@ class KeyboardViewController: UIInputViewController {
                 self?.handler?.selectEnglishSuggestion(word)
             }
         case .composition, .charPickCandidates:
-            rootView?.render(state, romanHint: romanHint, keyboardState: keyboardState)
+            rootView?.render(state, romanHint: romanHint, keyboardState: keyboardState, romanCursor: handler.romanCursor)
         }
     }
 
