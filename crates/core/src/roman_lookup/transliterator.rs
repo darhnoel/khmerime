@@ -212,7 +212,7 @@ impl Transliterator {
     }
 
     #[cfg(not(all(target_arch = "wasm32", feature = "fetch-data")))]
-    fn from_entries_with_config(
+    pub(super) fn from_entries_with_config(
         entries: Vec<Entry>,
         corpus_stats: CorpusStats,
         next_word: NextWordStats,

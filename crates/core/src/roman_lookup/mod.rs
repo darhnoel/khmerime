@@ -22,6 +22,7 @@ mod dictionary_image;
 #[allow(dead_code)]
 mod dictionary_image_format;
 mod legacy_data;
+mod next_word;
 mod normalization;
 mod ranked_lexicon;
 mod search_index;
@@ -35,6 +36,7 @@ pub(crate) use dictionary_image::DictionaryImageView;
 use normalization::map_next_word_context_token;
 use types::*;
 
+pub use next_word::{NEXT_WORD_PAIR_BLOCKLIST, WAYS_TO_START};
 pub use types::{AppliedSuggestion, Entry, LexiconError, Result, SharedTransliteratorData, Transliterator};
 
 pub(crate) use legacy_data::RankedEntryView;
@@ -142,6 +144,112 @@ mod tests {
             config,
         );
         Transliterator { legacy, decoder }
+    }
+
+    #[test]
+    fn next_word_predictions_keep_only_lexicon_words_in_count_order() {
+        let t = transliterator_with_next_word(
+            &[("khnhom", "ខ្ញុំ"), ("tov", "ទៅ"), ("chong", "ចង់")],
+            test_next_word_stats(
+                &[("ខ្ញុំ", 9), ("ទៅ", 5), ("ចង់", 4), ("បាន", 99)],
+                &[("ខ្ញុំ", "ចង់", 7), ("ខ្ញុំ", "ទៅ", 3), ("ខ្ញុំ", "xyz", 50)],
+            ),
+        );
+        assert_eq!(t.next_word_predictions("ខ្ញុំ"), vec!["ចង់", "ទៅ"]);
+    }
+
+    #[test]
+    fn next_word_predictions_never_backfill_unigrams() {
+        let t = transliterator_with_next_word(&[("ban", "បាន")], test_next_word_stats(&[("បាន", 99)], &[]));
+        assert!(t.next_word_predictions("ខ្ញុំ").is_empty());
+    }
+
+    #[test]
+    fn next_word_predictions_drop_blocklisted_pairs() {
+        let t = transliterator_with_next_word(
+            &[("mean", "មាន"), ("vi", "វី"), ("luy", "លុយ")],
+            test_next_word_stats(&[("មាន", 9)], &[("មាន", "វី", 9), ("មាន", "លុយ", 2)]),
+        );
+        assert_eq!(t.next_word_predictions("មាន"), vec!["លុយ"]);
+    }
+
+    #[test]
+    fn next_word_predictions_return_at_most_fifteen() {
+        let targets = (0..20u32)
+            .map(|index| (format!("w{index}"), format!("ក{}", "ា".repeat(index as usize + 1))))
+            .collect::<Vec<_>>();
+        let entries = targets
+            .iter()
+            .map(|(roman, target)| (roman.as_str(), target.as_str()))
+            .collect::<Vec<_>>();
+        let bigrams = targets
+            .iter()
+            .enumerate()
+            .map(|(index, (_, target))| ("ខ្ញុំ", target.as_str(), 100 - index as u32))
+            .collect::<Vec<_>>();
+        let t = transliterator_with_next_word(&entries, test_next_word_stats(&[("ខ្ញុំ", 9)], &bigrams));
+        let predictions = t.next_word_predictions("ខ្ញុំ");
+        assert_eq!(predictions.len(), 15);
+        assert_eq!(predictions[0], targets[0].1);
+    }
+
+    #[test]
+    fn next_word_predictions_map_the_context_token() {
+        let t = transliterator_with_next_word(
+            &[("tov", "ទៅ")],
+            test_next_word_stats(&[], &[("<num>", "ទៅ", 4)]),
+        );
+        assert_eq!(t.next_word_predictions("១២៣"), vec!["ទៅ"]);
+    }
+
+    #[test]
+    fn has_next_word_context_follows_the_mapped_key() {
+        let t = transliterator_with_next_word(
+            &[("tov", "ទៅ")],
+            test_next_word_stats(&[], &[("ខ្ញុំ", "ទៅ", 4), ("<num>", "ទៅ", 1)]),
+        );
+        assert!(t.has_next_word_context("ខ្ញុំ"));
+        assert!(t.has_next_word_context("42"));
+        assert!(!t.has_next_word_context("មាន"));
+    }
+
+    #[test]
+    fn next_word_contexts_by_frequency_orders_by_unigram_count() {
+        let t = transliterator_with_next_word(
+            &[("tov", "ទៅ")],
+            test_next_word_stats(
+                &[("ខ្ញុំ", 9), ("មាន", 20), ("<s>", 500), ("<num>", 300), ("<oth>", 200)],
+                &[
+                    ("<s>", "ខ្ញុំ", 5),
+                    ("<num>", "ទៅ", 5),
+                    ("<oth>", "ទៅ", 5),
+                    ("ខ្ញុំ", "ទៅ", 3),
+                    ("មាន", "ទៅ", 2),
+                ],
+            ),
+        );
+        assert_eq!(t.next_word_contexts_by_frequency(10), vec!["មាន", "ខ្ញុំ"]);
+        assert_eq!(t.next_word_contexts_by_frequency(1), vec!["មាន"]);
+    }
+
+    #[test]
+    fn word_pair_fixture_builds_predictions_from_the_listed_pairs() {
+        let t = Transliterator::from_tsv_str_with_word_pairs(
+            "khnhom\tខ្ញុំ\ntov\tទៅ\n",
+            &[("ខ្ញុំ", "ទៅ", 4), ("ខ្ញុំ", "xyz", 9)],
+            DecoderConfig::default(),
+        )
+        .unwrap();
+        assert_eq!(t.next_word_predictions("ខ្ញុំ"), vec!["ទៅ"]);
+        assert_eq!(t.next_word_contexts_by_frequency(5), vec!["ខ្ញុំ"]);
+    }
+
+    #[test]
+    fn ways_to_start_are_lexicon_words() {
+        let t = Transliterator::from_default_data().unwrap();
+        for word in WAYS_TO_START {
+            assert!(t.has_lexicon_target(word), "{word}");
+        }
     }
 
     #[test]
