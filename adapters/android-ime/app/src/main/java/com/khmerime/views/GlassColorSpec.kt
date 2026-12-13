@@ -44,6 +44,12 @@ object GlassColorSpec {
     fun keyTextColor(isDark: Boolean): Int =
         if (isDark) argb(255, 255, 255, 255) else argb(255, 0, 0, 0)
 
+    // Secondary text: the corner hint on a key, muted against keyTextColor.
+    fun keyHintTextColor(isDark: Boolean): Int =
+        if (isDark) argb(150, 255, 255, 255) else argb(140, 0, 0, 0)
+
+    fun keyHintSizeSp(): Float = 10f
+
     // iOS: letters 17pt; multi-character labels (123, space, En) 13pt.
     fun keyLabelSizeSp(label: String): Float = if (label.length > 1) 13f else 17f
 

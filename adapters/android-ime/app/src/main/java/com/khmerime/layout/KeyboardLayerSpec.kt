@@ -32,6 +32,9 @@ data class KeyboardKey(
     // for the monochrome globe on the next-keyboard key). `label` is kept as the
     // accessibility / key-preview text.
     val iconRes: Int? = null,
+    // Secondary glyph drawn small in the key's top-right corner. A long-press
+    // inserts it in place of `input` (the Khmer top row carries digits).
+    val hint: String? = null,
 )
 
 object KeyboardLayerSpec {
@@ -40,7 +43,7 @@ object KeyboardLayerSpec {
     // Khmer mode (null) keeps ✦ and the capital keycaps.
     fun rows(layer: KeyboardLayer, shift: ShiftState? = null): List<List<KeyboardKey>> = when (layer) {
         KeyboardLayer.Qwerty -> listOf(
-            letters("qwertyuiop", shift),
+            letters("qwertyuiop", shift, hints = if (shift == null) KHMER_DIGITS else null),
             letters("asdfghjkl", shift),
             listOf(sparkleOrShift(shift)) +
                 letters("zxcvbnm", shift) +
@@ -87,10 +90,12 @@ object KeyboardLayerSpec {
         )
     }
 
-    private fun letters(keys: String, shift: ShiftState?): List<KeyboardKey> =
-        keys.map {
+    private val KHMER_DIGITS = listOf("១", "២", "៣", "៤", "៥", "៦", "៧", "៨", "៩", "០")
+
+    private fun letters(keys: String, shift: ShiftState?, hints: List<String>? = null): List<KeyboardKey> =
+        keys.mapIndexed { index, it ->
             val label = if (shift == ShiftState.Off) it.toString() else it.uppercase()
-            KeyboardKey(label, KeyboardKeyAction.Insert, it.toString())
+            KeyboardKey(label, KeyboardKeyAction.Insert, it.toString(), hint = hints?.get(index))
         }
 
     private fun sparkleOrShift(shift: ShiftState?): KeyboardKey = when (shift) {

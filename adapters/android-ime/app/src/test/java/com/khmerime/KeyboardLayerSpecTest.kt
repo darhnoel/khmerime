@@ -152,4 +152,34 @@ class KeyboardLayerSpecTest {
             assertEquals("Backspace in $layer must stay ⌫", "⌫", key?.label)
         }
     }
+
+    @Test
+    fun khmerLayer_topRow_hasDigitHints() {
+        val top = KeyboardLayerSpec.rows(KeyboardLayer.Qwerty)[0]
+        assertEquals(
+            listOf("១", "២", "៣", "៤", "៥", "៦", "៧", "៨", "៩", "០"),
+            top.map { it.hint },
+        )
+    }
+
+    @Test
+    fun englishLayer_hasNoHints() {
+        listOf(ShiftState.Off, ShiftState.Once, ShiftState.Locked).forEach { shift ->
+            val keys = KeyboardLayerSpec.rows(KeyboardLayer.Qwerty, shift).flatten()
+            assertEquals("hints in English $shift", emptyList<String?>(), keys.mapNotNull { it.hint })
+        }
+    }
+
+    @Test
+    fun secondRow_hasNoHints() {
+        val second = KeyboardLayerSpec.rows(KeyboardLayer.Qwerty)[1]
+        assertEquals(emptyList<String?>(), second.mapNotNull { it.hint })
+    }
+
+    @Test
+    fun numericAndSymbolLayers_haveNoHints() {
+        listOf(KeyboardLayer.Numeric, KeyboardLayer.Symbols).forEach { layer ->
+            assertEquals("hints in $layer", emptyList<String?>(), allKeys(layer).mapNotNull { it.hint })
+        }
+    }
 }

@@ -35,6 +35,8 @@ open class GlassKeyView(
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1f }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
 
+    private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
+
     private val rect = RectF()
     private val visualInset = (2 * resources.displayMetrics.density).toInt()
     private val cornerRadius get() = GlassColorSpec.keyCornerRadius((height - visualInset * 2).coerceAtLeast(0).toFloat())
@@ -75,11 +77,21 @@ open class GlassKeyView(
     // Optional long-press (e.g. the globe → system keyboard picker). When it
     // fires, the following ACTION_UP does NOT also invoke the tap.
     var onLongPress: (() -> Unit)? = null
+
+    // Long-press on a key that carries a hint hands the hint to this callback
+    // (the Khmer top row inserts its digit) and shows it in the key preview.
+    var onHintLongPress: ((String) -> Unit)? = null
     private val longPressHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var longPressFired = false
     private val longPressRunnable = Runnable {
         longPressFired = true
-        onLongPress?.invoke()
+        val hint = key.hint
+        if (hint != null && onHintLongPress != null) {
+            onPreviewShow?.invoke(this)
+            onHintLongPress?.invoke(hint)
+        } else {
+            onLongPress?.invoke()
+        }
     }
 
     // Optional horizontal slide (the space bar moving the cursor). Each step is
@@ -118,7 +130,8 @@ open class GlassKeyView(
         return wasSliding
     }
 
-    val previewLabel: String get() = key.label
+    // While a hint long-press is active the preview shows the hint, else the label.
+    val previewLabel: String get() = if (longPressFired) key.hint ?: key.label else key.label
 
     // Redraw with a new keycap in place (English Shift flips letter case and the
     // ⇧/⇪ glyph). The view stays attached, so a finger already down on another
@@ -190,7 +203,23 @@ open class GlassKeyView(
         } else {
             canvas.drawText(key.label, width / 2f, height / 2f - (textPaint.descent() + textPaint.ascent()) / 2f, textPaint)
         }
+        key.hint?.let { drawHint(canvas, it, dark) }
         canvas.restoreToCount(save)
+    }
+
+    // Small muted glyph in the key's top-right corner.
+    private fun drawHint(canvas: Canvas, hint: String, dark: Boolean) {
+        hintPaint.color = GlassColorSpec.keyHintTextColor(dark)
+        hintPaint.textSize = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_SP, GlassColorSpec.keyHintSizeSp(), resources.displayMetrics,
+        )
+        val margin = HINT_MARGIN_DP * density
+        canvas.drawText(
+            hint,
+            width - visualInset - margin,
+            visualInset + margin - hintPaint.ascent(),
+            hintPaint,
+        )
     }
 
     // Draw an icon key: the drawable centered at ~50% of the key height, tinted
@@ -215,10 +244,14 @@ open class GlassKeyView(
                 performKeyPressHaptic()
                 isHeld = true
                 animator.press()
+                longPressFired = false
                 onPreviewShow?.invoke(this)
-                if (onLongPress != null) {
-                    longPressFired = false
-                    longPressHandler.postDelayed(longPressRunnable, LONG_PRESS_MS)
+                val hinted = key.hint != null && onHintLongPress != null
+                if (hinted || onLongPress != null) {
+                    longPressHandler.postDelayed(
+                        longPressRunnable,
+                        if (hinted) HINT_LONG_PRESS_MS else LONG_PRESS_MS,
+                    )
                 }
                 return true
             }
@@ -257,6 +290,8 @@ open class GlassKeyView(
 
     private companion object {
         const val LONG_PRESS_MS = 500L // match iOS GlobeKeyButton.longPressDuration
+        const val HINT_LONG_PRESS_MS = 350L // a hinted letter key inserts its hint sooner than the globe's picker
+        const val HINT_MARGIN_DP = 4f
         const val SLIDE_DEAD_ZONE_DP = 12f
         const val SLIDE_STEP_DP = 10f
         const val SLIDE_LABEL = "◀ ▶"
