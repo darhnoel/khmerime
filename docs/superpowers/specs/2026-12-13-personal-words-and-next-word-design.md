@@ -164,7 +164,10 @@ Reached from the settings row ពាក្យរក្សាទុក, which sho
 - **+** in the header adds a blank row at the top.
 - Tap a row to edit it in place, with Delete and Done. The Khmer field uses the same
   spelling keyboard.
-- Swipe left to delete; a quiet "deleted · Undo" line follows.
+- Swipe left, or Delete in the edit card, to delete. Every delete first asks in a confirm
+  box: title «លុបពាក្យនេះ?», the word as the message (Khmer and roman, `មីលី · meyli`), and
+  the buttons «លុប» (red, deletes) and «បោះបង់» (keeps the word; dismissing the box does
+  the same). The confirm box is the one safety step.
 - Empty state, one line: "While typing, tap ✎ to save a word the keyboard spells
   wrong."
 - From about 30 words: an always-visible search field with the count ("512", "4 of
@@ -314,5 +317,5 @@ Build Part 1 (items 1, 3, 4, 5, 6) first, then Part 2. Each part gets its own pl
    which keeps it distinct from the desktop Ignore List's ពាក្យផ្ទាល់ខ្លួន. The save-failed
    message is មិនអាចរក្សាទុកបាន.
 2. Khmer wording for every new label: Save, ✕ hint, Forget, "X forgotten · Undo",
-   "deleted · Undo", the empty-state line, search placeholder, Export, confirmation
-   text for clearing history.
+   the delete confirm box (decided: «លុបពាក្យនេះ?», «លុប», «បោះបង់»), the empty-state
+   line, search placeholder, Export, confirmation text for clearing history.

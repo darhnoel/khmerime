@@ -28,6 +28,21 @@
 
     <style name="Theme.Khmerime.Welcome" parent="Theme.Khmerime.Dashboard" />
 
+    <!-- The saved-words delete confirm box: the app's dark ink and ivory, បោះបង់ in amber and
+         លុប in the edit card's red. Applied over ThemeOverlay.MaterialComponents.Dark. -->
+    <style name="ThemeOverlay.Khmerime.DeleteDialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
+        <item name="colorSurface">#231D2A</item>
+        <item name="colorOnSurface">@color/brand_ivory</item>
+        <item name="colorPrimary">@color/brand_amber</item>
+        <item name="android:textColorPrimary">@color/brand_ivory</item>
+        <item name="elevationOverlayEnabled">false</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.Khmerime.DeleteDialog.Delete</item>
+    </style>
+
+    <style name="Widget.Khmerime.DeleteDialog.Delete" parent="Widget.MaterialComponents.Button.TextButton.Dialog">
+        <item name="android:textColor">#E8706A</item>
+    </style>
+
     <style name="KeyButton" parent="Widget.AppCompat.Button">
         <item name="android:background">#FFFFFF</item>
         <item name="android:textColor">#111827</item>

@@ -30,10 +30,10 @@
 | Key | Khmer | Where |
 |---|---|---|
 | save | រក្សាទុក | spell strip, list row |
-| delete | លុប | list row editing |
+| delete | លុប | list row editing, swipe action, delete confirm button |
 | done | រួចរាល់ | list row editing |
-| undo | មិនធ្វើវិញ | after delete |
-| deleted | បានលុប | after delete |
+| delete_title | លុបពាក្យនេះ? | delete confirm title |
+| cancel | បោះបង់ | delete confirm, keeps the word |
 | export | នាំចេញ | ⋯ menu |
 | search | ស្វែងរក | list search placeholder |
 | empty | ពេលវាយ ចុច ✎ ដើម្បីរក្សាទុកពាក្យដែលក្ដារចុចសរសេរខុស | empty list |
@@ -300,12 +300,12 @@ Behaviour: identical to Task 6. Spell mode is a new `KeyboardState.spell`; `Keyb
 - Consumes: Task 6 `PersonalWordsStore`; Task 4 `KhmerSpellEditor` (Khmer field editing reuses `SpellStripView` + `SpellKeyAreaView` as an in-app panel; the field has `showSoftInputOnFocus = false`).
 - Produces: `object SavedWordsFilter { fun visible(words: List<PersonalWord>, query: String): List<Match> }` where `data class Match(val word: PersonalWord, val romanRange: IntRange?, val khmerRange: IntRange?)`; newest first; query matched case-insensitively against roman, and as a substring against Khmer; `const val SEARCH_THRESHOLD = 30`.
 
-Behaviour (spec, Saved-words list): one line per word (Khmer left, roman muted right), newest first, no dividers/arrows/FAB; **+** in the header adds a blank row at the top in edit state; tap a row → edit in place with Delete and Done; swipe left deletes and shows `deleted · undo` for 4 s; empty state shows the `empty` line; at ≥ 30 words a thin scroll thumb shows and the search field is always visible with the count (`512`, `4 of 512` shown as `4 / 512`); ⋯ menu has Export only (share sheet, the file as-is, name `khmerime-words.tsv`). Two spellings of one roman stay separate rows. Done with an empty roman or empty Khmer is disabled.
+Behaviour (spec, Saved-words list): one line per word (Khmer left, roman muted right), newest first, no dividers/arrows/FAB; **+** in the header adds a blank row at the top in edit state; tap a row → edit in place with Delete and Done; swipe left or Delete opens a confirm box (`delete_title`, the word as `មីលី · meyli`, `delete` in red, `cancel`) and only `delete` there removes the word; empty state shows the `empty` line; at ≥ 30 words a thin scroll thumb shows and the search field is always visible with the count (`512`, `4 of 512` shown as `4 / 512`); ⋯ menu has Export only (share sheet, the file as-is, name `khmerime-words.tsv`). Two spellings of one roman stay separate rows. Done with an empty roman or empty Khmer is disabled.
 
 - [ ] **Step 1: Write failing tests:** `SavedWordsFilterTest` — `newestFirst`, `matchesRomanIgnoringCase` (`MEY` finds `meyli`, range 0..2), `matchesKhmerSubstring` (`លិ` finds `ម៉ីលិ`), `emptyQueryReturnsAll`.
 - [ ] **Step 2: Run** `make platform-test-android` — Expected: FAIL.
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** tests — Expected: PASS. On the emulator: add, edit, delete+undo, search with a 40-word file, Export; then switch to the keyboard and confirm an edited word is ★ on the next keyboard open. Screenshots for the owner.
+- [ ] **Step 4: Run** tests — Expected: PASS. On the emulator: add, edit, delete (confirm, then cancel and delete), search with a 40-word file, Export; then switch to the keyboard and confirm an edited word is ★ on the next keyboard open. Screenshots for the owner.
 - [ ] **Step 5: Commit** `feat(android): saved words screen`
 
 ### Task 9: iOS saved-words screen
@@ -319,7 +319,7 @@ Behaviour (spec, Saved-words list): one line per word (Khmer left, roman muted r
 - Consumes: Task 7 store and spell views; Task 5 `KhmerSpellEditor`.
 - Produces: `enum SavedWordsFilter { static func visible(_ words: [IosPersonalWord], query: String) -> [SavedWordMatch] }` with the same rules and threshold as Task 8.
 
-Behaviour: same as Task 8, with swipe-to-delete via `UITableView` trailing actions and Export via `UIActivityViewController`.
+Behaviour: same as Task 8, with swipe-to-delete via `UITableView` trailing actions (the action asks in a `UIAlertController`; a full swipe stops at the action) and Export via `UIActivityViewController`.
 
 - [ ] **Step 1: Size check first.** Build the app target Release before and after linking the xcframework; record the app binary size delta. **If it grows by more than 5 MB, stop and ask the owner** (fallback options: a separate tiny xcframework for `khmerime_spell`, or editing the Khmer field with the system keyboard).
 - [ ] **Step 2: Write failing tests:** the four filter tests from Task 8.

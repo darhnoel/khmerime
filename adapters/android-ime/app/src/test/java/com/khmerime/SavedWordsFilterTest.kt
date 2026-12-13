@@ -116,6 +116,13 @@ class SavedWordsFilterTest {
         assertFalse(SavedWordsFilter.canSave("meyli", "\u200B \u00A0"))
     }
 
+    // The delete confirm box names the word: the Khmer, a middle dot, the roman.
+    @Test
+    fun deleteMessageShowsKhmerThenRoman() {
+        assertEquals("\u1798\u17B8\u179B\u17B8 \u00B7 meyli", SavedWordsFilter.deleteMessage(PersonalWord("meyli", "\u1798\u17B8\u179B\u17B8")))
+        assertEquals("\u179F\u17D2\u179A\u17B8\u1793\u17B6\u1784 \u00B7 SreyNeang", SavedWordsFilter.deleteMessage(PersonalWord("SreyNeang", "\u179F\u17D2\u179A\u17B8\u1793\u17B6\u1784")))
+    }
+
     @Test
     fun thumbFollowsTheScroll() {
         // 1000 px of content, 250 visible, 200 px track: thumb 50 px.

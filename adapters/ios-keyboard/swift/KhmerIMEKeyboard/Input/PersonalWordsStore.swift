@@ -85,16 +85,6 @@ final class PersonalWordsStore {
         try save(try read().filter { $0 != word })
     }
 
-    // Puts a word back at `index` in the file (Undo after a delete); past the end it goes last.
-    // Nothing changes when the pair is already there.
-    @discardableResult
-    func insert(_ word: PersonalWord, at index: Int) throws -> [PersonalWord] {
-        var words = try read()
-        if words.contains(word) { return words }
-        words.insert(word, at: min(max(index, 0), words.count))
-        return try save(words)
-    }
-
     // Edits a word where it stands in the list. Editing it into a pair that is already saved
     // keeps one copy (the first).
     @discardableResult

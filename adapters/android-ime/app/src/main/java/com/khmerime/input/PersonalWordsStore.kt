@@ -44,14 +44,6 @@ class PersonalWordsStore(
         write(load().filterNot { it == word })
     }
 
-    // Puts a word back at `index` (clamped to the end), for Undo after a delete. A pair that is
-    // already there stays where it is.
-    fun insert(index: Int, word: PersonalWord) {
-        val words = load()
-        if (word in words) return
-        write(words.toMutableList().apply { add(index.coerceIn(0, size), word) })
-    }
-
     // Edits a word where it stands in the list. Editing it into a pair that is already saved
     // keeps one copy.
     fun replace(old: PersonalWord, new: PersonalWord) {

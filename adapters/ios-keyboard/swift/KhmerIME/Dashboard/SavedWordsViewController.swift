@@ -4,12 +4,12 @@ import UIKit
 // ========================
 // The saved personal words, from Settings › ពាក្យរក្សាទុក. One line per word, newest first.
 // + adds a blank row at the top; tapping a row edits it in place (the Khmer with the spelling
-// keyboard as the field's input view, the roman with the phone's keyboard); swipe left deletes,
-// with Undo for 4 s; from 30 words a search field with the count shows; ⋯ › Export shares the
-// file. Every change is written to personal_words.tsv in the App Group container at once
-// (PersonalWordsStore, which reads the file before each write); the keyboard picks it up the
-// next time it opens. A delete is written straight away and Undo puts the word back where it
-// stood. A write that fails leaves the screen as it was and shows មិនអាចរក្សាទុកបាន.
+// keyboard as the field's input view, the roman with the phone's keyboard); the swipe action
+// លុប or the edit card's លុប asks «លុបពាក្យនេះ?» with the word, and only លុប there deletes;
+// from 30 words a search field with the count shows; ⋯ › Export shares the file. Every change
+// is written to personal_words.tsv in the App Group container at once (PersonalWordsStore,
+// which reads the file before each write); the keyboard picks it up the next time it opens. A
+// write that fails leaves the screen as it was and shows មិនអាចរក្សាទុកបាន.
 // Mirrors the Android SavedWordsActivity.
 
 final class SavedWordsViewController: UIViewController {
@@ -33,9 +33,6 @@ final class SavedWordsViewController: UIViewController {
     }
     private var draft: Draft?
 
-    // The last delete, until its Undo window ends: the word and where it stood in the file.
-    private var undo: (word: PersonalWord, index: Int)?
-    private var endUndo: DispatchWorkItem?
     private var endMessage: DispatchWorkItem?
 
     // The spelling editor while the Khmer field is being edited; `before` is the Khmer it opened
@@ -59,7 +56,6 @@ final class SavedWordsViewController: UIViewController {
     private let searchField = UITextField()
     private let countLabel = UILabel()
     private let emptyLabel = UILabel()
-    private let undoBar = UIStackView()
     private let messageLabel = PaddedLabel()
     private var searchHeight: NSLayoutConstraint!
 
@@ -122,7 +118,6 @@ final class SavedWordsViewController: UIViewController {
         return panel
     }()
 
-    private static let undoSeconds: TimeInterval = 4
     private static let exportFolderPrefix = "export-"
     private static let dimmed: CGFloat = 0.35
 
@@ -137,7 +132,7 @@ final class SavedWordsViewController: UIViewController {
         styleNavigationBar()
         buildSearch()
         buildList()
-        buildEmptyAndBars()
+        buildEmptyAndMessage()
         layout()
     }
 
@@ -230,30 +225,12 @@ final class SavedWordsViewController: UIViewController {
         tableView.register(SavedWordEditCell.self, forCellReuseIdentifier: SavedWordEditCell.reuseID)
     }
 
-    private func buildEmptyAndBars() {
+    private func buildEmptyAndMessage() {
         emptyLabel.text = String(localized: "savedWords.empty")
         emptyLabel.textColor = Brand.ivoryDim
         emptyLabel.font = .systemFont(ofSize: 17)
         emptyLabel.numberOfLines = 0
         emptyLabel.textAlignment = .center
-
-        let deleted = UILabel()
-        deleted.text = String(localized: "savedWords.deleted")
-        deleted.textColor = Brand.ivoryDim
-        deleted.font = .systemFont(ofSize: 15)
-        let dot = UILabel()
-        dot.text = "·"
-        dot.textColor = Brand.ivoryDim
-        let undoButton = UIButton(type: .system)
-        undoButton.setTitle(String(localized: "savedWords.undo"), for: .normal)
-        undoButton.setTitleColor(Brand.amber, for: .normal)
-        undoButton.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
-        undoButton.addTarget(self, action: #selector(undoTapped), for: .touchUpInside)
-        for view in [deleted, dot, undoButton] { undoBar.addArrangedSubview(view) }
-        undoBar.axis = .horizontal
-        undoBar.spacing = 8
-        undoBar.alignment = .center
-        undoBar.isHidden = true
 
         messageLabel.text = String(localized: "savedWords.saveFailed")
         messageLabel.textColor = Brand.ivory
@@ -265,7 +242,7 @@ final class SavedWordsViewController: UIViewController {
     }
 
     private func layout() {
-        for view in [searchBox, tableView, emptyLabel, undoBar, messageLabel] as [UIView] {
+        for view in [searchBox, tableView, emptyLabel, messageLabel] as [UIView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             self.view.addSubview(view)
         }
@@ -287,9 +264,6 @@ final class SavedWordsViewController: UIViewController {
             emptyLabel.centerYAnchor.constraint(equalTo: safe.centerYAnchor),
             emptyLabel.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 40),
             emptyLabel.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -40),
-
-            undoBar.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            undoBar.bottomAnchor.constraint(equalTo: keyboard.topAnchor, constant: -20),
 
             messageLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             messageLabel.bottomAnchor.constraint(equalTo: keyboard.topAnchor, constant: -64),
@@ -385,16 +359,24 @@ final class SavedWordsViewController: UIViewController {
         stopEditing()
     }
 
+    // The edit card's លុប. A word added with + and never saved just closes; a saved word asks
+    // first, and the edit stays open on បោះបង់.
     private func deleteFromCard() {
         guard let original = draft?.original else { stopEditing(); return }
-        spelling = nil
-        view.endEditing(true)
-        if delete(original) { stopEditing() }
+        confirmDelete(original) { [weak self] deleted in
+            if deleted { self?.stopEditing() }
+        }
     }
 
     // MARK: - Spelling (the Khmer field)
 
+    // A spelling still open (the field coming back after the delete confirm box) carries on as it
+    // was, so ✕ still puts back the Khmer the edit opened on.
     private func openSpelling() {
+        if let spell = spelling {
+            showSpelling(spell)
+            return
+        }
         let initial = draft?.khmer ?? ""
         let spell = Spelling(initial: initial)
         spelling = spell
@@ -448,14 +430,29 @@ final class SavedWordsViewController: UIViewController {
         editCell?.setDoneEnabled(SavedWordsFilter.canSave(roman: draft.roman, khmer: draft.khmer))
     }
 
-    // MARK: - Delete and Undo
+    // MARK: - Delete
 
-    // Writes the delete now and offers Undo; false (and a message) when it could not be saved.
+    // Asks «លុបពាក្យនេះ?» with the word («មីលី · meyli»). Only លុប deletes; `completion` gets
+    // true once the word is gone, false on បោះបង់ or a write that failed.
+    private func confirmDelete(_ word: PersonalWord, completion: @escaping (Bool) -> Void) {
+        let alert = UIAlertController(
+            title: String(localized: "savedWords.deleteTitle"),
+            message: SavedWordsFilter.deleteMessage(word),
+            preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: String(localized: "savedWords.cancel"), style: .cancel) { _ in
+            completion(false)
+        })
+        alert.addAction(UIAlertAction(title: String(localized: "savedWords.delete"), style: .destructive) { [weak self] _ in
+            completion(self?.delete(word) ?? false)
+        })
+        present(alert, animated: true)
+    }
+
+    // Writes the delete; false (and a message) when it could not be saved.
     @discardableResult
     private func delete(_ word: PersonalWord) -> Bool {
         guard let store else { showFailure(); return false }
-        // Where the word stands in the file now, for Undo: read fresh, not from the screen.
-        let index = store.load().firstIndex(of: word)
         do {
             try store.remove(word)
         } catch {
@@ -464,40 +461,8 @@ final class SavedWordsViewController: UIViewController {
             return false
         }
         words = store.load()
-        if let index {
-            undo = (word, index)
-            showUndo()
-        }
         render()
         return true
-    }
-
-    @objc private func undoTapped() {
-        guard let undo, let store else { return }
-        do {
-            try store.insert(undo.word, at: undo.index)
-        } catch {
-            showFailure()
-            return
-        }
-        words = store.load()
-        hideUndo()
-        render()
-    }
-
-    private func showUndo() {
-        endUndo?.cancel()
-        undoBar.isHidden = false
-        let end = DispatchWorkItem { [weak self] in self?.hideUndo() }
-        endUndo = end
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.undoSeconds, execute: end)
-    }
-
-    private func hideUndo() {
-        endUndo?.cancel()
-        endUndo = nil
-        undo = nil
-        undoBar.isHidden = true
     }
 
     private func showFailure() {
@@ -585,18 +550,20 @@ extension SavedWordsViewController: UITableViewDataSource, UITableViewDelegate {
         !isEditing(rows[indexPath.row])
     }
 
-    // Swipe left deletes; off while a row is being edited.
+    // Swipe left shows លុប, which asks before it deletes; off while a row is being edited. A full
+    // swipe stops at the action, so every delete goes through the confirm. On បោះបង់ the row
+    // slides back (completion false).
     func tableView(
         _ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath
     ) -> UISwipeActionsConfiguration? {
         guard draft == nil, let word = rows[indexPath.row]?.word else { return nil }
         let action = UIContextualAction(style: .destructive, title: String(localized: "savedWords.delete")) {
             [weak self] _, _, completion in
-            completion(true)
-            DispatchQueue.main.async { self?.delete(word) }
+            guard let self else { completion(false); return }
+            self.confirmDelete(word, completion: completion)
         }
         let configuration = UISwipeActionsConfiguration(actions: [action])
-        configuration.performsFirstActionWithFullSwipe = true
+        configuration.performsFirstActionWithFullSwipe = false
         return configuration
     }
 }
@@ -611,8 +578,9 @@ extension SavedWordsViewController: UITextFieldDelegate {
     }
 
     func textFieldDidEndEditing(_ textField: UITextField) {
-        // Leaving the Khmer field keeps the spelling (✕ is the way back).
-        if textField === editCell?.khmerField { spelling = nil }
+        // Leaving the Khmer field keeps the spelling (✕ is the way back). The delete confirm box
+        // takes the field away only while it shows; the spelling stays open for its return.
+        if textField === editCell?.khmerField, presentedViewController == nil { spelling = nil }
     }
 
     // Taps in the Khmer field move the spelling cursor.

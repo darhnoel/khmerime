@@ -97,30 +97,6 @@ class PersonalWordsStoreTest {
     }
 
     @Test
-    fun insertPutsAWordBackWhereItWas() {
-        val store = store()
-        store.add("a", "ក")
-        store.add("b", "ខ")
-        store.add("c", "គ")
-        store.remove(PersonalWord("b", "ខ"))
-
-        store.insert(1, PersonalWord("b", "ខ"))
-
-        assertEquals(listOf("a", "b", "c"), store.load().map { it.roman })
-    }
-
-    @Test
-    fun insertPastTheEndAppendsAndSkipsAPairAlreadyThere() {
-        val store = store()
-        store.add("a", "ក")
-
-        store.insert(5, PersonalWord("b", "ខ"))
-        store.insert(0, PersonalWord("b", "ខ"))
-
-        assertEquals(listOf("a", "b"), store.load().map { it.roman })
-    }
-
-    @Test
     fun replaceOntoAnExistingPairKeepsOneCopy() {
         val store = store()
         store.add("a", "ក")
