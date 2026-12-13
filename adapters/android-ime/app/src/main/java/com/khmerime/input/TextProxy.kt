@@ -18,6 +18,13 @@ interface TextProxy {
 
     val textBeforeCursor: String?
 
+    // Text after the caret, or null for proxies that cannot read it. The space-bar slide
+    // needs it to step the caret right.
+    val textAfterCursor: String? get() = null
+
+    // Move the caret `offset` UTF-16 units (negative = left). Default no-op.
+    fun moveCaret(offset: Int) {}
+
     // Non-null when the host field has a non-empty selection. Backspace (and any
     // char insert) must replace the whole selection, not delete a single char —
     // deleteSurroundingText(1,0) does not touch a selection. Default null keeps

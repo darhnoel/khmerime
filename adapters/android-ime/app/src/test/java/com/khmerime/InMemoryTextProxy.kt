@@ -21,7 +21,19 @@ class InMemoryTextProxy : TextProxy {
     var enterKeyCount: Int = 0
         private set
 
-    override val textBeforeCursor: String get() = buffer.toString()
+    // Caret as a UTF-16 index into the text; edits happen here. Follows the end of the text
+    // until moveCaret moves it.
+    var caret: Int = 0
+        private set
+
+    override val textBeforeCursor: String get() = buffer.substring(0, caret)
+
+    override val textAfterCursor: String get() = buffer.substring(caret)
+
+    override fun moveCaret(offset: Int) {
+        ops.add("moveCaret($offset)")
+        caret = (caret + offset).coerceIn(0, buffer.length)
+    }
 
     // Test-only selection model: setSelection(s) marks `s` as the trailing
     // selected region of the field; deleteSelection() removes it.
@@ -33,7 +45,10 @@ class InMemoryTextProxy : TextProxy {
     override fun deleteSelection() {
         val s = selection ?: return
         val at = buffer.lastIndexOf(s)
-        if (at >= 0) buffer.delete(at, at + s.length)
+        if (at >= 0) {
+            buffer.delete(at, at + s.length)
+            caret = at
+        }
         selection = null
     }
 
@@ -41,23 +56,31 @@ class InMemoryTextProxy : TextProxy {
         ops.add("insert($text)")
         // Inserting over a selection replaces it (real IME behavior).
         deleteSelection()
-        buffer.append(text)
+        buffer.insert(caret, text)
+        caret += text.length
     }
 
     override fun deleteBackward() {
         ops.add("delBack")
-        if (buffer.isNotEmpty()) buffer.deleteCharAt(buffer.length - 1)
+        deleteBeforeCaret(1)
     }
 
     override fun deleteBackward(count: Int) {
         ops.add("delBack($count)")
-        repeat(count) { if (buffer.isNotEmpty()) buffer.deleteCharAt(buffer.length - 1) }
+        deleteBeforeCaret(count)
+    }
+
+    private fun deleteBeforeCaret(count: Int) {
+        val from = (caret - count).coerceAtLeast(0)
+        buffer.delete(from, caret)
+        caret = from
     }
 
     // Test-only: simulate the host clearing the field outside the keyboard
     // (search-box ✖, select-all + delete). The keyboard is not told via a key.
     fun clearExternally() {
         buffer.setLength(0)
+        caret = 0
         selection = null
     }
 

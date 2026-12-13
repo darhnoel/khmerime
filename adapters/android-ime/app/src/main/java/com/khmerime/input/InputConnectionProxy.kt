@@ -1,6 +1,7 @@
 package com.khmerime.input
 
 import android.view.KeyEvent
+import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 
 // InputConnectionProxy
@@ -26,6 +27,23 @@ class InputConnectionProxy(private val ic: InputConnection) : TextProxy {
 
     override val textBeforeCursor: String?
         get() = ic.getTextBeforeCursor(256, 0)?.toString()
+
+    override val textAfterCursor: String?
+        get() = ic.getTextAfterCursor(256, 0)?.toString()
+
+    // Absolute caret from the field's extracted text, then setSelection. A field that hides its
+    // extracted text gets one DPAD key instead; the field then moves by its own cluster rule.
+    override fun moveCaret(offset: Int) {
+        val extracted = ic.getExtractedText(ExtractedTextRequest(), 0)
+        if (extracted != null) {
+            val caret = (extracted.startOffset + extracted.selectionStart + offset).coerceAtLeast(0)
+            ic.setSelection(caret, caret)
+            return
+        }
+        val key = if (offset < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
+    }
 
     // Non-null only when a non-empty selection exists. getSelectedText returns the
     // selected span (or null/empty when the cursor is collapsed).

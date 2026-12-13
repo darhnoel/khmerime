@@ -689,6 +689,58 @@ class KhmerInputHandlerBehaviorTest {
         assertFalse(handler.moveCursor(1))
     }
 
+    // ── Slide with nothing composed ───────────────────────────────────────────
+
+    @Test
+    fun slideWithNothingComposedMovesTheCaretOneCluster() {
+        val (handler, textField) = makeHandler()
+        textField.insertText("ខ្ញុំទៅ")
+
+        assertTrue(handler.moveCursor(-1))
+        assertEquals("ខ្ញុំ", textField.textBeforeCursor)
+        assertTrue(handler.moveCursor(-1))
+        assertEquals(0, textField.caret)
+        assertFalse(handler.moveCursor(-1))
+        assertTrue(handler.moveCursor(1))
+        assertEquals("ខ្ញុំ", textField.textBeforeCursor)
+    }
+
+    @Test
+    fun slideAfterSpaceKeepsTheUsersSpace() {
+        val (handler, textField) = makeHandler()
+        type("knhom", into = handler)
+        handler.sendSpace()
+
+        handler.moveCursor(-1)
+        handler.moveCursor(1)
+        handler.sendReturn()
+
+        assertTrue(textField.text.endsWith(" \n"))
+    }
+
+    @Test
+    fun slideInEnglishModeMovesTheCaret() {
+        val (handler, textField) = makeHandler()
+        handler.toggleEnglish()
+        type("ab", into = handler)
+
+        assertTrue(handler.moveCursor(-1))
+        assertEquals("a", textField.textBeforeCursor)
+    }
+
+    @Test
+    fun slideInPanelDoesNothing() {
+        val (handler, textField) = makeHandler()
+        textField.insertText("ក")
+        handler.togglePanel()
+
+        assertFalse(handler.moveCursor(-1))
+        assertEquals("ក", textField.textBeforeCursor)
+
+        type("ab", into = handler)
+        assertFalse(handler.moveCursor(-1))
+    }
+
     // ── Segment editing ───────────────────────────────────────────────────────
 
     @Test

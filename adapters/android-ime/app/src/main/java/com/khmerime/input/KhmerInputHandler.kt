@@ -461,14 +461,17 @@ class KhmerInputHandler(
 
     // ── Roman cursor ──────────────────────────────────────────────────────────
 
-    // One step of the space-bar slide: move the cursor `direction` chars (-1 left, +1 right)
-    // inside the roman being composed. Returns whether it moved; false at an end, in Segment
-    // Edit Mode, and (until the app caret is wired) when nothing is composed.
+    // One step of the space-bar slide (-1 left, +1 right). While composing it moves the cursor
+    // inside the roman; with nothing composed (English Mode included) it moves the app's caret
+    // one Khmer cluster. Returns whether it moved: false at an end, in Segment Edit Mode, and
+    // in the Panel and Suggest Character states.
     fun moveCursor(direction: Int): Boolean {
-        val composing = romanBuffer.isNotEmpty() &&
-            (keyboardState == KeyboardState.Qwerty || keyboardState == KeyboardState.Panel) &&
-            lastState?.segmentEditActive != true
-        if (!composing) return false
+        if (keyboardState != KeyboardState.Qwerty && keyboardState != KeyboardState.English) return false
+        return if (romanBuffer.isEmpty()) moveAppCaret(direction) else moveRomanCursor(direction)
+    }
+
+    private fun moveRomanCursor(direction: Int): Boolean {
+        if (lastState?.segmentEditActive == true) return false
         // Same clamp rule as the session; null stands for the end.
         val from = romanCursor ?: romanBuffer.length
         val to = (from + direction).coerceIn(0, romanBuffer.length)
@@ -477,6 +480,20 @@ class KhmerInputHandler(
         // A move changes no candidates, so the session's reply is not rendered.
         dispatcher.onSession { session.moveRomanCursor(direction) }
         if (decodePending) onPendingDecode?.invoke(romanBuffer) else rerender()
+        return true
+    }
+
+    private fun moveAppCaret(direction: Int): Boolean {
+        val step = if (direction < 0) {
+            KhmerCaretStep.left(proxy.textBeforeCursor ?: "")
+        } else {
+            KhmerCaretStep.right(proxy.textAfterCursor ?: "")
+        }
+        if (step == 0) return false
+        proxy.moveCaret(if (direction < 0) -step else step)
+        // The caret left the end of the text, so Return must not strip the user's space.
+        trailingSpace = false
+        refreshEnglishSuggestions()
         return true
     }
 
