@@ -18,6 +18,8 @@ final class MockTextProxy: TextProxy {
         didSet { if let caret = caretUTF16, caret > text.utf16.count { caretUTF16 = nil } }
     }
     var autoSpaceAfterInsert = false
+    // False stands for a password or one-time-code field.
+    var allowsLearning = true
     // Device behaviour: documentContextBeforeInput lags one edit behind the
     // keyboard's own insert/delete (it is fresh again by textDidChange()).
     var contextLags = false

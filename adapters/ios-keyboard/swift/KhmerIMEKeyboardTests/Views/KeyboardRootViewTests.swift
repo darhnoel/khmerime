@@ -86,6 +86,95 @@ final class KeyboardRootViewTests: XCTestCase {
         XCTAssertEqual(fixture.candidateRowView.quickAccessItems, QuickAccessSpec.marks)
     }
 
+    // The idle Khmer strip shows the next-word row's words in place of the digits; a tap
+    // accepts the word.
+    func test_showQuickAccess_wordsContent_showsTheWordsAndKeepsTheMarks() {
+        let fixture = makeRootView()
+        let items = [IosNextWordItem(text: "ខ្ញុំ", learned: false), IosNextWordItem(text: "ទៅ", learned: true)]
+        var accepted: [String] = []
+
+        fixture.rootView.showQuickAccess(
+            charPickOnly: false, content: .words(items), onWordTapped: { accepted.append($0) }
+        ) { _ in }
+
+        XCTAssertEqual(fixture.stripView.idleWords, items)
+        XCTAssertEqual(fixture.stripView.quickAccessItems, [])
+        XCTAssertEqual(fixture.candidateRowView.quickAccessItems, QuickAccessSpec.marks)
+        fixture.stripView.idleWordTap?("ទៅ")
+        XCTAssertEqual(accepted, ["ទៅ"])
+    }
+
+    func test_showQuickAccess_digitsContent_showsTheDigits() {
+        let fixture = makeRootView()
+
+        fixture.rootView.showQuickAccess(charPickOnly: false, content: .digits, onWordTapped: { _ in }) { _ in }
+
+        XCTAssertEqual(fixture.stripView.quickAccessItems, QuickAccessSpec.digits)
+        XCTAssertNil(fixture.stripView.idleWords)
+    }
+
+    // A long-press on a learned chip reaches onForgetRequest with the chip's frame in root space.
+    func test_learnedWordLongPress_forwardsForgetRequestInRootSpace() {
+        let fixture = makeRootView()
+        fixture.rootView.frame = CGRect(x: 0, y: 0, width: 390, height: 300)
+        fixture.rootView.setChromeRows(.stripAndCandidate)
+        fixture.rootView.layoutIfNeeded()
+        let item = IosNextWordItem(text: "ទៅ", learned: true)
+        var requests: [(IosNextWordItem, CGRect)] = []
+        fixture.rootView.onForgetRequest = { requests.append(($0, $1)) }
+        fixture.rootView.showQuickAccess(charPickOnly: false, content: .words([item]), onWordTapped: { _ in }) { _ in }
+
+        let chipFrame = CGRect(x: 10, y: 5, width: 60, height: 40)
+        fixture.stripView.idleWordLongPress?(item, chipFrame)
+
+        XCTAssertEqual(requests.map(\.0), [item])
+        XCTAssertEqual(requests.first?.1, fixture.stripView.convert(chipFrame, to: fixture.rootView))
+    }
+
+    // A long-press on a ★ chip reaches onSavedForgetRequest with the chip's frame in root space.
+    func test_savedWordLongPress_forwardsSavedForgetRequestInRootSpace() {
+        let fixture = makeRootView()
+        fixture.rootView.frame = CGRect(x: 0, y: 0, width: 390, height: 300)
+        fixture.rootView.setChromeRows(.stripAndCandidate)
+        fixture.rootView.layoutIfNeeded()
+        let word = PersonalWord(roman: "meyli", khmer: "ម៉ីលិ")
+        var requests: [(PersonalWord, CGRect)] = []
+        fixture.rootView.onSavedForgetRequest = { requests.append(($0, $1)) }
+
+        let chipFrame = CGRect(x: 10, y: 5, width: 60, height: 40)
+        fixture.candidateRowView.onSavedWordLongPress?(word, chipFrame)
+
+        XCTAssertEqual(requests.map(\.0), [word])
+        XCTAssertEqual(requests.first?.1, fixture.candidateRowView.convert(chipFrame, to: fixture.rootView))
+    }
+
+    // The forget card and notice draw on the topmost overlay; the learned notice covers the strip,
+    // the saved notice the candidate row.
+    func test_showForget_drawsTheCardAndTheNoticeOverTheirRow() {
+        let fixture = makeRootView()
+        fixture.rootView.frame = CGRect(x: 0, y: 0, width: 390, height: 300)
+        fixture.rootView.setChromeRows(.stripAndCandidate)
+        fixture.rootView.layoutIfNeeded()
+        let card = fixture.rootView.forgetCardView
+        XCTAssertTrue(fixture.rootView.subviews.last === card)
+        XCTAssertTrue(card.isHidden)
+
+        fixture.rootView.showForget(.card(.learned(word: "ទៅ")), anchor: CGRect(x: 20, y: 4, width: 60, height: 40))
+        XCTAssertFalse(card.isHidden)
+        XCTAssertEqual(card.cardFrame.minY, 44 + ForgetCardView.gap)
+
+        fixture.rootView.showForget(.notice(.learned(word: "ទៅ")), anchor: .zero)
+        fixture.rootView.layoutIfNeeded()
+        XCTAssertEqual(card.noticeFrame, fixture.stripView.frame)
+
+        fixture.rootView.showForget(.notice(.saved(PersonalWord(roman: "meyli", khmer: "ម៉ីលិ"))), anchor: .zero)
+        fixture.rootView.layoutIfNeeded()
+        XCTAssertEqual(card.noticeFrame, fixture.candidateRowView.frame)
+
+        fixture.rootView.showForget(.hidden, anchor: .zero)
+        XCTAssertTrue(card.isHidden)
+    }
+
     func test_clearStrip_alsoClearsCandidateRow() {
         let fixture = makeRootView()
         fixture.rootView.clearStrip()
@@ -368,10 +457,27 @@ private final class SpyStripView: UIView, KeyboardStripDisplaying {
 
     func showQuickAccess(_ items: [QuickAccessItem], onSelected: @escaping (QuickAccessItem) -> Void) {
         quickAccessItems = items
+        idleWords = nil
+    }
+
+    var idleWords: [IosNextWordItem]?
+    var idleWordTap: ((String) -> Void)?
+    var idleWordLongPress: ((IosNextWordItem, CGRect) -> Void)?
+
+    func showIdleWords(
+        _ items: [IosNextWordItem],
+        onTap: @escaping (String) -> Void,
+        onLongPress: @escaping (IosNextWordItem, CGRect) -> Void
+    ) {
+        idleWords = items
+        quickAccessItems = []
+        idleWordTap = onTap
+        idleWordLongPress = onLongPress
     }
 }
 
 private final class SpyCandidateRowView: UIView, KeyboardCandidateRowDisplaying {
+    var onSavedWordLongPress: ((PersonalWord, CGRect) -> Void)?
     var renderedState: IosRenderState?
     var renderedPresentation: CandidateRowPresentation?
     var clearCount = 0

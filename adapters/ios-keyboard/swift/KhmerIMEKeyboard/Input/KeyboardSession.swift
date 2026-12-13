@@ -81,6 +81,42 @@ final class KeyboardSession {
         inner.finishSpell(target: target, khmer: khmer)
     }
 
+    // MARK: - Next-word row and learned words
+
+    // Replaces the learned history and pairs from the learned-words file body (LearnedWordsStore).
+    // setModelMode keeps them.
+    func setLearnedWords(_ tsv: String) { inner.setLearnedWords(tsv: tsv) }
+
+    // The learned words as the file body, for LearnedWordsStore.save.
+    func learnedWordsTsv() -> String { inner.learnedWordsTsv() }
+
+    // True once after the learned words changed since the last call: the keyboard saves then.
+    func takeLearnedChanged() -> Bool { inner.takeLearnedChanged() }
+
+    // Learning is off in password and other private fields.
+    func setLearningEnabled(_ enabled: Bool) { inner.setLearningEnabled(enabled: enabled) }
+    func learningEnabled() -> Bool { inner.learningEnabled() }
+
+    // The next-word row for the stored context.
+    func nextWordRow() -> IosNextWordRow { inner.nextWordRow() }
+
+    // Resolves the context from the text before the caret, stores it, and returns its row.
+    func nextWordRow(forText textBeforeCaret: String) -> IosNextWordRow {
+        inner.nextWordRowForText(textBeforeCaret: textBeforeCaret)
+    }
+
+    // The person tapped `word` in the row: learns it, makes it the context, returns the row after it.
+    func acceptPrediction(_ word: String) -> IosNextWordRow { inner.acceptPrediction(word: word) }
+
+    // Removes the learned pair from the stored context to `word`; nil for a built-in word.
+    func forgetLearned(_ word: String) -> IosForgottenPair? { inner.forgetLearned(word: word) }
+
+    // Puts back a pair removed by forgetLearned (Undo).
+    func restoreLearned(_ pair: IosForgottenPair) { inner.restoreLearned(pair: pair) }
+
+    // Forgets every learned word and pair.
+    func clearLearned() { inner.clearLearned() }
+
     // MARK: - Key routing
 
     func sendCharacter(_ ch: String) -> IosRenderState { inner.processCharacter(ch: ch) }

@@ -65,10 +65,14 @@ targets:
       # Shared with the keyboard extension: the app's Settings toggle writes this preference; the
       # extension reads it. Both compile the same source; the App Group makes the value shared.
       - path: KhmerIMEKeyboard/Input/SmartModePreference.swift
+      - path: KhmerIMEKeyboard/Input/NextWordPreference.swift
       - path: KhmerIMEKeyboard/Input/KeyboardAppearancePreference.swift
       # The saved personal words file (App Group container): the keyboard saves words, the app's
       # saved-words list reads and edits them.
       - path: KhmerIMEKeyboard/Input/PersonalWordsStore.swift
+      # The learned words file (App Group container): the keyboard saves it, the app's Settings
+      # clears it.
+      - path: KhmerIMEKeyboard/Input/LearnedWordsStore.swift
       # Only the spelling editor's UniFFI namespace: the keyboard's bindings reference the whole
       # engine and would add ~40 MB to the app. With this file alone the linker keeps ~0.4 MB.
       - path: KhmerIMEKeyboard/Generated/khmerime_ios_spell.swift
@@ -139,8 +143,12 @@ targets:
       - path: KhmerIMEKeyboard/Input/RomanFieldDiff.swift
       - path: KhmerIMEKeyboard/Input/ShiftLatch.swift
       - path: KhmerIMEKeyboard/Input/SmartModePreference.swift
+      - path: KhmerIMEKeyboard/Input/NextWordPreference.swift
       - path: KhmerIMEKeyboard/Input/KeyboardAppearancePreference.swift
       - path: KhmerIMEKeyboard/Input/PersonalWordsStore.swift
+      - path: KhmerIMEKeyboard/Input/LearnedWordsStore.swift
+      - path: KhmerIMEKeyboard/Input/LearnedWordsSync.swift
+      - path: KhmerIMEKeyboard/Input/ForgetFlow.swift
       - path: KhmerIMEKeyboard/Input/SpellCopy.swift
       - path: KhmerIMEKeyboard/Input/TextProxy.swift
       - path: KhmerIMEKeyboard/Controller/KeyboardResourceTeardown.swift
@@ -154,11 +162,13 @@ targets:
       - path: KhmerIMEKeyboard/Layout/KeyboardViewHierarchyBuilder.swift
       - path: KhmerIMEKeyboard/Layout/QwertyCharacterGridLayout.swift
       - path: KhmerIMEKeyboard/Layout/SpellKeyRowSpec.swift
+      - path: KhmerIMEKeyboard/Layout/SuggestionRowSpec.swift
       - path: KhmerIMEKeyboard/Layout/UIView+Descendants.swift
       - path: KhmerIMEKeyboard/Views/CandidateRowLayout.swift
       - path: KhmerIMEKeyboard/Views/CandidateRowView.swift
       - path: KhmerIMEKeyboard/Views/CandidateMarker.swift
       - path: KhmerIMEKeyboard/Views/CandidateSurfaceView.swift
+      - path: KhmerIMEKeyboard/Views/ForgetCardView.swift
       - path: KhmerIMEKeyboard/Views/PhraseWheelLayout.swift
       - path: KhmerIMEKeyboard/Views/PhraseWheelView.swift
       - path: KhmerIMEKeyboard/Views/GlassColorSpec.swift

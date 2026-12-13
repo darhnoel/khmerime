@@ -85,6 +85,111 @@ final class StripViewTests: XCTestCase {
             .secondaryLabel)
     }
 
+    // MARK: - next-word row
+
+    private let nextWords = ["ខ្ញុំ", "សួស្តី", "អរគុណ", "ទៅ", "មក", "បាន", "មាន", "ជា"]
+
+    private func makeWordStrip(width: CGFloat = 320) -> StripView {
+        let strip = StripView(frame: CGRect(x: 0, y: 0, width: width, height: 56))
+        return strip
+    }
+
+    private func items(learned: Set<Int> = []) -> [IosNextWordItem] {
+        nextWords.enumerated().map { IosNextWordItem(text: $0.element, learned: learned.contains($0.offset)) }
+    }
+
+    // Each chip holds its word alone and is as wide as the word needs; the row scrolls sideways
+    // when the chips overflow the strip.
+    func test_showIdleWords_chipsFitTheirWordsAndTheRowScrolls() {
+        let strip = makeWordStrip()
+        strip.showIdleWords(items(), onTap: { _ in }, onLongPress: { _, _ in })
+        strip.layoutIfNeeded()
+
+        let chips = strip.idleWordChips
+        XCTAssertEqual(chips.map(\.text), nextWords)
+        for chip in chips {
+            let textWidth = (chip.text! as NSString).size(withAttributes: [.font: chip.font!]).width
+            XCTAssertGreaterThanOrEqual(chip.bounds.width, textWidth + 2 * StripView.wordChipPadding - 0.5,
+                "\(chip.text!) must show in full with its padding")
+        }
+        let scroll = strip.idleWordScroll
+        XCTAssertFalse(scroll.isHidden)
+        XCTAssertFalse(scroll.showsHorizontalScrollIndicator)
+        XCTAssertGreaterThan(scroll.contentSize.width, scroll.bounds.width, "eight words overflow 320 pt")
+    }
+
+    func test_showIdleWords_resetsScrollToTheStart() {
+        let strip = makeWordStrip()
+        strip.showIdleWords(items(), onTap: { _ in }, onLongPress: { _, _ in })
+        strip.layoutIfNeeded()
+        strip.idleWordScroll.contentOffset = CGPoint(x: 120, y: 0)
+
+        strip.showIdleWords(items(), onTap: { _ in }, onLongPress: { _, _ in })
+
+        XCTAssertEqual(strip.idleWordScroll.contentOffset.x, 0)
+    }
+
+    func test_idleWordTap_sendsTheWord() {
+        let strip = makeWordStrip()
+        var tapped: [String] = []
+        strip.showIdleWords(items(), onTap: { tapped.append($0) }, onLongPress: { _, _ in })
+        strip.layoutIfNeeded()
+
+        strip.idleWordTapped(at: center(of: strip.idleWordChips[1], in: strip))
+
+        XCTAssertEqual(tapped, [nextWords[1]])
+    }
+
+    // The frame is in the strip's space, so a scrolled row reports where the chip is on screen.
+    func test_longPressOnLearnedChip_requestsForgetWithItsFrame() {
+        let strip = makeWordStrip()
+        var requests: [(IosNextWordItem, CGRect)] = []
+        var charPickToggles = 0
+        strip.onKhmerRowLongPressed = { charPickToggles += 1 }
+        strip.showIdleWords(items(learned: [5]), onTap: { _ in }, onLongPress: { requests.append(($0, $1)) })
+        strip.layoutIfNeeded()
+        strip.idleWordScroll.contentOffset = CGPoint(x: 60, y: 0)
+        let chip = strip.idleWordChips[5]
+        let expected = chip.convert(chip.bounds, to: strip)
+
+        strip.idleWordLongPressed(at: center(of: chip, in: strip))
+
+        XCTAssertEqual(requests.map(\.0), [IosNextWordItem(text: nextWords[5], learned: true)])
+        XCTAssertEqual(requests.first?.1, expected)
+        XCTAssertEqual(charPickToggles, 0)
+    }
+
+    func test_longPressOnBuiltinChip_keepsTheCharPickToggle() {
+        let strip = makeWordStrip()
+        var requests = 0
+        var charPickToggles = 0
+        strip.onKhmerRowLongPressed = { charPickToggles += 1 }
+        strip.showIdleWords(items(learned: [5]), onTap: { _ in }, onLongPress: { _, _ in requests += 1 })
+        strip.layoutIfNeeded()
+
+        strip.idleWordLongPressed(at: center(of: strip.idleWordChips[0], in: strip))
+
+        XCTAssertEqual(requests, 0)
+        XCTAssertEqual(charPickToggles, 1)
+    }
+
+    func test_digitsAndComposition_hideTheWordRow() {
+        let strip = makeWordStrip()
+        strip.showIdleWords(items(), onTap: { _ in }, onLongPress: { _, _ in })
+
+        strip.showQuickAccess(QuickAccessSpec.digits) { _ in }
+        XCTAssertTrue(strip.idleWordScroll.isHidden)
+
+        strip.showIdleWords(items(), onTap: { _ in }, onLongPress: { _, _ in })
+        strip.clear()
+        XCTAssertTrue(strip.idleWordScroll.isHidden)
+    }
+
+    private func center(of view: UIView, in strip: StripView) -> CGPoint {
+        let frame = view.convert(view.bounds, to: strip)
+        return CGPoint(x: frame.midX, y: frame.midY)
+    }
+
     private func visibleLabels(in view: UIView) -> [UILabel] {
         view.subviews.flatMap { subview -> [UILabel] in
             let current = (subview as? UILabel).map { [$0] } ?? []

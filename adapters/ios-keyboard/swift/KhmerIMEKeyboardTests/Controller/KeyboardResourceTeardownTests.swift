@@ -12,6 +12,7 @@ final class KeyboardResourceTeardownTests: XCTestCase {
         let key = GlassKeyButton()
         key.onPress = {}
         key.onPreviewChanged = { _, _ in }
+        key.onHintLongPress = { _ in }
         key.addTarget(target, action: #selector(TeardownTarget.action), for: .touchUpInside)
         nested.addSubview(key)
 
@@ -40,12 +41,34 @@ final class KeyboardResourceTeardownTests: XCTestCase {
 
         let candidateRow = CandidateRowView()
         candidateRow.onCandidateSelected = { _ in }
+        candidateRow.onSavedWordLongPress = { _, _ in }
         nested.addSubview(candidateRow)
+
+        let wheel = PhraseWheelView()
+        wheel.onPhraseSelected = { _ in }
+        wheel.onSavedWordLongPress = { _, _ in }
+        nested.addSubview(wheel)
+
+        let rootView = KeyboardRootView(
+            metrics: KeyboardLayoutMetrics(device: .phone),
+            stripView: StripView(),
+            qwertyView: UIView(),
+            numericView: UIView(),
+            symbolsView: UIView(),
+            candidateRowView: CandidateRowView()
+        )
+        rootView.onForgetRequest = { _, _ in }
+        rootView.onSavedForgetRequest = { _, _ in }
+        rootView.forgetCardView.onForget = {}
+        rootView.forgetCardView.onDismiss = {}
+        rootView.forgetCardView.onUndo = {}
+        nested.addSubview(rootView)
 
         KeyboardResourceTeardown.releaseInteractions(in: root)
 
         XCTAssertNil(key.onPress)
         XCTAssertNil(key.onPreviewChanged)
+        XCTAssertNil(key.onHintLongPress)
         XCTAssertNil(key.actions(forTarget: target, forControlEvent: .touchUpInside))
         XCTAssertNil(backspace.onTap)
         XCTAssertNil(backspace.onHoldFire)
@@ -56,6 +79,37 @@ final class KeyboardResourceTeardownTests: XCTestCase {
         XCTAssertNil(strip.onKhmerRowLongPressed)
         XCTAssertNil(strip.onSegmentFocused)
         XCTAssertNil(candidateRow.onCandidateSelected)
+        XCTAssertNil(candidateRow.onSavedWordLongPress)
+        XCTAssertNil(wheel.onPhraseSelected)
+        XCTAssertNil(wheel.onSavedWordLongPress)
+        XCTAssertNil(rootView.onForgetRequest)
+        XCTAssertNil(rootView.onSavedForgetRequest)
+        XCTAssertNil(rootView.forgetCardView.onForget)
+        XCTAssertNil(rootView.forgetCardView.onDismiss)
+        XCTAssertNil(rootView.forgetCardView.onUndo)
+    }
+
+    func test_releaseCallbacksClearsEveryHandlerCallback() {
+        let handler = KeyboardInputHandler(proxy: MockTextProxy(), session: KeyboardSession(), dispatcher: SynchronousDispatcher())
+        handler.onTransition = { _ in }
+        handler.onRender = { _, _ in }
+        handler.onStripClear = {}
+        handler.onEnglishModeChanged = { _ in }
+        handler.onShiftChanged = { _ in }
+        handler.onEnglishSuggestions = { _ in }
+        handler.onSpellChanged = { _ in }
+        handler.onNextWordRow = { _ in }
+
+        KeyboardResourceTeardown.releaseCallbacks(of: handler)
+
+        XCTAssertNil(handler.onTransition)
+        XCTAssertNil(handler.onRender)
+        XCTAssertNil(handler.onStripClear)
+        XCTAssertNil(handler.onEnglishModeChanged)
+        XCTAssertNil(handler.onShiftChanged)
+        XCTAssertNil(handler.onEnglishSuggestions)
+        XCTAssertNil(handler.onSpellChanged)
+        XCTAssertNil(handler.onNextWordRow)
     }
 }
 

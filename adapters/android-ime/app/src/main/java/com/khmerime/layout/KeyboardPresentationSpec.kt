@@ -23,6 +23,15 @@ object KeyboardPresentationSpec {
     fun isPersonalCandidate(state: KhmerRenderState, index: Int): Boolean =
         state.candidatePersonal.getOrNull(index) == true
 
+    // The roman a word candidate was matched on: the focused segment's roman, else the whole
+    // composition. Forget on a ★ chip removes the saved word for this roman.
+    fun candidateRoman(state: KhmerRenderState): String =
+        state.segments.getOrNull(state.focusedSegmentIndex ?: -1)?.input ?: state.preedit
+
+    // The roman of phrase candidate `index` (its segments' roman joined); empty when there is none.
+    fun phraseRoman(state: KhmerRenderState, index: Int): String =
+        state.phraseCandidates.getOrNull(index)?.segments.orEmpty().joinToString(separator = "") { it.input }
+
     // The Phrase Wheel cards (ADR-0015): whole-phrase alternatives EXCLUDING the one the
     // strip previews (selectedPhraseIndex). Empty → the strip stands alone.
     fun phraseAlternatives(state: KhmerRenderState): List<PhraseAlternative> =

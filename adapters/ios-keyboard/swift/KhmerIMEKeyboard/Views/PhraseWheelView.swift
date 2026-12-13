@@ -21,6 +21,14 @@ final class PhraseWheelView: UIView, KeyboardCandidateRowDisplaying {
     /// Tapping a card selects Phrase Candidate `index` — it becomes the strip's
     /// preview; Space/Enter then commit it. Tapping never commits (ADR-0015).
     var onPhraseSelected: ((Int) -> Void)?
+    var onSavedWordLongPress: ((PersonalWord, CGRect) -> Void)?
+    // Lets the long-press begin only on a ★ chip (the recognizer holds its delegate weakly).
+    private lazy var savedWordGate = LongPressGate { [weak self] recognizer in
+        guard let self else { return false }
+        return self.savedWordLongPressBegins(at: recognizer.location(in: self.stack), in: self.stack)
+    }
+    // Parallel to the cards: the saved word behind a ★ card, else nil.
+    private var savedWords: [PersonalWord?] = []
 
     /// Whether there is anything to show (≥1 alternative). The surface hides the row
     /// entirely when false, so the strip stands alone.
@@ -53,10 +61,16 @@ final class PhraseWheelView: UIView, KeyboardCandidateRowDisplaying {
                 )
             }
         rebuild(alternatives: alternatives)
+        savedWords = alternatives.map { alternative in
+            let phrase = state.phraseCandidates[alternative.index]
+            guard phrase.personal else { return nil }
+            return PersonalWord(roman: StripPresentationSpec.phraseRoman(state: state, index: alternative.index), khmer: phrase.text)
+        }
     }
 
     func clear() {
         rebuild(alternatives: [])
+        savedWords = []
     }
 
     // MARK: - Setup
@@ -90,6 +104,10 @@ final class PhraseWheelView: UIView, KeyboardCandidateRowDisplaying {
 
         let tap = UITapGestureRecognizer(target: self, action: #selector(rowTapped(_:)))
         stack.addGestureRecognizer(tap)
+        let longPress = UILongPressGestureRecognizer(target: self, action: #selector(rowLongPressed(_:)))
+        longPress.minimumPressDuration = 0.4
+        longPress.delegate = savedWordGate
+        stack.addGestureRecognizer(longPress)
     }
 
     // Center the cards while they all fit; once they overflow, fall back to the edge
@@ -140,5 +158,32 @@ final class PhraseWheelView: UIView, KeyboardCandidateRowDisplaying {
         if let index = StripView.segmentIndex(at: point, labelFrames: frames) {
             onPhraseSelected?(tappableLabels[index].tag)
         }
+    }
+
+    // MARK: - Long-press → Forget card
+
+    // A long-press on a ★ card reports its saved word; other cards ignore it.
+    func handleLongPress(at point: CGPoint, in coordinateSpace: UIView) {
+        guard let index = savedWordIndex(at: point, in: coordinateSpace), let word = savedWords[index] else { return }
+        let label = tappableLabels[index]
+        onSavedWordLongPress?(word, label.convert(label.bounds, to: self))
+    }
+
+    // The long-press begins only on a ★ card, so a slow press on any other card stays a tap.
+    func savedWordLongPressBegins(at point: CGPoint, in coordinateSpace: UIView) -> Bool {
+        savedWordIndex(at: point, in: coordinateSpace) != nil
+    }
+
+    // The index of the ★ card under `point`, if any.
+    private func savedWordIndex(at point: CGPoint, in coordinateSpace: UIView) -> Int? {
+        let pointInStack = stack.convert(point, from: coordinateSpace)
+        guard let index = StripView.segmentIndex(at: pointInStack, labelFrames: tappableLabels.map { $0.frame }),
+              savedWords.indices.contains(index), savedWords[index] != nil else { return nil }
+        return index
+    }
+
+    @objc private func rowLongPressed(_ gr: UILongPressGestureRecognizer) {
+        guard gr.state == .began else { return }
+        handleLongPress(at: gr.location(in: stack), in: stack)
     }
 }

@@ -23,6 +23,9 @@ final class CandidateSurfaceView: UIView, KeyboardCandidateRowDisplaying {
         set { candidateRow.onCandidateSelected = newValue }
     }
 
+    // A long-press on a ★ chip in either child, with the chip's frame in this view's space.
+    var onSavedWordLongPress: ((PersonalWord, CGRect) -> Void)?
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         for child in [wheel, candidateRow] as [UIView] {
@@ -36,6 +39,12 @@ final class CandidateSurfaceView: UIView, KeyboardCandidateRowDisplaying {
             ])
         }
         candidateRow.isHidden = true
+        for child in [wheel, candidateRow] as [UIView & KeyboardCandidateRowDisplaying] {
+            child.onSavedWordLongPress = { [weak self, weak child] word, chipFrame in
+                guard let self, let child else { return }
+                self.onSavedWordLongPress?(word, child.convert(chipFrame, to: self))
+            }
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("use init(frame:)") }

@@ -3,6 +3,7 @@ package com.khmerime.views
 import com.khmerime.R
 import android.content.res.Configuration
 import com.khmerime.input.KhmerRenderState
+import com.khmerime.input.NextWordItem
 import com.khmerime.layout.KeyboardPresentationSpec
 import com.khmerime.layout.QuickAccessItem
 import android.content.Context
@@ -15,6 +16,8 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -37,6 +40,25 @@ class PreeditStripView @JvmOverloads constructor(
             }
         },
         addChild = { khmerRow.addView(it) },
+        setVisible = { view, visible -> view.visibility = if (visible) View.VISIBLE else View.GONE },
+    )
+
+    // The next-word row: chips sized to their words inside a horizontal scroller. Shown instead
+    // of khmerRow while the idle words are up.
+    private val wordRow = LinearLayout(context)
+    private val wordScroll = HorizontalScrollView(context)
+    private val wordPool = ViewPool<TextView>(
+        createChild = {
+            TextView(context).apply {
+                setSingleLine(true)
+                minWidth = 48.dp
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                )
+            }
+        },
+        addChild = { wordRow.addView(it) },
         setVisible = { view, visible -> view.visibility = if (visible) View.VISIBLE else View.GONE },
     )
 
@@ -63,6 +85,21 @@ class PreeditStripView @JvmOverloads constructor(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT,
         ).also { it.bottomMargin = 4.dp })
+        wordScroll.isHorizontalScrollBarEnabled = false
+        wordScroll.overScrollMode = OVER_SCROLL_NEVER
+        wordScroll.isFillViewport = true
+        wordScroll.visibility = GONE
+        wordRow.orientation = HORIZONTAL
+        wordRow.gravity = Gravity.CENTER
+        wordScroll.addView(wordRow, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT,
+        ))
+        addView(wordScroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            0,
+            1f,
+        ))
         romanRow.textSize = 12f
         setRole(romanRow, TextRole.Secondary)
         romanRow.gravity = Gravity.CENTER
@@ -87,6 +124,7 @@ class PreeditStripView @JvmOverloads constructor(
         setPencilVisible(false)
         romanRow.text = ""
         khmerRowPool.sync(0)
+        hideWordRow()
     }
 
     // The roman line is already immediate typing feedback. Keep the last decoded
@@ -117,46 +155,104 @@ class PreeditStripView @JvmOverloads constructor(
     }
 
     fun showIdleShortcuts(items: List<QuickAccessItem>, onSelected: (QuickAccessItem) -> Unit) {
-        setPencilVisible(false)
-        romanRow.visibility = GONE
-        val labels = khmerRowPool.sync(items.size)
+        val labels = beginIdleRow(items.size)
         labels.forEachIndexed { index, label ->
             val item = items[index]
             label.text = item.displayText
             label.contentDescription = item.accessibilityLabel ?: item.displayText
-            label.gravity = Gravity.CENTER
+            label.setOnClickListener { onSelected(item) }
+        }
+    }
+
+    // The next-word row: one chip per word, each as wide as its word, in a row that scrolls
+    // sideways when the chips overflow. Separation is view margin; the chip text is the word
+    // alone. Only a learned word answers a long-press.
+    fun showIdleWords(
+        items: List<NextWordItem>,
+        onTap: (String) -> Unit,
+        onLongPress: (NextWordItem, View) -> Unit,
+    ) {
+        setPencilVisible(false)
+        romanRow.visibility = GONE
+        khmerRow.visibility = GONE
+        wordScroll.visibility = VISIBLE
+        val labels = wordPool.sync(items.size)
+        labels.forEachIndexed { index, label ->
+            val item = items[index]
+            styleIdleLabel(label)
+            label.setPadding(WORD_PADDING.dp, 0, WORD_PADDING.dp, 0)
+            label.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.MATCH_PARENT,
+            ).also { it.setMargins(WORD_GAP.dp, 0, WORD_GAP.dp, 0) }
+            label.text = item.text
+            label.contentDescription = item.text
+            label.setOnClickListener { onTap(item.text) }
+            if (item.learned) {
+                label.setOnLongClickListener {
+                    onLongPress(item, label)
+                    true
+                }
+            }
+        }
+        wordScroll.scrollTo(0, 0)
+    }
+
+    private fun hideWordRow() {
+        wordPool.sync(0)
+        wordScroll.visibility = GONE
+        khmerRow.visibility = VISIBLE
+    }
+
+    // The idle digits: hides the roman line, then sizes `count` equal-width labels with the idle
+    // styling and tap feedback. Listeners from the previous render are cleared.
+    private fun beginIdleRow(count: Int): List<TextView> {
+        setPencilVisible(false)
+        romanRow.visibility = GONE
+        hideWordRow()
+        val labels = khmerRowPool.sync(count)
+        labels.forEach { label ->
+            styleIdleLabel(label)
             label.setPadding(0, 0, 0, 0)
-            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-            setRole(label, TextRole.Primary)
-            label.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-            label.paintFlags = label.paintFlags and Paint.UNDERLINE_TEXT_FLAG.inv()
             label.layoutParams = LinearLayout.LayoutParams(
                 0,
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 1f,
             )
-            label.setOnTouchListener { view, event ->
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        view.animate().alpha(0.65f).setDuration(80).start()
-                    }
-                    MotionEvent.ACTION_UP,
-                    MotionEvent.ACTION_CANCEL ->
-                        view.animate().alpha(1f).setDuration(220).start()
-                }
-                false
-            }
-            label.setOnClickListener { onSelected(item) }
         }
         khmerRow.layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             0,
             1f,
         )
+        return labels
+    }
+
+    // Idle-row look and tap feedback shared by the digits and the words.
+    private fun styleIdleLabel(label: TextView) {
+        label.gravity = Gravity.CENTER
+        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+        setRole(label, TextRole.Primary)
+        label.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        label.paintFlags = label.paintFlags and Paint.UNDERLINE_TEXT_FLAG.inv()
+        label.setOnLongClickListener(null)
+        label.isLongClickable = false
+        label.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    view.animate().alpha(0.65f).setDuration(80).start()
+                }
+                MotionEvent.ACTION_UP,
+                MotionEvent.ACTION_CANCEL ->
+                    view.animate().alpha(1f).setDuration(220).start()
+            }
+            false
+        }
     }
 
     private fun showCompositionLayout() {
+        hideWordRow()
         romanRow.visibility = VISIBLE
         khmerRow.layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -228,6 +324,8 @@ class PreeditStripView @JvmOverloads constructor(
         label.animate().cancel()
         label.alpha = 1f
         label.setOnTouchListener(null)
+        label.setOnLongClickListener(null)
+        label.isLongClickable = false
         label.gravity = Gravity.NO_GRAVITY
         label.setPadding(8.dp, 0, 8.dp, 0)
         label.layoutParams = LinearLayout.LayoutParams(
@@ -307,7 +405,8 @@ class PreeditStripView @JvmOverloads constructor(
         val dark = isKeyboardDark(context, newConfig)
         if (dark == isDark) return
         isDark = dark
-        for (label in listOf(romanRow) + (0 until khmerRow.childCount).map { khmerRow.getChildAt(it) }) {
+        for (label in listOf(romanRow) + (0 until khmerRow.childCount).map { khmerRow.getChildAt(it) } +
+            (0 until wordRow.childCount).map { wordRow.getChildAt(it) }) {
             val role = label.getTag(R.id.preedit_text_role) as? TextRole ?: continue
             (label as TextView).setTextColor(colorFor(role))
         }
@@ -319,5 +418,7 @@ class PreeditStripView @JvmOverloads constructor(
     private companion object {
         const val PERSONAL_MARKER = "★ "
         const val CARET = "|"
+        const val WORD_GAP = 3
+        const val WORD_PADDING = 14
     }
 }

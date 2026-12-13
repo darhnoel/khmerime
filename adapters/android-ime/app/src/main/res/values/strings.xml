@@ -42,7 +42,10 @@
     <string name="settings_next_word">ការទស្សន៍ទាយពាក្យបន្ទាប់</string>
     <string name="settings_custom_words">ពាក្យរក្សាទុក</string>
     <string name="settings_clear_history">សម្អាតប្រវត្តិពាក្យ</string>
-    <string name="settings_coming_soon">នឹងមកដល់ឆាប់ៗ</string>
+    <string name="clear_history_title">សម្អាតប្រវត្តិពាក្យ?</string>
+    <string name="clear_history_message">ពាក្យដែលក្ដារចុចបានរៀនទាំងអស់នឹងត្រូវលុប។ ពាក្យរក្សាទុកនៅដដែល។</string>
+    <string name="clear_history_confirm">សម្អាត</string>
+    <string name="clear_history_cancel">បោះបង់</string>
     <string name="settings_version">ជំនាន់</string>
 
     <string name="tip_1_headline">វាយអក្សរខ្មែរដោយប្រើអក្សរឡាតាំង</string>
@@ -55,6 +58,8 @@
     <string name="tip_4_body">ចុច EN ដើម្បីអាចបញ្ចូលពាក្យអង់គ្លេស។ ចុច EN ម្ដងទៀតដើម្បីត្រឡប់មកភាសាខ្មែរវិញ។</string>
 
     <!-- Spelling a personal word (✎ in the preedit strip) -->
+    <string name="forget_action">⊘ បំភ្លេច</string>
+    <string name="forgotten_notice">បានបំភ្លេច %1$s</string>
     <string name="spell_open">កែអក្ខរាវិរុទ្ធ</string>
     <string name="spell_save">រក្សាទុក</string>
     <string name="spell_tab_consonants">ក ខ គ</string>

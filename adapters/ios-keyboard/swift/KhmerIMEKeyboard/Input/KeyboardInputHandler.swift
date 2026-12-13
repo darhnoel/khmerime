@@ -34,7 +34,8 @@ private final class DispatchModelRefineTask: ModelRefineTask {
 // The handler owns:
 //   • romanBuffer     — speculative roman chars currently in the host text field
 //   • trailingSpace   — a word-separator " " inserted by spaceTapped() that is
-//                       NOT in romanBuffer; consumed by returnTapped() before "\n"
+//                       NOT in romanBuffer; consumed by returnTapped() before "\n",
+//                       and by acceptPrediction() when that Space committed a word
 //   • keyboardState   — current layer (qwerty / numeric / symbols / panel / charPick)
 //   • lastState       — most recent IosRenderState from the session
 //   • dispatcher      — controls where session calls execute (background queue in
@@ -129,6 +130,8 @@ final class KeyboardInputHandler {
     // Commits whose Khmer has not reached the field yet; the slide waits for them.
     private var commitsInFlight = 0
     private var trailingSpace = false
+    // The Space that set trailingSpace committed a word, so an accepted prediction joins that word.
+    private var spaceCommittedWord = false
     // Slide steps over the app's text caret. The proxy's context lags the caret, so each step
     // records the UTF-16 caret position it expects (`caretPlan`); `caretShown` is the position
     // the context last showed and `caretTextLength` the text length it showed it for.
@@ -162,6 +165,9 @@ final class KeyboardInputHandler {
     var personalWordsStore: PersonalWordsStore?
     // Writing the shared file needs Full Access; the controller answers from hasFullAccess.
     var hasFullAccess: () -> Bool = { true }
+    // Runs the Forget card's saved-words file work off the main thread, in order.
+    var personalWordsIO: (@escaping () -> Void) -> Void = { KeyboardInputHandler.personalWordsQueue.async(execute: $0) }
+    static let personalWordsQueue = DispatchQueue(label: "com.khmerime.personal-words", qos: .userInitiated)
 
     // MARK: - UI Callbacks
 
@@ -178,6 +184,11 @@ final class KeyboardInputHandler {
     var onEnglishSuggestions: (([String]) -> Void)?
     // Swappable for tests; defaults to the Rust core's word list.
     var completeEnglish: (String) -> [String] = { englishCompletions(typed: $0, limit: 3) }
+    // The next-word row for the idle Khmer keyboard: after each commit and accepted prediction,
+    // when the keyboard appears, and when the field changes with nothing composing.
+    var onNextWordRow: ((IosNextWordRow) -> Void)?
+    // Loads and saves the learned words (the App Group file); nil when the container is unavailable.
+    var learnedWords: LearnedWordsSync?
     // Set after a suggestion is inserted as "word ": some apps add their own space
     // after deleteBackward×N + insertText, so textDidChange() trims a double space.
     private var pendingEnglishDoubleSpaceCheck = false
@@ -202,6 +213,9 @@ final class KeyboardInputHandler {
 
     // MARK: - Lifecycle
 
+    // The learning gate last pushed to the session.
+    private var learningAllowed = true
+
     func focusIn() {
         let state = session.focusIn()
         render(state)
@@ -213,6 +227,7 @@ final class KeyboardInputHandler {
     }
 
     func textDidChange() {
+        applyLearningGate()
         if pendingEnglishDoubleSpaceCheck {
             pendingEnglishDoubleSpaceCheck = false
             if (proxy.documentContextBeforeInput ?? "").hasSuffix("  ") {
@@ -233,6 +248,13 @@ final class KeyboardInputHandler {
             if (proxy.documentContextBeforeInput ?? "").hasSuffix(" ") {
                 proxy.deleteBackward()
             }
+        }
+
+        // With nothing composing, the caret may sit after another word now: the row follows it.
+        // A commit still on its way emits its own row when it lands.
+        if romanBuffer.isEmpty, commitsInFlight == 0 {
+            refreshNextWordRow()
+            return
         }
 
         // Detects external text changes (e.g. ✖ clear in a search bar).
@@ -436,6 +458,8 @@ final class KeyboardInputHandler {
         dispatcher.onSession { [weak self] in
             guard let self else { return }
             let state = self.session.sendReturn()
+            // The session knows the word it just committed; the app's context lags the insert.
+            let row = self.session.nextWordRow()
             self.dispatcher.onMain { [weak self] in
                 guard let self else { return }
                 self.commitsInFlight -= 1
@@ -455,6 +479,7 @@ final class KeyboardInputHandler {
                 }
                 if let suffix { self.proxy.insertText(suffix) }
                 self.onStripClear?()
+                self.landNextWordRow(row)
             }
         }
     }
@@ -475,6 +500,7 @@ final class KeyboardInputHandler {
         dispatcher.onSession { [weak self] in
             guard let self else { return }
             let state = self.session.sendReturn()
+            let row = self.session.nextWordRow()
             self.dispatcher.onMain { [weak self] in
                 guard let self else { return }
                 self.commitsInFlight -= 1
@@ -487,7 +513,9 @@ final class KeyboardInputHandler {
                 }
                 self.proxy.insertText(" ")
                 self.trailingSpace = true
+                self.spaceCommittedWord = !khmerText.isEmpty
                 self.onStripClear?()
+                self.landNextWordRow(row)
             }
         }
     }
@@ -818,6 +846,132 @@ final class KeyboardInputHandler {
             }
         }
         transition(to: .qwerty)
+    }
+
+    // MARK: - Next-word row
+
+    // The keyboard is about to show: learning follows the field (off in password and code fields),
+    // the learned words pick up any change on disk, and the row is computed for the caret. A file
+    // that changed (learned openers on a first look, a Settings clear) redraws the row once the
+    // session holds it.
+    func keyboardWillAppear() {
+        applyLearningGate(force: true)
+        learnedWords?.load(into: session, dispatcher: dispatcher) { [weak self] in
+            self?.refreshNextWordRow()
+        }
+        refreshNextWordRow()
+    }
+
+    // Pushes the field's learning gate to the session. Focus can move to a password-type field
+    // (.password, .newPassword, .oneTimeCode) without the keyboard hiding, so textDidChange()
+    // re-reads the gate; the session is told only when the answer changes.
+    private func applyLearningGate(force: Bool = false) {
+        let allowed = proxy.allowsLearning
+        guard force || allowed != learningAllowed else { return }
+        learningAllowed = allowed
+        dispatcher.onSession { [weak self] in self?.session.setLearningEnabled(allowed) }
+    }
+
+    // Recomputes the row from the text before the caret and emits it.
+    func refreshNextWordRow() {
+        guard isNextWordIdle else { return }
+        let text = proxy.documentContextBeforeInput ?? ""
+        dispatcher.onSession { [weak self] in
+            guard let self else { return }
+            let row = self.session.nextWordRow(forText: text)
+            self.dispatcher.onMain { [weak self] in self?.landNextWordRow(row) }
+        }
+    }
+
+    // The person tapped `word` in the row. The space the last Space added after a committed word
+    // goes first, so the words join; then the word goes in, the session learns it, and the row
+    // after it is emitted. Ignored while composing or while a commit is on its way.
+    func acceptPrediction(_ word: String) {
+        guard isNextWordIdle, commitsInFlight == 0 else { return }
+        if trailingSpace, spaceCommittedWord, (proxy.documentContextBeforeInput ?? "").hasSuffix(" ") {
+            proxy.deleteBackward()
+        }
+        trailingSpace = false
+        proxy.insertText(word)
+        dispatcher.onSession { [weak self] in
+            guard let self else { return }
+            let row = self.session.acceptPrediction(word)
+            self.dispatcher.onMain { [weak self] in self?.landNextWordRow(row) }
+        }
+    }
+
+    // Writes the learned words when they changed (the keyboard is hiding, or a row just landed).
+    func saveLearnedWords() {
+        learnedWords?.save(from: session, dispatcher: dispatcher)
+    }
+
+    // The row belongs to the idle Khmer keyboard.
+    private var isNextWordIdle: Bool {
+        romanBuffer.isEmpty && !isEnglishMode && keyboardState != .charPick && spelling == nil
+    }
+
+    // Emits `row` while the keyboard is still idle (a composition started since keeps its own
+    // strip), then saves what the commit or accepted word taught the session.
+    private func landNextWordRow(_ row: IosNextWordRow) {
+        if isNextWordIdle { onNextWordRow?(row) }
+        saveLearnedWords()
+    }
+
+    // MARK: - Forget card
+
+    // Forgets the learned pair from the row's context to `word`, emits the row, and hands `done`
+    // (on main) the pair for Undo; nil when nothing was learned there.
+    func forgetLearned(_ word: String, done: @escaping (IosForgottenPair?) -> Void) {
+        dispatcher.onSession { [weak self] in
+            guard let self else { return }
+            let pair = self.session.forgetLearned(word)
+            let row = self.session.nextWordRow()
+            self.dispatcher.onMain { [weak self] in
+                self?.landNextWordRow(row)
+                done(pair)
+            }
+        }
+    }
+
+    // Undo for forgetLearned: puts the pair back and emits the row.
+    func restoreLearned(_ pair: IosForgottenPair) {
+        dispatcher.onSession { [weak self] in
+            guard let self else { return }
+            self.session.restoreLearned(pair)
+            let row = self.session.nextWordRow()
+            self.dispatcher.onMain { [weak self] in self?.landNextWordRow(row) }
+        }
+    }
+
+    // Forgets the saved word behind a ★ chip: the file drops it off the main thread, the session
+    // takes the new list (the ★ goes), and `done` (on main) gets what was removed. Nil when there
+    // is no Full Access, no file, nothing to remove, or the write failed.
+    func forgetSaved(_ word: PersonalWord, done: @escaping (PersonalWordsRemoval?) -> Void) {
+        guard hasFullAccess(), let store = personalWordsStore else {
+            done(nil)
+            return
+        }
+        personalWordsIO { [weak self] in
+            let removal = try? store.forget(roman: word.roman, khmer: word.khmer)
+            self?.dispatcher.onMain { [weak self] in
+                guard let self, let removal, !removal.removed.isEmpty else {
+                    done(nil)
+                    return
+                }
+                self.setPersonalWords(removal.words)
+                done(removal)
+            }
+        }
+    }
+
+    // Undo for forgetSaved: the words go back where they stood and the session takes the list.
+    // A failed write leaves the word forgotten.
+    func restoreSaved(_ removal: PersonalWordsRemoval) {
+        guard let store = personalWordsStore else { return }
+        personalWordsIO { [weak self] in
+            guard let words = try? store.restore(removal) else { return }
+            self?.dispatcher.onMain { [weak self] in self?.setPersonalWords(words) }
+        }
     }
 
     // MARK: - Personal words

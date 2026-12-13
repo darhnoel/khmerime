@@ -7,6 +7,19 @@ import UIKit
 let globeKeyViewTag = 999
 
 enum KeyboardResourceTeardown {
+    // Drops every UI callback the controller gave the handler, so queued session work that lands
+    // after teardown reaches no view.
+    static func releaseCallbacks(of handler: KeyboardInputHandler) {
+        handler.onTransition = nil
+        handler.onRender = nil
+        handler.onStripClear = nil
+        handler.onEnglishModeChanged = nil
+        handler.onShiftChanged = nil
+        handler.onEnglishSuggestions = nil
+        handler.onSpellChanged = nil
+        handler.onNextWordRow = nil
+    }
+
     static func releaseInteractions(in view: UIView) {
         releaseInteraction(on: view)
         view.subviews.forEach { releaseInteractions(in: $0) }
@@ -22,6 +35,7 @@ enum KeyboardResourceTeardown {
         if let key = view as? GlassKeyButton {
             key.onPress = nil
             key.onPreviewChanged = nil
+            key.onHintLongPress = nil
         }
 
         if let backspace = view as? BackspaceButton {
@@ -43,12 +57,29 @@ enum KeyboardResourceTeardown {
             strip.onSegmentFocused = nil
         }
 
+        if let root = view as? KeyboardRootView {
+            root.onForgetRequest = nil
+            root.onSavedForgetRequest = nil
+        }
+
+        if let card = view as? ForgetCardView {
+            card.onForget = nil
+            card.onDismiss = nil
+            card.onUndo = nil
+        }
+
+        if let surface = view as? CandidateSurfaceView {
+            surface.onSavedWordLongPress = nil
+        }
+
         if let candidateRow = view as? CandidateRowView {
             candidateRow.onCandidateSelected = nil
+            candidateRow.onSavedWordLongPress = nil
         }
 
         if let wheel = view as? PhraseWheelView {
             wheel.onPhraseSelected = nil
+            wheel.onSavedWordLongPress = nil
         }
     }
 }

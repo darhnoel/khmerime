@@ -131,6 +131,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             };
             run_segmented_dump(data_path, config, query)?;
         }
+        "next-word-report" => {
+            let Some(limit) = args.get(index).and_then(|raw| raw.parse::<usize>().ok()) else {
+                print_usage(&args[0]);
+                process::exit(2);
+            };
+            let transliterator = load_transliterator(data_path, config.clone())?;
+            print!("{}", render_next_word_report(&transliterator, limit));
+        }
         "shadow-eval" => {
             let Some(path) = args.get(index) else {
                 print_usage(&args[0]);
@@ -177,6 +185,34 @@ fn print_usage(bin: &str) {
         "  {} [--data <path/to/data.csv|data.tsv>] [--span-proposals disabled|static-test] segmented <roman>",
         bin
     );
+    eprintln!(
+        "  {} [--data <path/to/data.csv|data.tsv>] next-word-report <count>",
+        bin
+    );
+}
+
+/// Number of predictions shown per context in the next-word report.
+const NEXT_WORD_REPORT_PREDICTIONS: usize = 6;
+
+fn render_next_word_report(transliterator: &Transliterator, limit: usize) -> String {
+    let mut output = String::new();
+    for (index, previous) in transliterator.next_word_contexts_by_frequency(limit).iter().enumerate() {
+        let predictions = transliterator.next_word_predictions(previous);
+        output.push_str(&format_next_word_report_line(index + 1, previous, &predictions));
+        output.push('\n');
+    }
+    output
+}
+
+/// One report line: `<rank>\t<previous>\t<p1> <p2> ...` with the top predictions.
+fn format_next_word_report_line(rank: usize, previous: &str, predictions: &[String]) -> String {
+    let shown = predictions
+        .iter()
+        .take(NEXT_WORD_REPORT_PREDICTIONS)
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(" ");
+    format!("{rank}\t{previous}\t{shown}")
 }
 
 fn parse_decoder_mode(value: &str) -> Option<DecoderMode> {
@@ -330,7 +366,16 @@ fn render_shadow_eval_output(
 mod tests {
     use roman_lookup::{ShadowMismatch, ShadowSummary};
 
-    use super::render_shadow_eval_output;
+    use super::{format_next_word_report_line, render_shadow_eval_output};
+
+    #[test]
+    fn next_word_report_line_is_rank_previous_and_top_six() {
+        let predictions = ["ក", "ខ", "គ", "ឃ", "ង", "ច", "ឆ"].map(str::to_owned);
+
+        let line = format_next_word_report_line(3, "មាន", &predictions);
+
+        assert_eq!(line, "3\tមាន\tក ខ គ ឃ ង ច");
+    }
 
     #[test]
     fn renders_rows_then_summary() {

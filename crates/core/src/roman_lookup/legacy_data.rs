@@ -578,6 +578,10 @@ impl LegacyData {
         ranked.into_iter().map(|(word, _)| word).collect()
     }
 
+    pub(crate) fn next_word_stats(&self) -> &NextWordStats {
+        &self.next_word
+    }
+
     pub(crate) fn infer_next_word_context_suffix(&self, text_before_caret: &str) -> Option<String> {
         if self.next_word.bigrams.is_empty() || self.next_word_max_context_chars == 0 {
             return None;

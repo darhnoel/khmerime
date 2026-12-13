@@ -21,6 +21,18 @@ struct PersonalWord: Equatable, Hashable {
     let khmer: String
 }
 
+// What a forget took out of the list: each removed word with the index it stood at, and the list
+// left after it.
+struct PersonalWordsRemoval: Equatable {
+    struct Removed: Equatable {
+        let index: Int
+        let word: PersonalWord
+    }
+
+    let removed: [Removed]
+    let words: [PersonalWord]
+}
+
 final class PersonalWordsStore {
 
     static let fileName = "personal_words.tsv"
@@ -101,6 +113,44 @@ final class PersonalWordsStore {
     func replace(_ old: PersonalWord, with new: PersonalWord) throws -> [PersonalWord] {
         var seen = Set<PersonalWord>()
         return try save(try read().map { $0 == old ? new : $0 }.filter { seen.insert($0).inserted })
+    }
+
+    // The keyboard's Forget on a ★ chip: removes the saved words that give `khmer` for `roman`,
+    // matched as the keyboard matches them (case, symbols and spaces in the roman, and spaces in
+    // the Khmer, are ignored). Writes nothing when none match.
+    func forget(roman: String, khmer: String) throws -> PersonalWordsRemoval {
+        let key = Self.romanKey(roman)
+        let text = Self.khmerKey(khmer)
+        let words = try read()
+        let removed = words.enumerated()
+            .filter { Self.romanKey($0.element.roman) == key && Self.khmerKey($0.element.khmer) == text }
+            .map { PersonalWordsRemoval.Removed(index: $0.offset, word: $0.element) }
+        guard !removed.isEmpty else { return PersonalWordsRemoval(removed: [], words: words) }
+        let indices = Set(removed.map(\.index))
+        let kept = words.enumerated().filter { !indices.contains($0.offset) }.map(\.element)
+        return PersonalWordsRemoval(removed: removed, words: try save(kept))
+    }
+
+    // Undo for forget: puts each word back where it stood. Returns the list as written.
+    @discardableResult
+    func restore(_ removal: PersonalWordsRemoval) throws -> [PersonalWord] {
+        var words = try read()
+        for item in removal.removed.sorted(by: { $0.index < $1.index }) where !words.contains(item.word) {
+            words.insert(item.word, at: min(max(item.index, 0), words.count))
+        }
+        return try save(words)
+    }
+
+    // Rust normalize_pack_key: ASCII letters, digits and `_`, lower-cased.
+    private static func romanKey(_ roman: String) -> String {
+        String(String.UnicodeScalarView(roman.unicodeScalars.filter {
+            $0.isASCII && (CharacterSet.alphanumerics.contains($0) || $0 == "_")
+        })).lowercased()
+    }
+
+    // Rust normalized_suggestion_key: whitespace removed.
+    private static func khmerKey(_ khmer: String) -> String {
+        String(String.UnicodeScalarView(khmer.unicodeScalars.filter { !$0.properties.isWhitespace }))
     }
 
     static func parse(_ tsv: String) -> [PersonalWord] {

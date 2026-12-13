@@ -289,9 +289,151 @@ final class GlassKeyButtonTests: XCTestCase {
             "GlassKeyButton must not be retained by its press animator closure")
     }
 
+    // MARK: - hinted keys (digits on long-press of Q–P)
+
+    // A hinted key's tap waits for touch-up, so a hold can insert the hint instead.
+    func test_hintedKey_tapFiresOnTouchUp() {
+        let (btn, scheduler) = makeHintedKey(hint: "១")
+        var presses = 0
+        var hints: [String] = []
+        btn.onPress = { presses += 1 }
+        btn.onHintLongPress = { hints.append($0) }
+
+        btn.touchesBegan(Set(), with: nil)
+        XCTAssertEqual(presses, 0, "a hinted key sends nothing on touch-down")
+
+        btn.touchesEnded(Set(), with: nil)
+        XCTAssertEqual(presses, 1)
+        XCTAssertEqual(hints, [])
+        XCTAssertTrue(scheduler.isCancelled, "the release cancels the hold")
+    }
+
+    func test_hintedKey_longPressInsertsDigitOnly() {
+        let (btn, scheduler) = makeHintedKey(hint: "១")
+        var presses = 0
+        var hints: [String] = []
+        btn.onPress = { presses += 1 }
+        btn.onHintLongPress = { hints.append($0) }
+
+        btn.touchesBegan(Set(), with: nil)
+        XCTAssertEqual(scheduler.delay, GlassKeyButton.hintHoldDuration)
+        XCTAssertEqual(GlassKeyButton.hintHoldDuration, 0.35, accuracy: 0.0001)
+        scheduler.fire()
+        btn.touchesEnded(Set(), with: nil)
+
+        XCTAssertEqual(hints, ["១"])
+        XCTAssertEqual(presses, 0, "the release after a hold sends nothing")
+    }
+
+    func test_hintedKey_tapThenNextKeyDown_keepsOrder() {
+        let (q, _) = makeHintedKey(hint: "១")
+        let (w, _) = makeHintedKey(hint: "២")
+        var sent: [String] = []
+        q.onPress = { sent.append("q") }
+        w.onPress = { sent.append("w") }
+
+        q.touchesBegan(Set(), with: nil)
+        w.touchesBegan(Set(), with: nil)
+        q.touchesEnded(Set(), with: nil)
+        w.touchesEnded(Set(), with: nil)
+
+        XCTAssertEqual(sent, ["q", "w"])
+    }
+
+    // A plain key's touch-down also sends the held hinted key's letter first.
+    func test_hintedKey_thenPlainKeyDown_sendsHeldLetterFirst() {
+        let (q, scheduler) = makeHintedKey(hint: "១")
+        let a = GlassKeyButton()
+        a.configureForTesting(runner: synchronousRunner)
+        var sent: [String] = []
+        q.onPress = { sent.append("q") }
+        q.onHintLongPress = { sent.append($0) }
+        a.onPress = { sent.append("a") }
+
+        q.touchesBegan(Set(), with: nil)
+        a.touchesBegan(Set(), with: nil)
+        scheduler.fire()
+        q.touchesEnded(Set(), with: nil)
+        a.touchesEnded(Set(), with: nil)
+
+        XCTAssertEqual(sent, ["q", "a"], "a flushed tap cancels the hold")
+    }
+
+    func test_hintedKey_previewShowsTheHintDuringTheHold() {
+        let (btn, scheduler) = makeHintedKey(hint: "១")
+        btn.previewLabel = "Q"
+        btn.onHintLongPress = { _ in }
+        var labels: [String?] = []
+        btn.onPreviewChanged = { _, label in labels.append(label) }
+
+        btn.touchesBegan(Set(), with: nil)
+        scheduler.fire()
+        btn.touchesEnded(Set(), with: nil)
+
+        XCTAssertEqual(labels, ["Q", "១", nil])
+    }
+
+    func test_hintedKey_cancelledTouchSendsNothing() {
+        let (btn, scheduler) = makeHintedKey(hint: "១")
+        var presses = 0
+        btn.onPress = { presses += 1 }
+
+        btn.touchesBegan(Set(), with: nil)
+        btn.touchesCancelled(Set(), with: nil)
+
+        XCTAssertEqual(presses, 0)
+        XCTAssertTrue(scheduler.isCancelled)
+    }
+
+    func test_hintedKey_drawsTheHint() {
+        let (btn, _) = makeHintedKey(hint: "១")
+        btn.frame = CGRect(x: 0, y: 0, width: 32, height: 44)
+        btn.layoutIfNeeded()
+
+        let hintLabel = btn.subviews.compactMap { $0 as? UILabel }.first { $0.text == "១" }
+        XCTAssertNotNil(hintLabel)
+        XCTAssertFalse(hintLabel?.isHidden ?? true)
+
+        btn.hint = nil
+        XCTAssertTrue(hintLabel?.isHidden ?? false, "a key without a hint shows none")
+    }
+
     // MARK: - helpers
+
+    private func makeHintedKey(hint: String) -> (GlassKeyButton, ManualHoldScheduler) {
+        let btn = GlassKeyButton()
+        btn.configureForTesting(runner: synchronousRunner)
+        btn.configureInputFeedbackForTesting {}
+        let scheduler = ManualHoldScheduler()
+        btn.holdScheduler = scheduler.schedule
+        btn.hint = hint
+        return (btn, scheduler)
+    }
 
     private var synchronousRunner: AnimatorRunner {
         { _, to, _, onUpdate in onUpdate(to) }
+    }
+}
+
+// Records the hold the key schedules; the test fires it.
+private final class ManualHoldScheduler {
+    private(set) var delay: TimeInterval?
+    private(set) var isCancelled = false
+    private var work: (() -> Void)?
+
+    func schedule(_ delay: TimeInterval, _ work: @escaping () -> Void) -> () -> Void {
+        self.delay = delay
+        self.work = work
+        isCancelled = false
+        return { [weak self] in
+            self?.isCancelled = true
+            self?.work = nil
+        }
+    }
+
+    func fire() {
+        let pending = work
+        work = nil
+        pending?()
     }
 }

@@ -73,6 +73,16 @@ pub struct ImeSession {
     /// ranked first on every candidate path (see [`crate::personal_words`]).
     pub(crate) personal_pack: LexiconPack,
     pub(crate) personal_words: Vec<crate::personal_words::PersonalWord>,
+    /// Learned Word Pairs: previous word → word → count. `"<s>"` keys learned openers.
+    pub(crate) learned_pairs: HashMap<String, HashMap<String, u32>>,
+    /// When false, commits and accepted predictions learn neither history nor pairs.
+    pub(crate) learning_enabled: bool,
+    /// True after Learned History or the learned pairs changed, until taken.
+    pub(crate) learned_changed: bool,
+    /// The word before the caret for the next-word row; `"<s>"` at a sentence start.
+    pub(crate) next_word_context: Option<String>,
+    /// The last word the session committed or the person accepted from the row.
+    pub(crate) last_committed_word: Option<String>,
 }
 
 pub struct ImeSessionBuilder {
@@ -250,6 +260,11 @@ impl ImeSession {
             options: ImeSessionOptions::default(),
             personal_pack: crate::personal_words::empty_personal_pack(),
             personal_words: Vec::new(),
+            learned_pairs: HashMap::new(),
+            learning_enabled: true,
+            learned_changed: false,
+            next_word_context: None,
+            last_committed_word: None,
         }
     }
 
@@ -373,6 +388,7 @@ impl ImeSession {
     /// History" action). Callers persist the cleared state with `save_history`.
     pub fn reset_history(&mut self) {
         self.history.clear();
+        self.learned_changed = true;
     }
 
     pub fn set_cursor_location(&mut self, x: i32, y: i32, width: i32, height: i32) {

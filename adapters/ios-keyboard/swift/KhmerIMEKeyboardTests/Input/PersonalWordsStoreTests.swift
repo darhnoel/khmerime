@@ -143,4 +143,44 @@ final class PersonalWordsStoreTests: XCTestCase {
 
         XCTAssertEqual(store.load(), [PersonalWord(roman: "b", khmer: "ខ")])
     }
+
+    // The keyboard's Forget on a ★ chip matches as the keyboard does: case, symbols and spaces in
+    // the roman, and spaces in the Khmer, are ignored.
+    func testForgetRemovesTheMatchingWords_andRestorePutsThemBackWhereTheyStood() throws {
+        let store = store()
+        try store.add(roman: "a", khmer: "ក")
+        try store.add(roman: "Mey-li", khmer: "ម៉ី លិ")
+        try store.add(roman: "b", khmer: "ខ")
+        try store.add(roman: "meyli", khmer: "ម៉ីលិ")
+
+        let removal = try store.forget(roman: "meyli", khmer: "ម៉ីលិ")
+
+        XCTAssertEqual(removal.words, [PersonalWord(roman: "a", khmer: "ក"), PersonalWord(roman: "b", khmer: "ខ")])
+        XCTAssertEqual(self.store().load(), removal.words)
+
+        let restored = try store.restore(removal)
+
+        XCTAssertEqual(restored.map(\.roman), ["a", "Mey-li", "b", "meyli"])
+        XCTAssertEqual(self.store().load(), restored)
+    }
+
+    func testForgetWithNoMatch_writesNothing() throws {
+        let store = store()
+        try store.add(roman: "a", khmer: "ក")
+        let before = try FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date
+
+        let removal = try store.forget(roman: "a", khmer: "ខ")
+
+        XCTAssertTrue(removal.removed.isEmpty)
+        XCTAssertEqual(removal.words, [PersonalWord(roman: "a", khmer: "ក")])
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date, before)
+    }
+
+    func testForgetWhenTheWriteFails_throws_andLeavesTheFile() throws {
+        try store().add(roman: "a", khmer: "ក")
+        let failing = PersonalWordsStore(directory: dir) { _, _ in throw CocoaError(.fileWriteNoPermission) }
+
+        XCTAssertThrowsError(try failing.forget(roman: "a", khmer: "ក"))
+        XCTAssertEqual(try fileText(), "a\tក\n")
+    }
 }

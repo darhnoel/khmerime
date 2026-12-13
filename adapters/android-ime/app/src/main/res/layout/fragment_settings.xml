@@ -106,6 +106,7 @@
             android:background="#14FFFFFF" />
 
         <LinearLayout
+            android:id="@+id/settingsNextWordRow"
             android:layout_width="match_parent"
             android:layout_height="52dp"
             android:background="?android:attr/selectableItemBackground"
@@ -119,15 +120,13 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="@string/settings_next_word"
-                android:textColor="@color/brand_ivory_dim"
+                android:textColor="@color/brand_ivory"
                 android:textSize="17sp" />
 
-            <TextView
+            <Switch
+                android:id="@+id/settingsNextWordSwitch"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/settings_coming_soon"
-                android:textColor="@color/brand_ivory_dim"
-                android:textSize="15sp" />
+                android:layout_height="wrap_content" />
         </LinearLayout>
 
         <View
@@ -193,9 +192,12 @@
             android:textStyle="bold" />
 
         <LinearLayout
+            android:id="@+id/settingsClearHistoryRow"
             android:layout_width="match_parent"
             android:layout_height="52dp"
             android:background="?android:attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="20dp"
@@ -206,15 +208,8 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="@string/settings_clear_history"
-                android:textColor="@color/brand_ivory_dim"
+                android:textColor="@color/brand_ivory"
                 android:textSize="17sp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/settings_coming_soon"
-                android:textColor="@color/brand_ivory_dim"
-                android:textSize="15sp" />
         </LinearLayout>
 
         <View

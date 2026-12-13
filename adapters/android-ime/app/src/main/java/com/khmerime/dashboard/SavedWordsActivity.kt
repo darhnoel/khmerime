@@ -31,6 +31,7 @@ import com.khmerime.input.KhmerSpellEditor
 import com.khmerime.input.PersonalWord
 import com.khmerime.input.PersonalWordsStore
 import com.khmerime.input.SpellSnapshot
+import com.khmerime.input.UNDO_MS
 import com.khmerime.layout.SpellKeyRowSpec
 import com.khmerime.views.GlassColorSpec
 import com.khmerime.views.SpellKeyAreaView
@@ -439,7 +440,6 @@ class SavedWordsActivity : AppCompatActivity(), SavedWordsAdapter.Listener {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private companion object {
-        const val UNDO_MS = 4000L
         const val STRIP_DP = 60
         // The keyboard's key layer plus its candidate row, as in spell mode.
         const val KEYS_DP = 268
