@@ -35,9 +35,13 @@ impl ImeSession {
         let commit_text = commit_segments.concat();
         let history_changed = !commit_text.is_empty() && commit_text != self.composition_raw;
         if history_changed {
-            for segment in commit_segments.iter().filter(|segment| !segment.is_empty()) {
-                Transliterator::learn(&mut self.history, segment);
-            }
+            let words = commit_segments
+                .into_iter()
+                .filter(|segment| !segment.is_empty())
+                .collect::<Vec<_>>();
+            self.learn_committed_words(&words);
+        } else {
+            self.note_raw_commit();
         }
         self.reset();
         SessionResult {

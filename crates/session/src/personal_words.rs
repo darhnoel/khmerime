@@ -152,7 +152,9 @@ impl ImeSession {
             None => {
                 let history_changed = khmer != self.composition_raw;
                 if history_changed {
-                    Transliterator::learn(&mut self.history, &khmer);
+                    self.learn_committed_words(std::slice::from_ref(&khmer));
+                } else {
+                    self.note_raw_commit();
                 }
                 self.reset();
                 SessionResult {
