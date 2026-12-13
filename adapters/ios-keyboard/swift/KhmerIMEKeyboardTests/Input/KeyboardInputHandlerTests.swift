@@ -369,6 +369,61 @@ final class KeyboardInputHandlerTests: XCTestCase {
         XCTAssertFalse(handler.moveCursor(1))
     }
 
+    // MARK: - Slide moves the app's text caret (nothing composed)
+
+    func test_slideWithNothingComposed_movesTheCaretOneCluster() {
+        let (handler, proxy) = makeHandler()
+        proxy.insertText("ខ្ញុំទៅ")
+
+        XCTAssertTrue(handler.moveCursor(-1))
+        XCTAssertEqual(proxy.textBeforeCaret, "ខ្ញុំ")
+        XCTAssertTrue(handler.moveCursor(-1))
+        XCTAssertEqual(proxy.textBeforeCaret, "")
+        XCTAssertFalse(handler.moveCursor(-1))
+
+        XCTAssertTrue(handler.moveCursor(1))
+        XCTAssertEqual(proxy.textBeforeCaret, "ខ្ញុំ")
+        XCTAssertEqual(proxy.text, "ខ្ញុំទៅ", "moving the caret never edits the text")
+    }
+
+    func test_twoQuickSteps_withLaggingContext_moveTwoClusters() {
+        let (handler, proxy) = makeHandler()
+        proxy.insertText("ខ្ញុំទៅ")
+        proxy.contextLags = true
+        proxy.settleContext()
+
+        XCTAssertTrue(handler.moveCursor(-1))
+        XCTAssertTrue(handler.moveCursor(-1))   // the context has not caught up yet
+
+        XCTAssertEqual(proxy.textBeforeCaret, "")
+        XCTAssertEqual(proxy.textAfterCaret, "ខ្ញុំទៅ")
+    }
+
+    func test_slideAfterSpace_keepsTheUsersSpace() {
+        let (handler, proxy) = makeHandler()
+        type("knhom", into: handler)
+        handler.spaceTapped()
+
+        XCTAssertTrue(handler.moveCursor(-1))
+        XCTAssertTrue(handler.moveCursor(1))
+        handler.returnTapped()
+
+        let beforeNewline = proxy.text.components(separatedBy: "\n").first ?? ""
+        XCTAssertTrue(proxy.text.contains("\n"), "Return inserts the newline")
+        XCTAssertTrue(beforeNewline.hasSuffix(" "), "the user's space survives the slide")
+    }
+
+    func test_slideInEnglishMode_movesTheCaret() {
+        let (handler, proxy) = makeHandler()
+        handler.toggleEnglish()
+        type("ab", into: handler)
+
+        XCTAssertTrue(handler.moveCursor(-1))
+
+        XCTAssertEqual(proxy.textBeforeCaret, "a")
+        XCTAssertEqual(proxy.textAfterCaret, "b")
+    }
+
     // MARK: - Segment Edit Mode
 
     func test_enterSegmentEditMode_syncsProxyToEditSegment() {

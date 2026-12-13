@@ -121,6 +121,10 @@ final class KeyboardInputHandler {
     // the tail of the field.
     private(set) var romanCursor: Int?
     private var trailingSpace = false
+    // Slide steps over the app's text caret: the UTF-16 offset moved since the context last
+    // changed, and the context those steps saw.
+    private var pendingCaretOffset = 0
+    private var caretContextSeen: (before: String, after: String)?
     private(set) var lastState: IosRenderState?
 
     // Counts how many roman-buffer chars were deleted by backspaceHoldFired()
@@ -199,6 +203,8 @@ final class KeyboardInputHandler {
     }
 
     func textDidChange() {
+        pendingCaretOffset = 0
+        caretContextSeen = nil
         if pendingEnglishDoubleSpaceCheck {
             pendingEnglishDoubleSpaceCheck = false
             if (proxy.documentContextBeforeInput ?? "").hasSuffix("  ") {
@@ -620,13 +626,17 @@ final class KeyboardInputHandler {
 
     // MARK: - Roman cursor
 
-    // One step of the space-bar slide (-1 left, +1 right) inside the roman being composed.
-    // Returns whether the cursor moved: false at an end, with nothing composed, in Segment Edit
-    // Mode, and in the Char Pick and spelling states.
+    // One step of the space-bar slide (-1 left, +1 right). While composing it moves the cursor
+    // inside the roman; with nothing composed (also English Mode) it moves the app's text caret
+    // one Khmer cluster. Returns whether anything moved: false at an end, in Segment Edit Mode,
+    // and in the Char Pick and spelling states.
     func moveCursor(_ direction: Int) -> Bool {
-        guard keyboardState == .qwerty || keyboardState == .numeric || keyboardState == .symbols,
-              !romanBuffer.isEmpty,
-              lastState?.segmentEditActive != true else { return false }
+        guard keyboardState == .qwerty || keyboardState == .numeric || keyboardState == .symbols else { return false }
+        return romanBuffer.isEmpty ? moveAppCaret(direction) : moveRomanCursor(direction)
+    }
+
+    private func moveRomanCursor(_ direction: Int) -> Bool {
+        guard lastState?.segmentEditActive != true else { return false }
         // Same clamp rule as the session; nil stands for the end.
         let from = romanCursor ?? romanBuffer.count
         let to = min(max(from + direction, 0), romanBuffer.count)
@@ -635,6 +645,39 @@ final class KeyboardInputHandler {
         // A move changes no candidates, so the session's reply is not rendered.
         dispatcher.onSession { [weak self] in _ = self?.session.moveRomanCursor(direction) }
         if let currentState = lastState { onRender?(currentState, romanBuffer) }
+        return true
+    }
+
+    private func moveAppCaret(_ direction: Int) -> Bool {
+        let before = proxy.documentContextBeforeInput ?? ""
+        let after = proxy.documentContextAfterInput ?? ""
+        // The context lags the caret until textDidChange(): when it still shows what the last
+        // step saw, that step's move is pending and this step starts from the shifted caret.
+        // A context that changed has caught up, so nothing is pending.
+        if let seen = caretContextSeen, seen.before == before, seen.after == after {
+            // keep pendingCaretOffset
+        } else {
+            pendingCaretOffset = 0
+        }
+        caretContextSeen = (before, after)
+
+        let units = Array((before + after).utf16)
+        let caret = min(max(before.utf16.count + pendingCaretOffset, 0), units.count)
+        let text: (String, String) = (
+            String(decoding: units[..<caret], as: UTF16.self),
+            String(decoding: units[caret...], as: UTF16.self))
+        let step = direction < 0 ? KhmerCaretStep.left(text.0) : KhmerCaretStep.right(text.1)
+        guard step > 0 else { return false }
+        let offset = direction < 0 ? -step : step
+        proxy.adjustTextPosition(byCharacterOffset: offset)
+        pendingCaretOffset += offset
+        // The caret left the end of the text, so Return must not strip the user's space.
+        trailingSpace = false
+        if isEnglishMode {
+            let moved = min(max(caret + offset, 0), units.count)
+            englishWord = Self.currentEnglishWord(String(decoding: units[..<moved], as: UTF16.self))
+            refreshEnglishSuggestions()
+        }
         return true
     }
 
