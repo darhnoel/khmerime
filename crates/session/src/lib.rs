@@ -27,6 +27,9 @@ mod segment_model;
 // Segmented Session navigation: focus movement, per-segment candidate cycling,
 // and reflow/rebuild from decoder observations.
 mod segmented_session;
+// Personal words: the in-memory `personal` Lexicon Pack and the pin that ranks
+// its exact matches first on every candidate path.
+mod personal_words;
 // Read-only projection of live state into the render-facing `SessionSnapshot`.
 mod session_snapshot;
 // Shared `#[cfg(test)]` session builders used by every module's test block.
@@ -40,4 +43,5 @@ pub use crate::adapter_contract::{
     MAX_PERSISTED_HISTORY_WORD_CHARS,
 };
 pub use crate::ime_session::{ImeSession, ImeSessionBuilder};
+pub use crate::personal_words::PersonalWord;
 pub use crate::segmented_session::{compute_segmented_refinement, SegmentedRefinement};

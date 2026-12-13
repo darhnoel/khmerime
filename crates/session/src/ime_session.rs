@@ -12,7 +12,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use khmerime_core::Transliterator;
+use khmerime_core::{LexiconPack, Transliterator};
 
 use std::collections::HashMap;
 
@@ -63,6 +63,10 @@ pub struct ImeSession {
     pub(crate) cursor_location: CursorLocation,
     pub(crate) input_mode: InputMode,
     pub(crate) options: ImeSessionOptions,
+    /// The `personal` **Lexicon Pack** built from `personal_words`; its exact matches are
+    /// ranked first on every candidate path (see [`crate::personal_words`]).
+    pub(crate) personal_pack: LexiconPack,
+    pub(crate) personal_words: Vec<crate::personal_words::PersonalWord>,
 }
 
 pub struct ImeSessionBuilder {
@@ -236,6 +240,8 @@ impl ImeSession {
             cursor_location: CursorLocation::default(),
             input_mode: InputMode::Roman,
             options: ImeSessionOptions::default(),
+            personal_pack: crate::personal_words::empty_personal_pack(),
+            personal_words: Vec::new(),
         }
     }
 
@@ -522,6 +528,7 @@ impl ImeSession {
         self.candidates.insert(0, refined.clone());
         self.selected_index = 0;
         self.visible_refined_segments = Some(refined_segments);
+        self.pin_personal();
         Some(refined)
     }
 

@@ -44,6 +44,7 @@ impl ImeSession {
             .into_iter()
             .map(|item| normalized_suggestion_key(&item))
             .collect::<HashSet<_>>();
+        let personal_keys = self.personal_keys(candidate_input);
         let candidate_display = candidates
             .iter()
             .map(|item| {
@@ -58,6 +59,7 @@ impl ImeSession {
                     // proposal reaches the user through phrase candidates, which track it on
                     // PhraseCandidate::from_model.
                     from_model: false,
+                    personal: personal_keys.contains(&normalized_suggestion_key(item)),
                 }
             })
             .collect::<Vec<_>>();

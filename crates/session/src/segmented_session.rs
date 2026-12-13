@@ -118,6 +118,7 @@ pub fn compute_segmented_refinement(
             text: candidate.text,
             from_model: candidate.from_model,
             lexicon_verified: candidate.lexicon_verified,
+            personal: false,
             segments: candidate
                 .segments
                 .into_iter()
@@ -282,6 +283,8 @@ impl ImeSession {
         }
         session.segments[focused].selected = index;
         self.segmented_session = Some(self.maybe_reflow_segmented_session(session));
+        // A reflow rebuilds the segments after the chosen word; keep their personal words first.
+        self.pin_personal_segments();
     }
 
     pub(crate) fn select_segment_candidate_without_reflow(&mut self, segment_index: usize, candidate_index: usize) {
@@ -309,14 +312,19 @@ impl ImeSession {
         segment.selected = 0;
         self.composition_raw = recompute_segment_ranges_and_raw(session);
         session.raw_input = self.composition_raw.clone();
+        self.pin_personal();
     }
 
     fn candidates_for_segment_input(&self, input: &str) -> Vec<String> {
-        let mut candidates = exact_matches_first(
+        // A retyped segment has no word of its own to keep yet, so its saved personal word leads
+        // and becomes the selection.
+        let mut candidates = self.personal_matches(input);
+        candidates.extend(exact_matches_first(
             &self.transliterator,
             input,
             normalize_visible_suggestions(self.transliterator.suggest(input, &self.history)),
-        );
+        ));
+        let mut candidates = normalize_visible_suggestions(candidates);
         if candidates.is_empty() {
             candidates.push(input.to_owned());
         }
@@ -416,6 +424,7 @@ impl ImeSession {
                 text: candidate.text,
                 from_model: candidate.from_model,
                 lexicon_verified: candidate.lexicon_verified,
+                personal: false,
                 segments: candidate
                     .segments
                     .into_iter()
@@ -441,10 +450,12 @@ impl ImeSession {
         if self.options.segmented_preview != SegmentedPreviewMode::Enabled {
             self.segmented_session = None;
             self.segment_edit_state = None;
+            self.pin_personal();
             return;
         }
 
         self.rebuild_segmented_session_from_phrase_candidates();
+        self.pin_personal();
     }
 
     /// Build the Segmented Session from the top Phrase Candidate's segments, which
@@ -541,6 +552,7 @@ impl ImeSession {
         self.phrase_candidates = refinement.phrase_candidates;
         self.selected_phrase_index = 0;
         self.selected_index = 0;
+        self.pin_personal();
         self.segmented_session.is_some()
     }
 
@@ -600,6 +612,7 @@ impl ImeSession {
         self.phrase_candidates = refinement.phrase_candidates;
         self.selected_phrase_index = 0;
         self.selected_index = 0;
+        self.pin_personal();
         self.segmented_session.is_some()
     }
 
@@ -616,6 +629,7 @@ impl ImeSession {
                     normalize_visible_suggestions(transliterator.suggest(input, history)),
                 )
             });
+        self.pin_personal();
     }
 }
 
@@ -788,6 +802,7 @@ mod tests {
                 }],
                 from_model: true,
                 lexicon_verified: true,
+                personal: false,
             }],
         };
 

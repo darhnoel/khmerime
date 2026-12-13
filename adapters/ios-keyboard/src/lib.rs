@@ -428,6 +428,7 @@ mod tests {
             segments: vec![],
             from_model: true,
             lexicon_verified: true,
+            personal: false,
         };
         assert!(IosPhraseCandidate::from(&modelled).from_model);
 
@@ -436,6 +437,7 @@ mod tests {
             segments: vec![],
             from_model: false,
             lexicon_verified: true,
+            personal: false,
         };
         assert!(!IosPhraseCandidate::from(&lexicon).from_model);
     }
@@ -447,6 +449,7 @@ mod tests {
             segments: vec![],
             from_model: true,
             lexicon_verified: false,
+            personal: false,
         };
 
         assert!(!IosPhraseCandidate::from(&unverified).lexicon_verified);
