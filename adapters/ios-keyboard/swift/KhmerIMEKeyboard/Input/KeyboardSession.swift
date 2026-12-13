@@ -85,6 +85,9 @@ final class KeyboardSession {
 
     func sendCharacter(_ ch: String) -> IosRenderState { inner.processCharacter(ch: ch) }
     func sendBackspace()             -> IosRenderState { inner.processBackspace() }
+    // Moves the roman cursor by `delta` chars, clamped to the roman; its reply carries
+    // roman_cursor (nil at the end).
+    func moveRomanCursor(_ delta: Int) -> IosRenderState { inner.moveRomanCursor(delta: Int32(delta)) }
     func sendSpace()                 -> IosRenderState { inner.processSpace() }
     func sendReturn()                -> IosRenderState { inner.processEnter() }
 

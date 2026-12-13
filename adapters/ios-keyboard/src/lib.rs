@@ -139,6 +139,9 @@ pub struct IosRenderState {
     pub phrase_candidates: Vec<IosPhraseCandidate>,
     /// Index into `phrase_candidates` currently previewed by the strip.
     pub selected_phrase_index: u64,
+    /// Char index of the roman cursor; `None` when it sits at the end (the usual case).
+    #[uniffi(default = None)]
+    pub roman_cursor: Option<u64>,
 }
 
 fn render_state(snapshot: &SessionSnapshot, result: &SessionResult) -> IosRenderState {
@@ -158,6 +161,7 @@ fn render_state(snapshot: &SessionSnapshot, result: &SessionResult) -> IosRender
             .map(IosPhraseCandidate::from)
             .collect(),
         selected_phrase_index: snapshot.selected_phrase_index as u64,
+        roman_cursor: snapshot.roman_cursor.map(|i| i as u64),
     }
 }
 
@@ -337,6 +341,13 @@ impl KhmerIMESession {
         let keyval = ch.chars().next().unwrap_or('?') as u32;
         let mut s = self.inner.lock().unwrap();
         let result = s.process_native_key_event(key_event(keyval));
+        render_state(&s.snapshot(), &result)
+    }
+
+    /// Move the roman cursor by `delta` chars, clamped to the roman; `None` at the end.
+    pub fn move_roman_cursor(&self, delta: i32) -> IosRenderState {
+        let mut s = self.inner.lock().unwrap();
+        let result = s.move_roman_cursor(delta);
         render_state(&s.snapshot(), &result)
     }
 
@@ -634,6 +645,19 @@ mod tests {
     }
 
     // ── render_state field mapping ────────────────────────────────────────────
+
+    #[test]
+    fn render_state_carries_the_roman_cursor() {
+        let s = new_session();
+        s.focus_in();
+        let at_end = type_str(&s, "abc");
+        assert_eq!(at_end.roman_cursor, None);
+
+        let moved = s.move_roman_cursor(-1);
+        assert_eq!(moved.roman_cursor, Some(2));
+        let back = s.move_roman_cursor(1);
+        assert_eq!(back.roman_cursor, None);
+    }
 
     #[test]
     fn focus_in_returns_clean_state() {

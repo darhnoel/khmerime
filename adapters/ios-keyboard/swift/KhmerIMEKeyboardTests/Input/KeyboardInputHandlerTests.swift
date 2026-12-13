@@ -287,6 +287,88 @@ final class KeyboardInputHandlerTests: XCTestCase {
             "re-tapping the focused segment must enter Segment Edit Mode")
     }
 
+    // MARK: - Roman cursor
+
+    func test_slideLeftThenFixALetter_keepsTheRestOfThePhrase() {
+        let (handler, proxy) = makeHandler()
+        type("knhomtouphsar", into: handler)
+
+        for _ in 0..<5 { XCTAssertTrue(handler.moveCursor(-1)) }
+        XCTAssertEqual(handler.romanCursor, 8)
+        handler.backspaceTapped()
+        handler.sendChar("v")
+
+        XCTAssertEqual(proxy.text, "knhomtovphsar")
+        XCTAssertEqual(handler.romanCursor, 8)
+    }
+
+    func test_spaceRightAfterMidRomanEdit_commitsTheEditedPhrase() {
+        let (handler, proxy) = makeHandler()
+        type("knhomtouphsar", into: handler)
+        for _ in 0..<5 { _ = handler.moveCursor(-1) }
+        handler.backspaceTapped()
+        handler.sendChar("v")
+
+        handler.spaceTapped()
+
+        let (reference, referenceProxy) = makeHandler()
+        type("knhomtovphsar", into: reference)
+        reference.spaceTapped()
+        XCTAssertEqual(proxy.text, referenceProxy.text)
+        XCTAssertNil(handler.romanCursor)
+    }
+
+    func test_holdBackspaceMidRoman_stopsAtTheStart() {
+        let (handler, proxy) = makeHandler()
+        type("abcd", into: handler)
+        for _ in 0..<2 { _ = handler.moveCursor(-1) }
+
+        for _ in 0..<5 { handler.backspaceHoldFired() }
+        handler.backspaceHoldEnded()
+
+        XCTAssertEqual(proxy.text, "cd")
+        XCTAssertEqual(handler.romanCursor, 0)
+        handler.spaceTapped()
+        let (reference, referenceProxy) = makeHandler()
+        type("cd", into: reference)
+        reference.spaceTapped()
+        XCTAssertEqual(proxy.text, referenceProxy.text)
+    }
+
+    func test_externalFieldChange_clearsTheCursor() {
+        let (handler, proxy) = makeHandler()
+        type("abc", into: handler)
+        _ = handler.moveCursor(-1)
+
+        proxy.text = ""
+        handler.textDidChange()
+
+        XCTAssertNil(handler.romanCursor)
+        type("ka", into: handler)
+        XCTAssertEqual(proxy.text, "ka")
+    }
+
+    func test_slideInPhraseEdit_changesNothing() {
+        let (handler, proxy) = makeHandler()
+        type("khnhomtov", into: handler)   // multi-word → segments populated
+        let focused = handler.lastState?.focusedSegmentIndex.map { Int($0) } ?? 0
+        handler.chipTapped(at: focused)    // re-tap the focused segment → Segment Edit Mode
+        XCTAssertTrue(handler.lastState?.segmentEditActive == true, "phrase edit is active")
+        let before = proxy.text
+
+        XCTAssertFalse(handler.moveCursor(-1))
+
+        XCTAssertEqual(proxy.text, before)
+        XCTAssertNil(handler.romanCursor)
+    }
+
+    func test_moveAtTheEnd_returnsFalse() {
+        let (handler, _) = makeHandler()
+        type("ab", into: handler)
+
+        XCTAssertFalse(handler.moveCursor(1))
+    }
+
     // MARK: - Segment Edit Mode
 
     func test_enterSegmentEditMode_syncsProxyToEditSegment() {
