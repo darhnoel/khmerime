@@ -125,7 +125,9 @@ class SavedWordsActivity : AppCompatActivity(), SavedWordsAdapter.Listener {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(s: Editable?) {
-                if (draft?.original != null) stopEditing()
+                // Searching ends a row edit but the person is still typing in the search field:
+                // keep the phone's keyboard and the field's focus.
+                if (draft?.original != null) stopEditing(keepKeyboard = true)
                 render()
             }
         })
@@ -195,10 +197,14 @@ class SavedWordsActivity : AppCompatActivity(), SavedWordsAdapter.Listener {
         list.post { adapter.editHolder?.focusKhmer() }
     }
 
-    private fun stopEditing() {
+    // Ends the row edit. `keepKeyboard` leaves the phone's keyboard up and the focus where it is
+    // (the search field), like iOS stopEditing(keepKeyboard:).
+    private fun stopEditing(keepKeyboard: Boolean = false) {
         closeSpelling(keep = false)
-        hidePhoneKeyboard()
-        currentFocus?.clearFocus()
+        if (!keepKeyboard) {
+            hidePhoneKeyboard()
+            currentFocus?.clearFocus()
+        }
         draft = null
         render()
     }
