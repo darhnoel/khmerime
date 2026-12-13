@@ -95,8 +95,13 @@ impl ImeSession {
         self.personal_pack = build_personal_pack(&words);
         self.personal_words = words;
         // A fresh decode drops whatever an earlier word list pinned. Keep the live state when the
-        // person is editing a segment or already chose a candidate; pin on top of it instead.
-        if !self.composition_raw.is_empty() && self.segment_edit_state.is_none() && !self.selection_touched {
+        // person is editing a segment, tapped one, or already chose a candidate; pin on top of it
+        // instead. A fresh decode is Standard, so it would also drop a Smart-mode segmentation.
+        if !self.composition_raw.is_empty()
+            && self.segment_edit_state.is_none()
+            && !self.segment_tapped
+            && !self.selection_touched
+        {
             self.recompute_composition_state();
         } else {
             self.pin_personal();
@@ -136,7 +141,8 @@ impl ImeSession {
 
     /// Apply a spelled word after the caller added it with [`ImeSession::set_personal_words`].
     /// A whole-composition target commits the word and learns it. A segment target selects the
-    /// word in that segment, leaves Segment Edit Mode, and keeps composing.
+    /// word in the segment with the target's roman, leaves Segment Edit Mode, and keeps composing;
+    /// when no segment has that roman any more, nothing changes.
     pub fn finish_spell(&mut self, target: &SpellTarget, khmer: &str) -> SessionResult {
         let khmer = khnormal(khmer.trim(), "km");
         if khmer.is_empty() || self.composition_raw.is_empty() {
@@ -159,9 +165,26 @@ impl ImeSession {
                 let Some(session) = self.segmented_session.as_mut() else {
                     return SessionResult::default();
                 };
-                let Some(segment) = session.segments.get_mut(index) else {
+                // The word goes to the segment spelled from: the target's index while that segment
+                // still has the target's roman, else the segment that has it. When none has it (the
+                // strip was rebuilt in between), no segment changes; the word is saved and ranks
+                // first wherever its roman is typed.
+                let index = if session
+                    .segments
+                    .get(index)
+                    .is_some_and(|segment| segment.input == target.roman)
+                {
+                    index
+                } else if let Some(found) = session
+                    .segments
+                    .iter()
+                    .position(|segment| segment.input == target.roman)
+                {
+                    found
+                } else {
                     return SessionResult::default();
                 };
+                let segment = &mut session.segments[index];
                 let key = normalized_suggestion_key(&khmer);
                 let position = segment
                     .candidates
@@ -289,6 +312,8 @@ impl ImeSession {
 mod tests {
     use super::{parse_personal_words_tsv, PersonalWord};
     use crate::ime_session::ImeSession;
+    use crate::segment_model::{SegmentedChoice, SegmentedSession};
+    use crate::segmented_session::SegmentedRefinement;
     use crate::test_support::{
         segmented_default_session_like_ibus_bridge, segmented_deferred_session_like_ibus_bridge, session, type_ascii,
     };
@@ -615,6 +640,109 @@ mod tests {
         let snapshot = session.snapshot();
         assert_eq!(snapshot.raw_preedit, "khnhomtov");
         assert_eq!(snapshot.segment_preview[1].output, "ទៅៗ");
+    }
+
+    // The Smart model's segmentation, as `apply_segmented_refinement` installs it. It differs from
+    // the Standard decode of the same roman (`khnhom|tov|phsar`).
+    fn apply_model_segmentation(session: &mut ImeSession, pairs: &[(&str, &str)]) {
+        let raw = session.composition_raw.clone();
+        let mut start = 0;
+        let segments = pairs
+            .iter()
+            .map(|(input, output)| {
+                let end = start + input.chars().count();
+                let choice = SegmentedChoice {
+                    input: (*input).to_owned(),
+                    start,
+                    end,
+                    candidates: vec![(*output).to_owned()],
+                    selected: 0,
+                };
+                start = end;
+                choice
+            })
+            .collect();
+        let text: String = pairs.iter().map(|(_, output)| *output).collect();
+        let refinement = SegmentedRefinement {
+            segmented_session: Some(SegmentedSession {
+                raw_input: raw.clone(),
+                segments,
+                focused: 0,
+            }),
+            candidates: vec![text],
+            phrase_candidates: Vec::new(),
+        };
+        assert!(session.apply_segmented_refinement(&raw, refinement));
+    }
+
+    const MODEL_SEGMENTS: [(&str, &str); 3] = [("khnhom", "ខ្ញុំ"), ("tovph", "ទៅផ"), ("sar", "សារ")];
+
+    fn segment_pairs(session: &ImeSession) -> Vec<(String, String)> {
+        session
+            .snapshot()
+            .segment_preview
+            .into_iter()
+            .map(|segment| (segment.input, segment.output))
+            .collect()
+    }
+
+    #[test]
+    fn saving_a_tapped_segment_keeps_the_model_segmentation() {
+        let mut session = segmented_default_session_like_ibus_bridge();
+        type_ascii(&mut session, "khnhomtovphsar");
+        apply_model_segmentation(&mut session, &MODEL_SEGMENTS);
+        session.focus_segment(2);
+        let target = session.spell_target().expect("a target");
+        assert_eq!((target.segment_index, target.roman.as_str()), (Some(2), "sar"));
+
+        // Save on both phones: the new list first, then the spelled word.
+        session.set_personal_words(words(&[("sar", "សារី")]));
+        let result = session.finish_spell(&target, "សារី");
+
+        assert!(result.consumed);
+        assert_eq!(result.commit_text, None);
+        assert_eq!(
+            segment_pairs(&session),
+            [("khnhom", "ខ្ញុំ"), ("tovph", "ទៅផ"), ("sar", "សារី")]
+                .map(|(input, output)| (input.to_owned(), output.to_owned()))
+        );
+    }
+
+    // If the strip was rebuilt under the target anyway, the word goes to the segment with the
+    // target's roman; it never lands in a segment of another roman.
+    #[test]
+    fn finish_spell_never_writes_into_a_segment_of_another_roman() {
+        let mut session = segmented_default_session_like_ibus_bridge();
+        type_ascii(&mut session, "khnhomtovphsar");
+        apply_model_segmentation(&mut session, &MODEL_SEGMENTS);
+        session.focus_segment(2);
+        let target = session.spell_target().expect("a target");
+        session.recompute_composition_state(); // Standard decode: khnhom|tov|phsar
+        let before = segment_pairs(&session);
+        assert_eq!(before[2].0, "phsar");
+
+        let result = session.finish_spell(&target, "សារី");
+
+        assert_eq!(result.commit_text, None);
+        assert_eq!(segment_pairs(&session), before, "no segment is written");
+        assert_eq!(session.composition_raw, "khnhomtovphsar", "the phrase stays open");
+    }
+
+    #[test]
+    fn finish_spell_finds_the_target_segment_when_it_moved() {
+        let mut session = segmented_default_session_like_ibus_bridge();
+        type_ascii(&mut session, "khnhomtovphsar");
+        session.focus_segment(1);
+        let mut target = session.spell_target().expect("a target");
+        assert_eq!(target.roman, "tov");
+        target.segment_index = Some(2); // stale index
+
+        session.finish_spell(&target, "ទៅៗ");
+
+        let pairs = segment_pairs(&session);
+        assert_eq!(pairs[1], ("tov".to_owned(), "ទៅៗ".to_owned()));
+        assert_eq!(pairs[2].0, "phsar");
+        assert_ne!(pairs[2].1, "ទៅៗ");
     }
 
     #[test]

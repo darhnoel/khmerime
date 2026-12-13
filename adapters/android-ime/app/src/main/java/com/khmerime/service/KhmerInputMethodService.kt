@@ -672,8 +672,8 @@ class KhmerInputMethodService : InputMethodService() {
 
     // ── Spell mode (personal words) ───────────────────────────────────────────
 
-    // ✎: spell the guess for the whole composition, or for the tapped segment in Segment Edit
-    // Mode. The strip and the key layer swap for the spelling strip and keyboard; the key area
+    // ✎: spell the guess for the segment the person tapped (highlighted, or open in Segment Edit
+    // Mode), else for the whole composition. The strip and the key layer swap for the spelling strip and keyboard; the key area
     // grows by the candidate row's height so the keyboard keeps its size.
     private fun openSpellMode() {
         val h = handler ?: return

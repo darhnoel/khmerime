@@ -719,7 +719,8 @@ final class KeyboardInputHandler {
         }
     }
 
-    // ✎: spell the guess for the whole composition, or for the segment in Segment Edit Mode.
+    // ✎: spell the guess for the segment the person tapped (highlighted, or open in Segment Edit
+    // Mode), else for the whole composition.
     // Nothing opens when the composition went away (or changed) before the target arrived.
     func openSpellMode() {
         guard spelling == nil, !isEnglishMode, keyboardState != .charPick, !romanBuffer.isEmpty else { return }

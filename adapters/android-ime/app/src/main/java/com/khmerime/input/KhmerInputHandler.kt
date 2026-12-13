@@ -443,8 +443,8 @@ class KhmerInputHandler(
         }
     }
 
-    // The word ✎ opens the spelling screen on: the tapped segment in Segment Edit Mode, else the
-    // whole composition; null when nothing is composing (also when the composition went away
+    // The word ✎ opens the spelling screen on: the segment the person tapped (highlighted, or open
+    // in Segment Edit Mode), else the whole composition; null when nothing is composing (also when the composition went away
     // before the answer arrived). A decode still waiting after fast typing runs first, so the
     // prefilled guess matches the roman.
     fun spellTarget(onReady: (SpellTarget?) -> Unit) {
