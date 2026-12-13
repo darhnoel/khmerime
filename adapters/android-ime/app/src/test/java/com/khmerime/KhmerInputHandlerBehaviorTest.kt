@@ -958,20 +958,20 @@ class KhmerInputHandlerBehaviorTest {
         assertEquals(null, handler.romanCursor)
     }
 
-    // The next word is typed and slid into before the previous commit lands.
+    // The next word is typed before the previous commit lands; the slide waits for it.
     @Test
-    fun slideInTheNextWordBeforeTheCommitLandsKeepsTheCaret() {
+    fun slideInTheNextWordBeforeTheCommitLandsDoesNothing() {
         val dispatcher = QueuedTestDispatcher()
         val (handler, textField) = makeHandler(dispatcher)
         type("khnhom", into = handler)
         handler.sendSpace()
         type("tov", into = handler)
-        assertTrue(handler.moveCursor(-1))
 
+        assertFalse(handler.moveCursor(-1))
         dispatcher.drain()
 
-        assertEquals("ខ្ញុំ to|v", fieldWithCaret(textField))
-        assertEquals(2, handler.romanCursor)
+        assertEquals("ខ្ញុំ tov|", fieldWithCaret(textField))
+        assertEquals(null, handler.romanCursor)
     }
 
     @Test

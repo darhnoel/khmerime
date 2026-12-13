@@ -484,10 +484,12 @@ class KhmerInputHandler(
 
     // One step of the space-bar slide (-1 left, +1 right). While composing it moves the cursor
     // inside the roman; with nothing composed (English Mode included) it moves the app's caret
-    // one Khmer cluster. Returns whether it moved: false at an end, in Segment Edit Mode, and
-    // in the Panel and Suggest Character states.
+    // one Khmer cluster. Returns whether it moved: false at an end, in Segment Edit Mode, in
+    // the Panel and Suggest Character states, and while a commit is still on its way.
     fun moveCursor(direction: Int): Boolean {
         if (keyboardState != KeyboardState.Qwerty && keyboardState != KeyboardState.English) return false
+        // The app's caret must stay where a commit still on its way puts its Khmer.
+        if (commitsInFlight > 0) return false
         return if (romanBuffer.isEmpty()) moveAppCaret(direction) else moveRomanCursor(direction)
     }
 
@@ -507,8 +509,6 @@ class KhmerInputHandler(
     }
 
     private fun moveAppCaret(direction: Int): Boolean {
-        // The caret must stay where a commit still on its way puts its Khmer.
-        if (commitsInFlight > 0) return false
         val step = if (direction < 0) {
             KhmerCaretStep.left(proxy.textBeforeCursor ?: "")
         } else {
@@ -613,14 +613,13 @@ class KhmerInputHandler(
                     state.segments.joinToString(separator = "") { it.output }
                 }
                 // Letters typed since the commit went into the field first; the Khmer belongs
-                // before them. A slide inside them keeps its caret.
+                // before them.
                 val typedSince = romanBuffer
-                if (typedSince.isNotEmpty()) deleteRomanInField()
+                if (typedSince.isNotEmpty()) proxy.deleteBackward(typedSince.length)
                 if (khmer.isNotEmpty()) proxy.insertText(khmer)
                 if (suffix != null) proxy.insertText(suffix)
                 if (typedSince.isNotEmpty()) {
                     proxy.insertText(typedSince)
-                    romanCursor?.let { proxy.moveCaret(it - typedSince.length) }
                 } else {
                     render(state)
                 }
