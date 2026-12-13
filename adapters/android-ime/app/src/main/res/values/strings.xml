@@ -40,7 +40,7 @@
     <string name="settings_appearance_light">ភ្លឺ</string>
     <string name="settings_appearance_dark">ងងឹត</string>
     <string name="settings_next_word">ការទស្សន៍ទាយពាក្យបន្ទាប់</string>
-    <string name="settings_custom_words">ពាក្យផ្ទាល់ខ្លួន</string>
+    <string name="settings_custom_words">ពាក្យរក្សាទុក</string>
     <string name="settings_clear_history">សម្អាតប្រវត្តិពាក្យ</string>
     <string name="settings_coming_soon">នឹងមកដល់ឆាប់ៗ</string>
     <string name="settings_version">ជំនាន់</string>
@@ -61,7 +61,7 @@
     <string name="spell_tab_vowels">ា ិ ់</string>
     <string name="spell_tab_others">ឥ ១ ។</string>
 
-    <!-- Saved-words list (proposed wording; the owner confirms) -->
+    <!-- Saved-words list -->
     <string name="saved_words_title">@string/settings_custom_words</string>
     <string name="saved_words_delete">លុប</string>
     <string name="saved_words_done">រួចរាល់</string>
@@ -70,7 +70,7 @@
     <string name="saved_words_export">នាំចេញ</string>
     <string name="saved_words_search">ស្វែងរក</string>
     <string name="saved_words_empty">ពេលវាយ ចុច ✎ ដើម្បីរក្សាទុកពាក្យដែលក្ដារចុចសរសេរខុស</string>
-    <string name="saved_words_save_failed">រក្សាទុកមិនបាន</string>
+    <string name="saved_words_save_failed">មិនអាចរក្សាទុកបាន</string>
     <string name="saved_words_khmer_hint">ខ្មែរ</string>
     <string name="saved_words_roman_hint">ឡាតាំង</string>
     <string name="saved_words_back">ថយក្រោយ</string>

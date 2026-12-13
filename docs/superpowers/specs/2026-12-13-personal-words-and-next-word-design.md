@@ -157,7 +157,7 @@ personal pack is applied on the refine path too (iOS `scheduleModelRefine` /
 
 ### Saved-words list in the app (`03-saved-list.png`, `04-saved-list-large.png`)
 
-Reached from the settings row ពាក្យផ្ទាល់ខ្លួន (name still open), which shows the count.
+Reached from the settings row ពាក្យរក្សាទុក, which shows the count.
 
 - One line per word: Khmer on the left, roman muted on the right. Newest first. No
   dividers, arrows or floating buttons.
@@ -310,8 +310,9 @@ Build Part 1 (items 1, 3, 4, 5, 6) first, then Part 2. Each part gets its own pl
 
 ## Open questions (for the owner)
 
-1. Name of the saved-words feature in Khmer: ពាក្យផ្ទាល់ខ្លួន or ពាក្យរក្សាទុក? (The web
-   app already uses ពាក្យផ្ទាល់ខ្លួន for the Ignore List.)
+1. Name of the saved-words feature in Khmer. Decided: ពាក្យរក្សាទុក on the phone apps,
+   which keeps it distinct from the desktop Ignore List's ពាក្យផ្ទាល់ខ្លួន. The save-failed
+   message is មិនអាចរក្សាទុកបាន.
 2. Khmer wording for every new label: Save, ✕ hint, Forget, "X forgotten · Undo",
    "deleted · Undo", the empty-state line, search placeholder, Export, confirmation
    text for clearing history.

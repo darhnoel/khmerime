@@ -2,14 +2,14 @@ import UIKit
 
 // SavedWordsViewController
 // ========================
-// The saved personal words, from Settings › ពាក្យផ្ទាល់ខ្លួន. One line per word, newest first.
+// The saved personal words, from Settings › ពាក្យរក្សាទុក. One line per word, newest first.
 // + adds a blank row at the top; tapping a row edits it in place (the Khmer with the spelling
 // keyboard as the field's input view, the roman with the phone's keyboard); swipe left deletes,
 // with Undo for 4 s; from 30 words a search field with the count shows; ⋯ › Export shares the
 // file. Every change is written to personal_words.tsv in the App Group container at once
 // (PersonalWordsStore, which reads the file before each write); the keyboard picks it up the
 // next time it opens. A delete is written straight away and Undo puts the word back where it
-// stood. A write that fails leaves the screen as it was and shows រក្សាទុកមិនបាន.
+// stood. A write that fails leaves the screen as it was and shows មិនអាចរក្សាទុកបាន.
 // Mirrors the Android SavedWordsActivity.
 
 final class SavedWordsViewController: UIViewController {

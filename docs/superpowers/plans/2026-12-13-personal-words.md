@@ -25,7 +25,7 @@
 - After adding Swift files: list them in `adapters/ios-keyboard/swift/project.yml`, then `xcodegen generate`.
 - Shell scripts find the repo root with `git rev-parse --show-toplevel`.
 
-## Copy (proposed Khmer, confirm with owner before merge)
+## Copy (owner-confirmed Khmer)
 
 | Key | Khmer | Where |
 |---|---|---|
@@ -38,7 +38,8 @@
 | search | ស្វែងរក | list search placeholder |
 | empty | ពេលវាយ ចុច ✎ ដើម្បីរក្សាទុកពាក្យដែលក្ដារចុចសរសេរខុស | empty list |
 | needs_full_access | សូមបើក «ចូលប្រើពេញលេញ» ដើម្បីរក្សាទុកពាក្យ | iOS Save without Full Access |
-| list_title | ពាក្យផ្ទាល់ខ្លួន | settings row + screen title (name still open in spec) |
+| list_title | ពាក្យរក្សាទុក | settings row + screen title (phone apps) |
+| save_failed | មិនអាចរក្សាទុកបាន | a write to the saved-words file fails |
 
 ## Rulings made while planning (cost if wrong)
 
@@ -330,5 +331,5 @@ Behaviour: same as Task 8, with swipe-to-delete via `UITableView` trailing actio
 ### Task 10: Whole-branch check and owner review
 
 - [ ] **Step 1: Run** `cargo fmt --all --check`, `cargo test`, `cargo test --test decoder_golden`, `make platform-test-android`, `make platform-test-ios` — Expected: all PASS.
-- [ ] **Step 2:** Send the owner the screenshots from Tasks 6–9 and the **Copy** table; apply their Khmer wording and the list name (ពាក្យផ្ទាល់ខ្លួន or ពាក្យរក្សាទុក).
+- [ ] **Step 2:** Send the owner the screenshots from Tasks 6–9 and the **Copy** table; apply any further wording changes (list name ពាក្យរក្សាទុក and save-failed message មិនអាចរក្សាទុកបាន are decided).
 - [ ] **Step 3: Commit** `chore(words): owner-confirmed Khmer labels`

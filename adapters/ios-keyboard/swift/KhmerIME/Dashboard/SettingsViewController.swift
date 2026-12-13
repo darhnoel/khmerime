@@ -2,7 +2,7 @@ import UIKit
 
 // SettingsViewController — Iteration 3 (ADR-0011). The Standard/Smart toggle persists a shared
 // preference the keyboard extension reads (see SmartModePreference); it's inert without a registered
-// provider, so in the OSS build it has no visible effect. ពាក្យផ្ទាល់ខ្លួន shows how many personal
+// provider, so in the OSS build it has no visible effect. ពាក្យរក្សាទុក shows how many personal
 // words are saved and opens the saved-words list. Clear Learned History still shows "Coming soon"
 // (iOS has no learned-history persistence yet).
 final class SettingsViewController: UITableViewController {

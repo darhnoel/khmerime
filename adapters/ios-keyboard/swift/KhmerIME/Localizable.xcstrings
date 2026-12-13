@@ -183,7 +183,7 @@
         "km": {
           "stringUnit": {
             "state": "translated",
-            "value": "រក្សាទុកមិនបាន"
+            "value": "មិនអាចរក្សាទុកបាន"
           }
         }
       }
@@ -282,7 +282,7 @@
         "km": {
           "stringUnit": {
             "state": "translated",
-            "value": "ពាក្យផ្ទាល់ខ្លួន"
+            "value": "ពាក្យរក្សាទុក"
           }
         }
       }

@@ -41,14 +41,14 @@ import java.io.IOException
 
 // SavedWordsActivity
 // ==================
-// The saved personal words, from Settings › ពាក្យផ្ទាល់ខ្លួន. One line per word, newest first.
+// The saved personal words, from Settings › ពាក្យរក្សាទុក. One line per word, newest first.
 // + adds a blank row at the top; tapping a row edits it in place (the Khmer with the spelling
 // keyboard as an in-app panel, the roman with the phone's keyboard); swipe left deletes, with
 // Undo for 4 s; from 30 words a search field and a scroll thumb show; ⋯ › Export shares the
 // file. Every change is written to personal_words.tsv at once (PersonalWordsStore, in the files
 // dir); the keyboard picks it up the next time it opens. A delete is written straight away and
 // Undo puts the word back where it was. A write that fails leaves the screen as it was and
-// shows រក្សាទុកមិនបាន.
+// shows មិនអាចរក្សាទុកបាន.
 class SavedWordsActivity : AppCompatActivity(), SavedWordsAdapter.Listener {
 
     private lateinit var store: PersonalWordsStore
