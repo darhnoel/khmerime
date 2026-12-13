@@ -74,7 +74,10 @@ impl Transliterator {
         for row in bigrams.values_mut() {
             row.sort_by(|left, right| right.1.cmp(&left.1).then_with(|| left.0.cmp(&right.0)));
         }
-        let mut ranked_unigrams = unigrams.iter().map(|(word, count)| (word.clone(), *count)).collect::<Vec<_>>();
+        let mut ranked_unigrams = unigrams
+            .iter()
+            .map(|(word, count)| (word.clone(), *count))
+            .collect::<Vec<_>>();
         ranked_unigrams.sort_by(|left, right| right.1.cmp(&left.1).then_with(|| left.0.cmp(&right.0)));
         let next_word = NextWordStats {
             unigrams,

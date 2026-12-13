@@ -195,10 +195,7 @@ mod tests {
 
     #[test]
     fn next_word_predictions_map_the_context_token() {
-        let t = transliterator_with_next_word(
-            &[("tov", "ទៅ")],
-            test_next_word_stats(&[], &[("<num>", "ទៅ", 4)]),
-        );
+        let t = transliterator_with_next_word(&[("tov", "ទៅ")], test_next_word_stats(&[], &[("<num>", "ទៅ", 4)]));
         assert_eq!(t.next_word_predictions("១២៣"), vec!["ទៅ"]);
     }
 

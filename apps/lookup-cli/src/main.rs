@@ -185,7 +185,10 @@ fn print_usage(bin: &str) {
         "  {} [--data <path/to/data.csv|data.tsv>] [--span-proposals disabled|static-test] segmented <roman>",
         bin
     );
-    eprintln!("  {} [--data <path/to/data.csv|data.tsv>] next-word-report <count>", bin);
+    eprintln!(
+        "  {} [--data <path/to/data.csv|data.tsv>] next-word-report <count>",
+        bin
+    );
 }
 
 /// Number of predictions shown per context in the next-word report.

@@ -24,8 +24,8 @@ pub use crate::decoder::{
 pub use crate::decoder::{reset_weighted_span_decode_calls, weighted_span_decode_calls};
 pub use crate::english::{english_completions, EnglishLexicon};
 pub use crate::roman_lookup::{
-    AppliedSuggestion, Entry, LexiconError, Result, SharedTransliteratorData, Transliterator,
-    NEXT_WORD_PAIR_BLOCKLIST, WAYS_TO_START,
+    AppliedSuggestion, Entry, LexiconError, Result, SharedTransliteratorData, Transliterator, NEXT_WORD_PAIR_BLOCKLIST,
+    WAYS_TO_START,
 };
 pub use crate::segment_refine::{
     build_segmented_session, connect_khmer_display, move_session_focus, normalize_visible_suggestions,
