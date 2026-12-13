@@ -525,14 +525,20 @@ final class KeyboardInputHandlerTests: XCTestCase {
         type("knhomtouphsar", into: handler)
         proxy.appliesCaretMovesOneAtATime = true
 
+        var cleared = false
+        handler.onStripClear = { cleared = true }
+
         for _ in 0..<5 { XCTAssertTrue(handler.moveCursor(-1)) }
         handler.textDidChange()            // the context still shows the caret at the end
         proxy.applyNextCaretMove()
-        proxy.applyNextCaretMove()
-        handler.textDidChange()            // … then partway
-        XCTAssertEqual(handler.romanCursor, 8, "the keyboard's own moves keep the composition")
+        handler.textDidChange()            // … then one move in
         handler.backspaceTapped()
+        handler.textDidChange()            // the ⌫ waits behind the moves still landing
+        proxy.applyNextCaretMove()
         handler.sendChar("v")
+        handler.textDidChange()            // so does the `v`
+        XCTAssertFalse(cleared, "the keyboard's own edits keep the composition")
+        XCTAssertEqual(handler.romanCursor, 8)
         handler.spaceTapped()
         proxy.applyPendingEdits()
 
@@ -540,6 +546,27 @@ final class KeyboardInputHandlerTests: XCTestCase {
         type("knhomtovphsar", into: reference)
         reference.spaceTapped()
         XCTAssertEqual(fieldWithCaret(proxy), fieldWithCaret(referenceProxy))
+    }
+
+    func test_phraseEditFromAMidRomanCaretWhileTheContextLags_keepsTheComposition() {
+        let (handler, proxy) = makeHandler()
+        type("khnhomtovkhnhom", into: handler)
+        proxy.appliesCaretMovesOneAtATime = true
+        var cleared = false
+        handler.onStripClear = { cleared = true }
+        for _ in 0..<3 { _ = handler.moveCursor(-1) }
+        let focused = handler.lastState?.focusedSegmentIndex.map { Int($0) } ?? 0
+
+        handler.chipTapped(at: focused)    // Segment Edit Mode rewrites the roman
+        handler.textDidChange()            // the context still shows the whole roman, caret at the end
+        proxy.applyNextCaretMove()
+        handler.textDidChange()            // … then the first slide step
+
+        XCTAssertFalse(cleared, "the keyboard's own edits keep the composition")
+        XCTAssertTrue(handler.lastState?.segmentEditActive == true)
+        guard let editRoman = handler.lastState?.segments[focused].input else { return XCTFail("no segment") }
+        proxy.applyPendingEdits()
+        XCTAssertEqual(fieldWithCaret(proxy), editRoman + "|")
     }
 
     // MARK: - Slide moves the app's text caret (nothing composed)
