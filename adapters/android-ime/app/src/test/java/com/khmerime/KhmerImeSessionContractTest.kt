@@ -104,4 +104,47 @@ class KhmerImeSessionContractTest {
 
         assertEquals("selecting phrase 1 then Enter commits that reading", wanted, committed)
     }
+
+    @Test
+    fun personalWordFirstAndStarred() {
+        val session = KhmerImeSession()
+        session.focusIn()
+        session.setPersonalWords("meyli\tម៉ីលិ")
+
+        var state = KhmerRenderState()
+        for (ch in "meyli") {
+            state = session.processCharacter(ch.toString())
+        }
+
+        assertTrue("first phrase must be flagged personal", state.phraseCandidates[0].personal)
+        assertEquals("ម៉ីលិ", state.phraseCandidates[0].text)
+        assertEquals("ម៉ីលិ", state.candidates[0])
+        assertTrue("candidatePersonal is parallel to candidates", state.candidatePersonal[0])
+        assertEquals(state.candidates.size, state.candidatePersonal.size)
+    }
+
+    @Test
+    fun spellTargetAndFinishSpellCommitTheSpelledWord() {
+        val session = KhmerImeSession()
+        session.focusIn()
+        for (ch in "meyli") {
+            session.processCharacter(ch.toString())
+        }
+
+        val target = session.spellTarget()!!
+        assertEquals("meyli", target.roman)
+        assertEquals(null, target.segmentIndex)
+
+        session.setPersonalWords("meyli\tម៉ីលិ")
+        val state = session.finishSpell(target, "ម៉ីលិ")
+
+        assertEquals("ម៉ីលិ", state.commitText)
+    }
+
+    @Test
+    fun spellTargetIsNullWhenNotComposing() {
+        val session = KhmerImeSession()
+        session.focusIn()
+        assertEquals(null, session.spellTarget())
+    }
 }

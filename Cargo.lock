@@ -2648,6 +2648,7 @@ dependencies = [
  "jni 0.21.1",
  "khmerime_core",
  "khmerime_session",
+ "khmerime_spell",
  "serde",
  "serde_json",
 ]

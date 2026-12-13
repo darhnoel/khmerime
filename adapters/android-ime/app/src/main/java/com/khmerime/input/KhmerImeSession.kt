@@ -46,6 +46,19 @@ class KhmerImeSession {
     fun refineWithModel(expectedRaw: String): KhmerRenderState =
         parse(nativeRefineWithModel(nativeHandle, expectedRaw))
 
+    // Replace the personal words from the words file body (one `roman<TAB>khmer` per line, oldest
+    // first). Saved words rank first and carry a star on every candidate path.
+    fun setPersonalWords(tsv: String): KhmerRenderState = parse(nativeSetPersonalWords(nativeHandle, tsv))
+
+    // The word the spelling screen opens on, or null when nothing is composing. Fetch it fresh
+    // when the person taps the pencil and hold it only while spelling.
+    fun spellTarget(): SpellTarget? = gson.fromJson(nativeSpellTarget(nativeHandle), SpellTarget::class.java)
+
+    // Apply a spelled word after setPersonalWords added it. Returns the render state with the
+    // commit text for a whole-composition target.
+    fun finishSpell(target: SpellTarget, khmer: String): KhmerRenderState =
+        parse(nativeFinishSpell(nativeHandle, target.segmentIndex ?: -1, target.roman, target.initial, khmer))
+
     private external fun nativeCreate(): Long
     private external fun nativeDestroy(handle: Long)
     private external fun nativeFocusIn(handle: Long): String
@@ -67,6 +80,15 @@ class KhmerImeSession {
     private external fun nativeSetModelMode(handle: Long, smart: Boolean)
     private external fun nativeIsModelMode(handle: Long): Boolean
     private external fun nativeRefineWithModel(handle: Long, expectedRaw: String): String
+    private external fun nativeSetPersonalWords(handle: Long, tsv: String): String
+    private external fun nativeSpellTarget(handle: Long): String
+    private external fun nativeFinishSpell(
+        handle: Long,
+        segmentIndex: Int,
+        roman: String,
+        initial: String,
+        khmer: String,
+    ): String
 
     companion object {
         init {

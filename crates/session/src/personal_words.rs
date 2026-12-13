@@ -32,6 +32,20 @@ pub struct SpellTarget {
     pub initial: String,
 }
 
+/// Parse the personal words file: one `roman<TAB>khmer` per line, oldest first. Blank lines and
+/// lines without a tab are skipped; a trailing `\r` is trimmed. Order is kept.
+pub fn parse_personal_words_tsv(tsv: &str) -> Vec<PersonalWord> {
+    tsv.lines()
+        .filter_map(|line| {
+            let (roman, khmer) = line.trim_end_matches('\r').split_once('\t')?;
+            Some(PersonalWord {
+                roman: roman.to_owned(),
+                khmer: khmer.to_owned(),
+            })
+        })
+        .collect()
+}
+
 pub(crate) fn empty_personal_pack() -> LexiconPack {
     LexiconPack {
         id: "personal".to_owned(),
@@ -279,13 +293,31 @@ impl ImeSession {
 
 #[cfg(test)]
 mod tests {
-    use super::PersonalWord;
+    use super::{parse_personal_words_tsv, PersonalWord};
     use crate::ime_session::ImeSession;
     use crate::test_support::{
         segmented_default_session_like_ibus_bridge, segmented_deferred_session_like_ibus_bridge, session, type_ascii,
     };
 
     const KEY_TAB: u32 = 0xFF09;
+
+    #[test]
+    fn parse_personal_words_tsv_tolerates_bad_lines() {
+        let words = parse_personal_words_tsv("meyli\tម៉ីលិ\r\n\nbroken line\nsorali\tសុរាលិ\n");
+        assert_eq!(
+            words,
+            vec![
+                PersonalWord {
+                    roman: "meyli".into(),
+                    khmer: "ម៉ីលិ".into()
+                },
+                PersonalWord {
+                    roman: "sorali".into(),
+                    khmer: "សុរាលិ".into()
+                },
+            ]
+        );
+    }
     // The phone's Space key commits: the iOS and Android keyboards send Return to the session
     // (`spaceTapped` → `sendReturn`), so Visible Segmented Commit decides the text. Session-level
     // Space (0x20) cycles candidates instead.

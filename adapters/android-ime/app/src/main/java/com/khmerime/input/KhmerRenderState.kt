@@ -4,6 +4,8 @@ import com.google.gson.annotations.SerializedName
 
 data class KhmerRenderState(
     val candidates: List<String> = emptyList(),
+    // Parallel to `candidates`: true for a saved personal word (shown with a star).
+    @SerializedName("candidate_personal") val candidatePersonal: List<Boolean> = emptyList(),
     @SerializedName("selected_index") val selectedIndex: Int? = null,
     val preedit: String = "",
     val segments: List<KhmerSegmentEntry> = emptyList(),
@@ -26,4 +28,6 @@ data class KhmerPhraseCandidate(
     val segments: List<KhmerSegmentEntry> = emptyList(),
     @SerializedName("from_model") val fromModel: Boolean = false,
     @SerializedName("lexicon_verified") val lexiconVerified: Boolean = true,
+    // True when the phrase is a saved personal word (shown with a star).
+    val personal: Boolean = false,
 )

@@ -7,14 +7,15 @@
 
 use std::collections::HashMap;
 
-use jni::objects::{JObject, JString};
+use jni::objects::{JClass, JObject, JString};
 use jni::sys::{jboolean, jint, jlong, jstring};
 use jni::JNIEnv;
 use khmerime_core::{DecoderConfig, SpanProposalMode, Transliterator};
 use khmerime_session::{
-    ImeSession, ImeSessionOptions, InputMode, NativeKeyEvent, PhraseCandidate, SegmentPreviewEntry,
-    SegmentedPreviewMode, SessionCommand, SessionResult, SessionSnapshot,
+    parse_personal_words_tsv, ImeSession, ImeSessionOptions, InputMode, NativeKeyEvent, PhraseCandidate,
+    SegmentPreviewEntry, SegmentedPreviewMode, SessionCommand, SessionResult, SessionSnapshot, SpellTarget,
 };
+use khmerime_spell::{spell_layout, SpellEditor, SpellKey, SpellSnapshot, SpellTab};
 use serde::Serialize;
 
 // ── Key constants ─────────────────────────────────────────────────────────────
@@ -39,6 +40,8 @@ fn key_event(keyval: u32) -> NativeKeyEvent {
 #[derive(Serialize)]
 struct RenderState {
     candidates: Vec<String>,
+    // Parallel to `candidates`: true for a saved personal word (the UI marks it with a ★).
+    candidate_personal: Vec<bool>,
     selected_index: Option<u64>,
     preedit: String,
     segments: Vec<SegmentEntry>,
@@ -62,6 +65,8 @@ struct PhraseCandidateJson {
     // True iff every span is a real Lexicon target. When a model phrase is NOT verified, the ✦ is
     // drawn red (the unverified/out-of-Lexicon trust warning). Verified model phrases: normal ✦.
     lexicon_verified: bool,
+    // True when the phrase is a saved personal word — the UI shows a ★.
+    personal: bool,
 }
 
 impl From<&PhraseCandidate> for PhraseCandidateJson {
@@ -79,6 +84,7 @@ impl From<&PhraseCandidate> for PhraseCandidateJson {
                 .collect(),
             from_model: candidate.from_model,
             lexicon_verified: candidate.lexicon_verified,
+            personal: candidate.personal,
         }
     }
 }
@@ -103,6 +109,7 @@ impl From<&SegmentPreviewEntry> for SegmentEntry {
 fn make_render_state(snapshot: &SessionSnapshot, result: &SessionResult) -> RenderState {
     RenderState {
         candidates: snapshot.candidates.clone(),
+        candidate_personal: snapshot.candidate_display.iter().map(|entry| entry.personal).collect(),
         selected_index: snapshot.selected_index.map(|i| i as u64),
         preedit: snapshot.preedit.clone(),
         segments: snapshot.segment_preview.iter().map(SegmentEntry::from).collect(),
@@ -172,7 +179,10 @@ fn set_model_mode(session: &mut ImeSession, smart: bool) {
     if session.visible_refiner_active() == smart {
         return;
     }
+    // Saved personal words belong to the person, not the engine: carry them into the new session.
+    let personal_words = session.personal_words().to_vec();
     *session = build_session(smart);
+    session.set_personal_words(personal_words);
 }
 
 /// Debounced model refine: re-decode the composition with the Model-mode visible refiner, OFF the
@@ -437,9 +447,319 @@ pub extern "C" fn Java_com_khmerime_input_KhmerImeSession_nativeExitCharPick(
     render_json(&mut env, &s.snapshot(), &SessionResult::default())
 }
 
+// ── Personal words ────────────────────────────────────────────────────────────
+
+// Replace the personal words from the TSV file body (oldest first) and re-render.
+#[no_mangle]
+pub extern "C" fn Java_com_khmerime_input_KhmerImeSession_nativeSetPersonalWords(
+    mut env: JNIEnv,
+    _obj: JObject,
+    handle: jlong,
+    tsv: JString,
+) -> jstring {
+    let s = unsafe { session_mut(handle) };
+    let tsv: String = env.get_string(&tsv).map(Into::into).unwrap_or_default();
+    s.set_personal_words(parse_personal_words_tsv(&tsv));
+    render_json(&mut env, &s.snapshot(), &SessionResult::default())
+}
+
+#[derive(Serialize)]
+struct SpellTargetJson {
+    segment_index: Option<u64>,
+    roman: String,
+    initial: String,
+}
+
+impl From<SpellTarget> for SpellTargetJson {
+    fn from(target: SpellTarget) -> Self {
+        SpellTargetJson {
+            segment_index: target.segment_index.map(|i| i as u64),
+            roman: target.roman,
+            initial: target.initial,
+        }
+    }
+}
+
+// The word the spelling screen opens on, as JSON, or the string "null" when nothing is composing.
+#[no_mangle]
+pub extern "C" fn Java_com_khmerime_input_KhmerImeSession_nativeSpellTarget(
+    env: JNIEnv,
+    _obj: JObject,
+    handle: jlong,
+) -> jstring {
+    let s = unsafe { session_mut(handle) };
+    let json = serde_json::to_string(&s.spell_target().map(SpellTargetJson::from)).expect("target must serialize");
+    env.new_string(&json).expect("new_string must not fail").into_raw()
+}
+
+// Apply a spelled word. `segment_index` -1 means the whole composition.
+#[no_mangle]
+pub extern "C" fn Java_com_khmerime_input_KhmerImeSession_nativeFinishSpell(
+    mut env: JNIEnv,
+    _obj: JObject,
+    handle: jlong,
+    segment_index: jint,
+    roman: JString,
+    initial: JString,
+    khmer: JString,
+) -> jstring {
+    let s = unsafe { session_mut(handle) };
+    let roman: String = env.get_string(&roman).map(Into::into).unwrap_or_default();
+    let initial: String = env.get_string(&initial).map(Into::into).unwrap_or_default();
+    let khmer: String = env.get_string(&khmer).map(Into::into).unwrap_or_default();
+    let target = SpellTarget {
+        segment_index: usize::try_from(segment_index).ok(),
+        roman,
+        initial,
+    };
+    let result = s.finish_spell(&target, &khmer);
+    render_json(&mut env, &s.snapshot(), &result)
+}
+
+// ── Spelling editor ───────────────────────────────────────────────────────────
+
+#[derive(Serialize)]
+struct SpellSyllableJson {
+    start: u64,
+    end: u64,
+    text: String,
+}
+
+#[derive(Serialize)]
+struct SpellSnapshotJson {
+    text: String,
+    cursor: u64,
+    tab: u8,
+    coeng_armed: bool,
+    syllables: Vec<SpellSyllableJson>,
+    selected_syllable: Option<u64>,
+    parts: Vec<String>,
+    selected_part: Option<u64>,
+    can_save: bool,
+}
+
+fn tab_index(tab: SpellTab) -> u8 {
+    match tab {
+        SpellTab::Consonants => 0,
+        SpellTab::Vowels => 1,
+        SpellTab::Others => 2,
+    }
+}
+
+fn tab_from_index(index: jint) -> SpellTab {
+    match index {
+        1 => SpellTab::Vowels,
+        2 => SpellTab::Others,
+        _ => SpellTab::Consonants,
+    }
+}
+
+impl From<&SpellSnapshot> for SpellSnapshotJson {
+    fn from(snapshot: &SpellSnapshot) -> Self {
+        SpellSnapshotJson {
+            text: snapshot.text.clone(),
+            cursor: snapshot.cursor as u64,
+            tab: tab_index(snapshot.tab),
+            coeng_armed: snapshot.coeng_armed,
+            syllables: snapshot
+                .syllables
+                .iter()
+                .map(|syllable| SpellSyllableJson {
+                    start: syllable.start as u64,
+                    end: syllable.end as u64,
+                    text: syllable.text.clone(),
+                })
+                .collect(),
+            selected_syllable: snapshot.selected_syllable.map(|i| i as u64),
+            parts: snapshot.parts.clone(),
+            selected_part: snapshot.selected_part.map(|i| i as u64),
+            can_save: snapshot.can_save,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct SpellKeyJson {
+    text: Option<String>,
+    kind: &'static str,
+    width: u8,
+}
+
+fn layout_json(tab: jint) -> Vec<Vec<SpellKeyJson>> {
+    spell_layout(tab_from_index(tab))
+        .into_iter()
+        .map(|row| {
+            row.keys
+                .into_iter()
+                .map(|(key, width)| match key {
+                    SpellKey::Text(text) => SpellKeyJson {
+                        text: Some(text),
+                        kind: "text",
+                        width,
+                    },
+                    SpellKey::Coeng => SpellKeyJson {
+                        text: None,
+                        kind: "coeng",
+                        width,
+                    },
+                    SpellKey::Backspace => SpellKeyJson {
+                        text: None,
+                        kind: "backspace",
+                        width,
+                    },
+                })
+                .collect()
+        })
+        .collect()
+}
+
+fn spell_json(env: &mut JNIEnv, editor: &SpellEditor) -> jstring {
+    let json = serde_json::to_string(&SpellSnapshotJson::from(&editor.snapshot())).expect("snapshot must serialize");
+    env.new_string(&json).expect("new_string must not fail").into_raw()
+}
+
+// Safety: `handle` must be a pointer produced by `KhmerSpellEditor.nativeCreate` that has not
+// yet been freed by `nativeDestroy`.
+unsafe fn editor_mut(handle: jlong) -> &'static mut SpellEditor {
+    &mut *(handle as *mut SpellEditor)
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_khmerime_input_KhmerSpellEditor_nativeCreate(
+    mut env: JNIEnv,
+    _obj: JObject,
+    initial: JString,
+) -> jlong {
+    let initial: String = env.get_string(&initial).map(Into::into).unwrap_or_default();
+    Box::into_raw(Box::new(SpellEditor::new(&initial))) as jlong
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_khmerime_input_KhmerSpellEditor_nativeDestroy(_env: JNIEnv, _obj: JObject, handle: jlong) {
+    if handle != 0 {
+        unsafe { drop(Box::from_raw(handle as *mut SpellEditor)) }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_khmerime_input_KhmerSpellEditor_nativeSnapshot(
+    mut env: JNIEnv,
+    _obj: JObject,
+    handle: jlong,
+) -> jstring {
+    let editor = unsafe { editor_mut(handle) };
+    spell_json(&mut env, editor)
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_khmerime_input_KhmerSpellEditor_nativePress(
+    mut env: JNIEnv,
+    _obj: JObject,
+    handle: jlong,
+    text: JString,
+) -> jstring {
+    let editor = unsafe { editor_mut(handle) };
+    let text: String = env.get_string(&text).map(Into::into).unwrap_or_default();
+    editor.press(&text);
+    spell_json(&mut env, editor)
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_khmerime_input_KhmerSpellEditor_nativeToggleCoeng(
+    mut env: JNIEnv,
+    _obj: JObject,
+    handle: jlong,
+) -> jstring {
+    let editor = unsafe { editor_mut(handle) };
+    editor.toggle_coeng();
+    spell_json(&mut env, editor)
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_khmerime_input_KhmerSpellEditor_nativeBackspace(
+    mut env: JNIEnv,
+    _obj: JObject,
+    handle: jlong,
+) -> jstring {
+    let editor = unsafe { editor_mut(handle) };
+    editor.backspace();
+    spell_json(&mut env, editor)
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_khmerime_input_KhmerSpellEditor_nativeSetTab(
+    mut env: JNIEnv,
+    _obj: JObject,
+    handle: jlong,
+    tab: jint,
+) -> jstring {
+    let editor = unsafe { editor_mut(handle) };
+    editor.set_tab(tab_from_index(tab));
+    spell_json(&mut env, editor)
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_khmerime_input_KhmerSpellEditor_nativeSetCursor(
+    mut env: JNIEnv,
+    _obj: JObject,
+    handle: jlong,
+    index: jint,
+) -> jstring {
+    let editor = unsafe { editor_mut(handle) };
+    editor.set_cursor(index.max(0) as usize);
+    spell_json(&mut env, editor)
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_khmerime_input_KhmerSpellEditor_nativeSelectSyllable(
+    mut env: JNIEnv,
+    _obj: JObject,
+    handle: jlong,
+    index: jint,
+) -> jstring {
+    let editor = unsafe { editor_mut(handle) };
+    editor.select_syllable(index.max(0) as usize);
+    spell_json(&mut env, editor)
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_khmerime_input_KhmerSpellEditor_nativeSelectPart(
+    mut env: JNIEnv,
+    _obj: JObject,
+    handle: jlong,
+    index: jint,
+) -> jstring {
+    let editor = unsafe { editor_mut(handle) };
+    editor.select_part(index.max(0) as usize);
+    spell_json(&mut env, editor)
+}
+
+#[no_mangle]
+pub extern "C" fn Java_com_khmerime_input_KhmerSpellEditor_nativeClearSelection(
+    mut env: JNIEnv,
+    _obj: JObject,
+    handle: jlong,
+) -> jstring {
+    let editor = unsafe { editor_mut(handle) };
+    editor.clear_selection();
+    spell_json(&mut env, editor)
+}
+
+// Static: the key rows of one tab (0 Consonants, 1 Vowels, 2 Others) as JSON.
+#[no_mangle]
+pub extern "C" fn Java_com_khmerime_input_KhmerSpellEditor_nativeLayout(
+    env: JNIEnv,
+    _class: JClass,
+    tab: jint,
+) -> jstring {
+    let json = serde_json::to_string(&layout_json(tab)).expect("layout must serialize");
+    env.new_string(&json).expect("new_string must not fail").into_raw()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use khmerime_session::PersonalWord;
 
     #[test]
     fn smart_session_attaches_a_model_visible_refiner() {
@@ -492,6 +812,68 @@ mod tests {
             "",
             "mode-change set_model_mode rebuilds the session (composition resets)"
         );
+    }
+
+    #[test]
+    fn set_model_mode_keeps_personal_words() {
+        let mut s = build_session(false);
+        let words = vec![
+            PersonalWord {
+                roman: "meyli".into(),
+                khmer: "ម៉ីលិ".into(),
+            },
+            PersonalWord {
+                roman: "sorali".into(),
+                khmer: "សុរាលិ".into(),
+            },
+        ];
+        s.set_personal_words(words.clone());
+
+        set_model_mode(&mut s, true);
+        assert_eq!(s.personal_words(), words.as_slice());
+        set_model_mode(&mut s, false);
+        assert_eq!(s.personal_words(), words.as_slice());
+    }
+
+    #[test]
+    fn spell_snapshot_json_uses_snake_case_fields() {
+        let mut editor = SpellEditor::new("ម៉ែលី");
+        editor.select_syllable(0);
+        editor.select_part(2);
+        let json = serde_json::to_value(SpellSnapshotJson::from(&editor.snapshot())).unwrap();
+        assert_eq!(json["text"], "ម៉ែលី");
+        assert_eq!(json["tab"], 0);
+        assert_eq!(json["coeng_armed"], false);
+        assert_eq!(json["selected_syllable"], 0);
+        assert_eq!(json["selected_part"], 2);
+        assert_eq!(json["syllables"][1]["text"], "លី");
+        assert_eq!(json["parts"][2], "ែ");
+        assert_eq!(json["can_save"], true);
+    }
+
+    #[test]
+    fn layout_json_first_consonant_row_has_ten_keys() {
+        let rows = layout_json(0);
+        assert_eq!(rows[0].len(), 10);
+        let last = rows[3].last().unwrap();
+        assert_eq!(serde_json::to_value(last).unwrap()["kind"], "backspace");
+    }
+
+    #[test]
+    fn personal_words_surface_as_flagged_candidates() {
+        let mut s = build_session(false);
+        s.set_personal_words(vec![PersonalWord {
+            roman: "meyli".into(),
+            khmer: "ម៉ីលិ".into(),
+        }]);
+        s.focus_in();
+        type_str(&mut s, "meyli");
+        let snapshot = s.snapshot();
+        let state = make_render_state(&snapshot, &SessionResult::default());
+        assert_eq!(state.candidates.len(), state.candidate_personal.len());
+        assert!(state.candidate_personal[0]);
+        assert_eq!(state.candidates[0], "ម៉ីលិ");
+        assert!(state.phrase_candidates[0].personal);
     }
 
     fn type_str(s: &mut ImeSession, text: &str) {
