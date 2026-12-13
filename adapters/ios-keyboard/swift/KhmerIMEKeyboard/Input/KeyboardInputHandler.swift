@@ -121,10 +121,12 @@ final class KeyboardInputHandler {
     // the tail of the field.
     private(set) var romanCursor: Int?
     private var trailingSpace = false
-    // Slide steps over the app's text caret: the UTF-16 offset moved since the context last
-    // changed, and the context those steps saw.
-    private var pendingCaretOffset = 0
-    private var caretContextSeen: (before: String, after: String)?
+    // Slide steps over the app's text caret. The proxy's context lags the caret, so each step
+    // records the UTF-16 caret position it expects (`caretPlan`); `caretShown` is the position
+    // the context last showed and `caretTextLength` the text length it showed it for.
+    private var caretShown = 0
+    private var caretPlan: [Int] = []
+    private var caretTextLength = -1
     private(set) var lastState: IosRenderState?
 
     // Counts how many roman-buffer chars were deleted by backspaceHoldFired()
@@ -203,8 +205,6 @@ final class KeyboardInputHandler {
     }
 
     func textDidChange() {
-        pendingCaretOffset = 0
-        caretContextSeen = nil
         if pendingEnglishDoubleSpaceCheck {
             pendingEnglishDoubleSpaceCheck = false
             if (proxy.documentContextBeforeInput ?? "").hasSuffix("  ") {
@@ -651,31 +651,34 @@ final class KeyboardInputHandler {
     private func moveAppCaret(_ direction: Int) -> Bool {
         let before = proxy.documentContextBeforeInput ?? ""
         let after = proxy.documentContextAfterInput ?? ""
-        // The context lags the caret until textDidChange(): when it still shows what the last
-        // step saw, that step's move is pending and this step starts from the shifted caret.
-        // A context that changed has caught up, so nothing is pending.
-        if let seen = caretContextSeen, seen.before == before, seen.after == after {
-            // keep pendingCaretOffset
-        } else {
-            pendingCaretOffset = 0
-        }
-        caretContextSeen = (before, after)
-
         let units = Array((before + after).utf16)
-        let caret = min(max(before.utf16.count + pendingCaretOffset, 0), units.count)
-        let text: (String, String) = (
-            String(decoding: units[..<caret], as: UTF16.self),
-            String(decoding: units[caret...], as: UTF16.self))
-        let step = direction < 0 ? KhmerCaretStep.left(text.0) : KhmerCaretStep.right(text.1)
+        let shown = before.utf16.count
+
+        // The context lags the caret: it can show none, some or all of the steps already sent.
+        // Every step records the caret position it expects; the position the context shows says
+        // how many of them have landed, and the rest stay pending. Text that changed under the
+        // plan (an edit, a paste) starts a fresh one.
+        let positions = [caretShown] + caretPlan
+        if caretTextLength == units.count, let landed = positions.firstIndex(of: shown) {
+            caretPlan.removeFirst(landed)
+        } else {
+            caretPlan = []
+        }
+        caretShown = shown
+        caretTextLength = units.count
+
+        let caret = caretPlan.last ?? shown
+        let step = direction < 0
+            ? KhmerCaretStep.left(String(decoding: units[..<caret], as: UTF16.self))
+            : KhmerCaretStep.right(String(decoding: units[caret...], as: UTF16.self))
         guard step > 0 else { return false }
         let offset = direction < 0 ? -step : step
         proxy.adjustTextPosition(byCharacterOffset: offset)
-        pendingCaretOffset += offset
+        caretPlan.append(caret + offset)
         // The caret left the end of the text, so Return must not strip the user's space.
         trailingSpace = false
         if isEnglishMode {
-            let moved = min(max(caret + offset, 0), units.count)
-            englishWord = Self.currentEnglishWord(String(decoding: units[..<moved], as: UTF16.self))
+            englishWord = Self.currentEnglishWord(String(decoding: units[..<(caret + offset)], as: UTF16.self))
             refreshEnglishSuggestions()
         }
         return true

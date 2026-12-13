@@ -399,6 +399,26 @@ final class KeyboardInputHandlerTests: XCTestCase {
         XCTAssertEqual(proxy.textAfterCaret, "ខ្ញុំទៅ")
     }
 
+    func test_threeQuickSteps_contextCaughtUpToStepOneOnly_landOnClusterBoundaries() {
+        let (handler, proxy) = makeHandler()
+        proxy.insertText("ខ្ញុំទៅផ្សា")
+        proxy.appliesCaretMovesOneAtATime = true
+        let boundaries: Set<String> = ["ខ្ញុំទៅផ្សា", "ខ្ញុំទៅ", "ខ្ញុំ", ""]
+
+        XCTAssertTrue(handler.moveCursor(-1))   // context still shows the original caret
+        XCTAssertTrue(handler.moveCursor(-1))
+        proxy.applyNextCaretMove()              // the context now shows step 1 only
+        XCTAssertEqual(proxy.textBeforeCaret, "ខ្ញុំទៅ")
+        XCTAssertTrue(handler.moveCursor(-1))
+
+        for _ in 0..<3 {
+            proxy.applyNextCaretMove()
+            XCTAssertTrue(boundaries.contains(proxy.textBeforeCaret),
+                "the caret never lands inside a cluster: \(proxy.textBeforeCaret)")
+        }
+        XCTAssertEqual(proxy.textBeforeCaret, "")
+    }
+
     func test_slideAfterSpace_keepsTheUsersSpace() {
         let (handler, proxy) = makeHandler()
         type("knhom", into: handler)

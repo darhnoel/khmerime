@@ -26,6 +26,16 @@ final class MockTextProxy: TextProxy {
     // or settleContext() (the device catches up at textDidChange()).
     private var contextBeforeCaretMove: (before: String, after: String)?
 
+    // A device applies each caret move asynchronously: with this on, adjustTextPosition only
+    // queues the move and the context shows it once applyNextCaretMove() runs.
+    var appliesCaretMovesOneAtATime = false
+    private var queuedCaretMoves: [Int] = []
+
+    func applyNextCaretMove() {
+        guard !queuedCaretMoves.isEmpty else { return }
+        placeCaret(atUTF16: (caretUTF16 ?? text.utf16.count) + queuedCaretMoves.removeFirst())
+    }
+
     var textBeforeCaret: String { split().before }
     var textAfterCaret: String { split().after }
 
@@ -80,6 +90,10 @@ final class MockTextProxy: TextProxy {
     }
 
     func adjustTextPosition(byCharacterOffset offset: Int) {
+        if appliesCaretMovesOneAtATime {
+            queuedCaretMoves.append(offset)
+            return
+        }
         if contextLags && contextBeforeCaretMove == nil {
             contextBeforeCaretMove = (documentContextBeforeInput ?? "", documentContextAfterInput ?? "")
         }
