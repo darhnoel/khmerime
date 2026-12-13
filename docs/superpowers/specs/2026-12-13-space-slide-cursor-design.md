@@ -116,12 +116,23 @@ The owner chose approach 1.
 
 ### The app's text field while composing
 
-The app's caret stays at the end of the roman for the whole composition, and the strip
-carries the roman caret (mockup frames 2 and 3). An edit mid-roman rewrites only the tail
-in the app: delete the characters after the edit point, then insert the new letter plus
-the tail. Then the commit path stays as it is, deleting `romanBuffer.length` before the
-caret, and moving the app's caret never triggers the "user moved the cursor" handlers
-mid-composition.
+The app's caret follows the **Roman Cursor** (owner, 2026-12-13, after trying the first
+build): the roman in the field shows the caret at the same place as the strip's amber `|`,
+`knhomtou|phsar`.
+
+- A slide step while composing moves the app's caret one letter, together with the
+  Roman Cursor. At either end of the roman the step stops, as the Roman Cursor does.
+- A letter typed mid-roman goes in at the app's caret, and ⌫ deletes the letter before
+  it, so the field edit is the plain keystroke.
+- A commit (Space, Return, a literal keycap, ✦, Quick Access) removes the whole roman
+  around the caret: the `cursor` letters before it and the `romanBuffer.length − cursor`
+  letters after it, then inserts the Khmer. EN leaves the roman in the app as literal
+  text and puts the app's caret at its end.
+- The external-change check passes when the text before the app's caret ends with the
+  roman before the cursor and the text after it starts with the rest of the roman.
+  The keyboard's own caret moves pass this check.
+- Rewrites that replace the whole roman (entering Phrase Edit, a decode that changes the
+  roman) clear the cursor first, so the app's caret is at the end for them, as today.
 
 ### Nothing composed: the app's text cursor
 
@@ -160,6 +171,9 @@ mid-composition.
   empty) or by the session's reply.
 - Exact dead zone and step size, tuned on the Pixel and the iPhone.
 - How to read cluster lengths around the app's caret on each platform.
+- How iOS keeps the app's caret and the Roman Cursor in step while
+  `documentContextBeforeInput` / `documentContextAfterInput` lag behind the keyboard's
+  own edits and caret moves.
 
 ## Prior art
 

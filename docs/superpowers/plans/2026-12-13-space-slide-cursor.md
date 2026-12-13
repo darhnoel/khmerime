@@ -17,7 +17,7 @@
 - While sliding, the space key's label is **`◀ ▶`**.
 - Strip caret: a `|` drawn in brand amber **`#E98A4E`** (Android `@color/brand_amber`).
 - Khmer cluster rule: a grapheme cluster that ends in **U+17D2 KHMER SIGN COENG** joins the cluster after it (`ខ្ញុំ` is one step).
-- The app's caret stays at the end of the roman for the whole composition. Commit paths keep deleting `romanBuffer.length` before the caret.
+- Tasks 1–9: the app's caret stays at the end of the roman. **Tasks 11–12 change this (owner, 2026-12-13):** the app's caret follows the Roman Cursor, and a commit removes `cursor` letters before the caret and `romanBuffer.length − cursor` after it.
 - Every place that empties `romanBuffer` also clears the handler's cursor.
 - Desktop adapters (Linux IBus, macOS IMK, Windows TSF) behave exactly as today; with the cursor at the end the session behaves exactly as today.
 - Any user-facing text is Khmer; never visible spaces between Khmer words.
@@ -577,3 +577,87 @@ The owner's Pixel and iPhone run the AI builds (lab `ai.mk`: `ai-android-install
 - [ ] **Step 1:** Install on both phones. On each, run through: type `knhomtouphsar`, slide left to after `tou`, ⌫, `v`, Space → ខ្ញុំទៅផ្សារ plus a space. A quick tap on space still types a space. With nothing typed, sliding over ខ្ញុំទៅ moves one whole word part per step. In Notes, Messages and a browser search field. With TalkBack / VoiceOver on, space is tap-only.
 - [ ] **Step 2:** If 12/10 dp/pt feels wrong, change the constants on both phones together and record the values in the spec's "Left to the builder" line.
 - [ ] **Step 3:** Commit any tuning: `git commit -m "chore(keyboard): tune the space slide"`.
+
+---
+
+### Task 11: Android: the app's caret follows the Roman Cursor
+
+Spec: "The app's text field while composing" (revised 2026-12-13).
+
+**Files:**
+- Modify: `adapters/android-ime/app/src/main/java/com/khmerime/input/TextProxy.kt`, `InputConnectionProxy.kt`, `KhmerInputHandler.kt`
+- Test: `adapters/android-ime/app/src/test/java/com/khmerime/KhmerInputHandlerBehaviorTest.kt` (and the `InMemoryTextProxy` test double, which already has a caret)
+
+**Interfaces:**
+- Consumes: Task 2 `romanCursor`, `moveCursor`, `showRomanInField`; Task 3 `TextProxy.moveCaret(offset)`, `textAfterCursor`.
+- Produces: `TextProxy.deleteAround(before: Int, after: Int)` (default: `moveCaret(after)` then `deleteBackward(before + after)`); `InputConnectionProxy` implements it with one `deleteSurroundingText(before, after)`.
+
+- [ ] **Step 1: Write the failing tests** (`InMemoryTextProxy` caret = the app's caret; `fieldWithCaret` = text with `|` at the caret):
+  - `slideWhileComposingMovesTheAppCaret`: type `knhomtouphsar`; `moveCursor(-1)` ×5 → field `knhomtou|phsar`.
+  - `fixALetterAtTheCaret`: then `sendBackspace()`, `sendChar("v")` → field `knhomtov|phsar`, `romanCursor == 8`.
+  - `spaceMidRomanCommitsTheWholePhrase`: then `sendSpace()` → field equals a second handler typing `knhomtovphsar` + `sendSpace()` (caret at the end, no roman left on either side).
+  - `returnAndLiteralKeycapMidRomanRemoveTheWholeRoman`: type `abcd`, `moveCursor(-1)` ×2, Return → no `a`–`d` left in the field; same for a literal keycap.
+  - `slideRightBackToTheEndPutsTheCaretAtTheEnd`: `moveCursor(-1)` ×2 then `moveCursor(1)` ×2 → caret at the end, `romanCursor == null`; a third `moveCursor(1)` returns `false` and moves nothing.
+  - `ownCaretMoveIsNotAnExternalChange`: type `abc`, `moveCursor(-1)`, `externalTextDidChange()` → composition kept (`romanBuffer == "abc"`, `romanCursor == 2`).
+  - `externalChangeMidRomanStillResets`: type `abc`, `moveCursor(-1)`, clear the proxy's text, `externalTextDidChange()` → `romanCursor == null`, `romanBuffer == ""`.
+  - `enMidRomanLeavesTheRomanWithTheCaretAtItsEnd`: type `abc`, `moveCursor(-1)`, EN → field `abc|`.
+  - `phraseEditFromAMidRomanCaretPutsTheCaretAtTheEnd`: as `slideInPhraseEditChangesNothing`, but slide left before entering Phrase Edit → the field caret sits after the roman.
+
+- [ ] **Step 2: Run them to verify they fail.** Run: `make platform-test-android`. Expected: the new tests fail (the caret stays at the end; commits leave the tail).
+
+- [ ] **Step 3: Implement.**
+  - A slide step while composing also calls `proxy.moveCaret(direction)` (roman letters are one UTF-16 unit each).
+  - A letter or ⌫ with the cursor mid-roman becomes the plain field edit at the caret (`insertText(ch)` / `deleteBackward()`); `romanBuffer` and `romanCursor` update as today.
+  - Every commit path that deletes `romanBuffer.length` before the caret calls `deleteAround(cursor, romanBuffer.length - cursor)` instead (cursor `null` = `romanBuffer.length`, so the end case is unchanged).
+  - EN and any path that clears the cursor while keeping the roman in the field (entering Phrase Edit, a whole-roman rewrite through `showRomanInField`) first move the caret to the end of the roman.
+  - `externalTextDidChange`: pass when `textBeforeCursor` ends with `romanBuffer.substring(0, cursor)` and `textAfterCursor` starts with `romanBuffer.substring(cursor)`; when `textAfterCursor` is `null`, accept the before-check alone.
+  - The Task 3 nothing-composed path stays as it is.
+
+- [ ] **Step 4: Run the tests.** Run: `make platform-test-android`. Expected: all pass.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add <the files above>
+git commit -m "feat(android): the text caret follows the slide inside the roman"
+```
+
+---
+
+### Task 12: iOS: the app's caret follows the Roman Cursor
+
+Spec: "The app's text field while composing" (revised 2026-12-13).
+
+**Files:**
+- Modify: `adapters/ios-keyboard/swift/KhmerIMEKeyboard/Input/KeyboardInputHandler.swift`
+- Test: `adapters/ios-keyboard/swift/KhmerIMEKeyboardTests/KeyboardInputHandlerTests.swift` (and `MockTextProxy`, which has a caret and the Task 7 one-move-at-a-time lag mode)
+
+**Interfaces:**
+- Consumes: Task 6 `romanCursor`, `moveCursor`; Task 7 `adjustTextPosition`, `documentContextAfterInput`, the caret plan.
+- Produces: nothing new for other tasks.
+
+- [ ] **Step 1: Write the failing tests:** the nine Task 11 tests in Swift, same inputs and expected fields. Add `test_fixALetterWhileTheContextLags`: the mock applies caret moves one at a time (`appliesCaretMovesOneAtATime`); slide left ×5, ⌫, `v`, Space, then apply the pending moves → the same field as typing `knhomtovphsar` + Space.
+
+- [ ] **Step 2: Run them to verify they fail.** Run: `make platform-test-ios`. Expected: the new tests fail; only the 2 baseline failures besides.
+
+- [ ] **Step 3: Implement.**
+  - A slide step while composing also calls `adjustTextPosition(byCharacterOffset: direction)`.
+  - A letter or ⌫ with the cursor mid-roman is the plain field edit at the caret.
+  - A commit first moves the caret to the end of the roman (`adjustTextPosition(+tail)`), then deletes `romanBuffer.count` as today. EN, entering Phrase Edit and whole-roman rewrites also move it to the end first.
+  - `textDidChange`: pass when the context before the caret ends with the roman before the cursor and the context after starts with the rest. Account for context lag after the keyboard's own caret moves, the way Task 7's caret plan does, so an own move never resets the composition.
+
+- [ ] **Step 4: Run the tests.** Run: `make platform-test-ios`. Expected: only the 2 baseline failures.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add <the files above>
+git commit -m "feat(ios): the text caret follows the slide inside the roman"
+```
+
+---
+
+### Task 13: Check the caret on the phones
+
+- [ ] Ask the owner, then install the AI builds on the Pixel and the iPhone. On each: type `knhomtouphsar`, slide left: the app's caret moves with the amber `|`. ⌫, `v`, Space → ខ្ញុំទៅផ្សារ with no roman left in the field. Try Notes, Messages and a browser search field.
+
