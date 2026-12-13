@@ -27,8 +27,7 @@ class ForgetCardView(context: Context) : View(context) {
     private enum class Mode { Hidden, Card, Notice }
 
     private var mode = Mode.Hidden
-    private var anchor: View? = null
-    private var row: View? = null
+    private val attachment = ForgetCardAttachment<View>()
     private var cardLabel = ""
     private var message = ""
     private var undoLabel = ""
@@ -53,12 +52,11 @@ class ForgetCardView(context: Context) : View(context) {
 
     // The long-pressed word and the row it sits in, for the card and the notice that follow.
     fun attachTo(anchor: View, row: View) {
-        this.anchor = anchor
-        this.row = row
+        attachment.attach(anchor, row)
     }
 
     fun showCard(label: String) {
-        val word = rectOf(anchor ?: return)
+        val word = rectOf(attachment.anchor ?: return)
         cardLabel = label
         val cardWidth = textPaint.measureText(label) + dp(CARD_PADDING_DP) * 2
         val cardHeight = dp(CARD_HEIGHT_DP)
@@ -72,7 +70,7 @@ class ForgetCardView(context: Context) : View(context) {
 
     // `message` is the forgotten notice; `undo` sits beside it after a dot.
     fun showNotice(message: String, undo: String) {
-        noticeRect.set(rectOf(row ?: return))
+        noticeRect.set(rectOf(attachment.row ?: return))
         this.message = message
         undoLabel = undo
         val messageWidth = textPaint.measureText(message)
@@ -84,9 +82,9 @@ class ForgetCardView(context: Context) : View(context) {
         show(Mode.Notice)
     }
 
+    // The row stays attached: the Undo notice that follows a forget covers it.
     fun hide() {
-        anchor = null
-        row = null
+        attachment.closeCard()
         show(Mode.Hidden)
     }
 
