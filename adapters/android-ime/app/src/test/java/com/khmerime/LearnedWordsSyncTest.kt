@@ -78,6 +78,25 @@ class LearnedWordsSyncTest {
     }
 
     @Test
+    fun load_runsAdoptedOnMainOnlyWhenTheFileChanged() {
+        file.writeText(pair, Charsets.UTF_8)
+        val dispatcher = RecordingDispatcher()
+        val sync = LearnedWordsSync(LearnedWordsStore(dir.root), dispatcher, Executor { it.run() })
+        val session = KhmerImeSession()
+        var adopted = 0
+
+        sync.load(session) { adopted++ }
+
+        assertEquals("the first look adopts the file", 1, adopted)
+        assertEquals("the callback runs on main", 1, dispatcher.onMainCalls)
+        assertEquals("the session holds the words before the callback", pair, session.learnedWordsTsv())
+
+        sync.load(session) { adopted++ }
+
+        assertEquals("an unchanged file adopts nothing", 1, adopted)
+    }
+
+    @Test
     fun save_afterTheFileChangedOnDisk_adoptsTheFile() {
         val sync = LearnedWordsSync(LearnedWordsStore(dir.root), SynchronousDispatcher(), Executor { it.run() })
         val session = KhmerImeSession()

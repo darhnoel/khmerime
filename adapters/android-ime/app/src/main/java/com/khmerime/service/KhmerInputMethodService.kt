@@ -171,7 +171,9 @@ class KhmerInputMethodService : InputMethodService() {
             val ic = currentInputConnection ?: return@ensureSession
             val smart = SmartModePreference.isEnabled(this)
             sessionDispatcher.onSession { s.setModelMode(smart) }
-            learnedWords.load(s)
+            // A file that changed (learned openers on a first look, a Settings clear) redraws the
+            // row once the session holds it.
+            learnedWords.load(s) { handler?.refreshNextWordRow() }
             val proxy = InputConnectionProxy(ic)
             handler = KhmerInputHandler(proxy, s, sessionDispatcher).also { h ->
                 h.enterBehavior = resolveEnterBehavior(info.imeOptions, info.inputType)

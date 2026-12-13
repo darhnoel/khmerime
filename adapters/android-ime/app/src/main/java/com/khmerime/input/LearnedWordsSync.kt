@@ -16,15 +16,20 @@ class LearnedWordsSync(
     private val io: Executor,
 ) {
 
-    // Hands the session the file when it changed since the last look (the first look included).
-    fun load(session: KhmerImeSession) {
+    // Hands the session the file when it changed since the last look (the first look included;
+    // the app's Settings may have cleared it). `adopted` runs on main once the session holds the
+    // file's words; an unchanged file adopts nothing and `adopted` does not run.
+    fun load(session: KhmerImeSession, adopted: (() -> Unit)? = null) {
         io.execute {
             val tsv = try {
                 store.loadIfChanged()
             } catch (_: IOException) {
                 null
             } ?: return@execute
-            dispatcher.onSession { session.setLearnedWords(tsv) }
+            dispatcher.onSession {
+                session.setLearnedWords(tsv)
+                if (adopted != null) dispatcher.onMain(adopted)
+            }
         }
     }
 

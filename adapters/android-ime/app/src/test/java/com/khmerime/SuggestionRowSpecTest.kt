@@ -23,6 +23,12 @@ class SuggestionRowSpecTest {
     }
 
     @Test
+    fun emptyStartOrNextRow_showsDigits() {
+        assertEquals(RowContent.Digits, SuggestionRowSpec.content(NextWordRow(NextWordKind.Start, emptyList()), nextWordEnabled = true))
+        assertEquals(RowContent.Digits, SuggestionRowSpec.content(NextWordRow(NextWordKind.Next, emptyList()), nextWordEnabled = true))
+    }
+
+    @Test
     fun disabled_showsDigits() {
         val row = NextWordRow(NextWordKind.Start, words)
         assertEquals(RowContent.Digits, SuggestionRowSpec.content(row, nextWordEnabled = false))
