@@ -36,6 +36,10 @@ _Avoid_: segment rewrite, active segment, segment focus
 The provisional inline text displayed at the cursor while the user is composing. In romanization mode this is the user's raw roman input; Khmer choices are shown as candidates or previews until the user confirms. Distinct from the **Commit Text** — the preedit is provisional; commit text is what lands in the application.
 _Avoid_: composition text (ambiguous with **Composition**), inline Khmer preview
 
+**Roman Cursor**:
+The insertion point inside a mobile **Composition**'s roman, moved by sliding along the space bar. Letters go in at it and Backspace deletes the letter before it; the whole roman re-decodes after each edit. It sits at the end by default, is cleared by any reset of the **Composition**, and is inert in **Segment Edit Mode**. The app's own caret stays at the end of the roman; the **Strip**'s roman line draws the Roman Cursor.
+_Avoid_: preedit caret, inline cursor
+
 **Candidate List**:
 The visible Khmer choices for the active **Composition** or focused **Segmented Session** segment. On mobile, its choices form a centered group when they fit and a left-aligned scroll row when they overflow; in romanization mode it remains visible even with one obvious choice because it tells the user what Enter will commit while the inline **Preedit** stays roman.
 _Avoid_: suggestions (too broad), inline candidates

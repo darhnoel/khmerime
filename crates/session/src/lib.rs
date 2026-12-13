@@ -18,6 +18,8 @@ mod char_pick;
 mod ime_session;
 // NIDA input mode: the `Nida` key handler plus its direct-Khmer keymap table.
 mod nida;
+// Roman Cursor: the insertion point inside a mobile Composition's roman.
+mod roman_cursor;
 // Segment Edit Mode: rewriting one focused segment in isolation (Tab/Backspace
 // semantics, sibling pinning).
 mod segment_edit_mode;

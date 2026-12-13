@@ -52,6 +52,8 @@ pub struct ImeSession {
     pub(crate) enabled: bool,
     pub(crate) focused: bool,
     pub(crate) composition_raw: String,
+    /// Roman Cursor: char index into `composition_raw`; `None` means at the end.
+    pub(crate) roman_cursor: Option<usize>,
     pub(crate) candidates: Vec<String>,
     pub(crate) phrase_candidates: Vec<PhraseCandidate>,
     pub(crate) selected_phrase_index: usize,
@@ -233,6 +235,7 @@ impl ImeSession {
             enabled: true,
             focused: false,
             composition_raw: String::new(),
+            roman_cursor: None,
             candidates: Vec::new(),
             phrase_candidates: Vec::new(),
             selected_phrase_index: 0,
@@ -354,6 +357,7 @@ impl ImeSession {
 
     pub fn reset(&mut self) {
         self.composition_raw.clear();
+        self.roman_cursor = None;
         self.candidates.clear();
         self.phrase_candidates.clear();
         self.selected_phrase_index = 0;
@@ -561,7 +565,7 @@ impl ImeSession {
         if self.segment_edit_state.is_some() {
             return self.handle_segment_edit_printable(normalized);
         }
-        self.composition_raw.push(normalized);
+        self.insert_at_roman_cursor(normalized);
         // Skip the decode when deferring, unless this could be a single-keycap
         // auto-commit (needs candidates now, and a 1-char decode is cheap).
         let eager = !deferred || (self.composition_raw.chars().count() == 1 && is_single_keycap_char(normalized));
@@ -606,7 +610,12 @@ impl ImeSession {
         if self.composition_raw.is_empty() {
             return SessionResult::default();
         }
-        self.composition_raw.pop();
+        if !self.delete_before_roman_cursor() {
+            return SessionResult {
+                consumed: true,
+                ..SessionResult::default()
+            };
+        }
         self.recompute_composition_state();
         SessionResult {
             consumed: true,
