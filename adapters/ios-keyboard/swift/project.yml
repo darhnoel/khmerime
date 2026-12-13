@@ -69,6 +69,9 @@ targets:
       # The saved personal words file (App Group container): the keyboard saves words, the app's
       # saved-words list reads and edits them.
       - path: KhmerIMEKeyboard/Input/PersonalWordsStore.swift
+      # The learned words file (App Group container): the keyboard saves it, the app's Forget card
+      # clears it.
+      - path: KhmerIMEKeyboard/Input/LearnedWordsStore.swift
       # Only the spelling editor's UniFFI namespace: the keyboard's bindings reference the whole
       # engine and would add ~40 MB to the app. With this file alone the linker keeps ~0.4 MB.
       - path: KhmerIMEKeyboard/Generated/khmerime_ios_spell.swift
@@ -141,6 +144,7 @@ targets:
       - path: KhmerIMEKeyboard/Input/SmartModePreference.swift
       - path: KhmerIMEKeyboard/Input/KeyboardAppearancePreference.swift
       - path: KhmerIMEKeyboard/Input/PersonalWordsStore.swift
+      - path: KhmerIMEKeyboard/Input/LearnedWordsStore.swift
       - path: KhmerIMEKeyboard/Input/SpellCopy.swift
       - path: KhmerIMEKeyboard/Input/TextProxy.swift
       - path: KhmerIMEKeyboard/Controller/KeyboardResourceTeardown.swift
