@@ -174,6 +174,18 @@ mod tests {
     }
 
     #[test]
+    fn blocklisted_owner_pairs_never_show() {
+        let t = transliterator_with_next_word(
+            &[("kar", "ការ"), ("tou", "ទូ"), ("pear", "ពារ")],
+            test_next_word_stats(&[("ការ", 9)], &[("ការ", "ទូ", 9), ("ការ", "ពារ", 2)]),
+        );
+        assert_eq!(t.next_word_predictions("ការ"), vec!["ពារ"]);
+        for pair in [("ជា", "តា"), ("ការ", "ទូ"), ("ទី", "ទី")] {
+            assert!(NEXT_WORD_PAIR_BLOCKLIST.contains(&pair), "{pair:?} missing");
+        }
+    }
+
+    #[test]
     fn next_word_predictions_return_at_most_fifteen() {
         let targets = (0..20u32)
             .map(|index| (format!("w{index}"), format!("ក{}", "ា".repeat(index as usize + 1))))

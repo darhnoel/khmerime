@@ -4,7 +4,7 @@ use super::*;
 pub const WAYS_TO_START: &[&str] = &["ខ្ញុំ", "បាទ", "ចាស", "សួស្តី", "អរគុណ", "យើង"];
 
 /// Word pairs the corpus contains but that read as errors when offered as a prediction.
-pub const NEXT_WORD_PAIR_BLOCKLIST: &[(&str, &str)] = &[("មាន", "វី")];
+pub const NEXT_WORD_PAIR_BLOCKLIST: &[(&str, &str)] = &[("មាន", "វី"), ("ជា", "តា"), ("ការ", "ទូ"), ("ទី", "ទី")];
 
 const MAX_NEXT_WORD_PREDICTIONS: usize = 15;
 const EXCLUDED_CONTEXT_KEYS: [&str; 3] = ["<s>", "<num>", "<oth>"];
