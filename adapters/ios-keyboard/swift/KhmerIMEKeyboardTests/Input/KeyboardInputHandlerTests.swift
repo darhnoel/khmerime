@@ -1742,6 +1742,27 @@ final class KeyboardInputHandlerTests: XCTestCase {
         XCTAssertNotEqual(plain.session.learnedWordsTsv(), "", "an ordinary field learns the word")
     }
 
+    func test_textDidChange_followsTheFieldsLearningGate() {
+        let field = MockTextProxy()
+        let (handler, _, _) = makeNextWordHandler(field)
+        handler.keyboardWillAppear()
+        XCTAssertTrue(handler.session.learningEnabled())
+
+        // Focus moves to a password-type field without the keyboard hiding.
+        field.allowsLearning = false
+        handler.textDidChange()
+        XCTAssertFalse(handler.session.learningEnabled(), "a password field learns nothing")
+
+        type("nhom", into: handler)
+        handler.spaceTapped()
+        XCTAssertEqual(handler.session.learnedWordsTsv(), "")
+
+        // Focus moves back to an ordinary field.
+        field.allowsLearning = true
+        handler.textDidChange()
+        XCTAssertTrue(handler.session.learningEnabled())
+    }
+
     func test_laggingContext_commitRowUsesSessionContext() {
         let lagging = MockTextProxy()
         lagging.contextLags = true

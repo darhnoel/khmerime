@@ -213,6 +213,9 @@ final class KeyboardInputHandler {
 
     // MARK: - Lifecycle
 
+    // The learning gate last pushed to the session.
+    private var learningAllowed = true
+
     func focusIn() {
         let state = session.focusIn()
         render(state)
@@ -224,6 +227,7 @@ final class KeyboardInputHandler {
     }
 
     func textDidChange() {
+        applyLearningGate()
         if pendingEnglishDoubleSpaceCheck {
             pendingEnglishDoubleSpaceCheck = false
             if (proxy.documentContextBeforeInput ?? "").hasSuffix("  ") {
@@ -851,12 +855,21 @@ final class KeyboardInputHandler {
     // that changed (learned openers on a first look, a Settings clear) redraws the row once the
     // session holds it.
     func keyboardWillAppear() {
-        let allowed = proxy.allowsLearning
-        dispatcher.onSession { [weak self] in self?.session.setLearningEnabled(allowed) }
+        applyLearningGate(force: true)
         learnedWords?.load(into: session, dispatcher: dispatcher) { [weak self] in
             self?.refreshNextWordRow()
         }
         refreshNextWordRow()
+    }
+
+    // Pushes the field's learning gate to the session. Focus can move to a password-type field
+    // (.password, .newPassword, .oneTimeCode) without the keyboard hiding, so textDidChange()
+    // re-reads the gate; the session is told only when the answer changes.
+    private func applyLearningGate(force: Bool = false) {
+        let allowed = proxy.allowsLearning
+        guard force || allowed != learningAllowed else { return }
+        learningAllowed = allowed
+        dispatcher.onSession { [weak self] in self?.session.setLearningEnabled(allowed) }
     }
 
     // Recomputes the row from the text before the caret and emits it.
