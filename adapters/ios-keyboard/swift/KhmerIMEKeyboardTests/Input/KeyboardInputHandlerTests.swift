@@ -1615,6 +1615,216 @@ final class KeyboardInputHandlerTests: XCTestCase {
         XCTAssertEqual(handler.lastState?.phraseCandidates.first?.text, "ម៉ីលិ")
         XCTAssertEqual(handler.lastState?.phraseCandidates.first?.personal, true)
     }
+
+    // MARK: - Next-word row
+
+    // The pair ខ្ញុំ → ទៅ, from the learned-words fixtures.
+    private let firstWord = "ខ្ញុំ"
+    private let nextWord = "ទៅ"
+
+    // A handler whose emitted rows land in `rows`.
+    private func makeNextWordHandler(
+        _ proxy: MockTextProxy = MockTextProxy()
+    ) -> (KeyboardInputHandler, MockTextProxy, RowLog) {
+        let handler = KeyboardInputHandler(proxy: proxy, session: KeyboardSession(), dispatcher: SynchronousDispatcher())
+        let rows = RowLog()
+        handler.onNextWordRow = { rows.all.append($0) }
+        handler.focusIn()
+        return (handler, proxy, rows)
+    }
+
+    private func isRowForFirstWord(_ row: IosNextWordRow?) -> Bool {
+        row?.kind == .next && row?.items.contains { $0.text == "ចង់" } == true
+    }
+
+    func test_commit_emitsNextWordRow_forCommittedWord() {
+        let (handler, _, rows) = makeNextWordHandler()
+        type("nhom", into: handler)
+
+        handler.spaceTapped()
+
+        XCTAssertTrue(isRowForFirstWord(rows.last), "the row after ខ្ញុំ; got \(String(describing: rows.last))")
+    }
+
+    func test_stripTapCommit_emitsNextWordRow() {
+        let (handler, _, rows) = makeNextWordHandler()
+        type("nhom", into: handler)
+
+        handler.commitComposition()
+
+        XCTAssertTrue(isRowForFirstWord(rows.last), "the row after ខ្ញុំ; got \(String(describing: rows.last))")
+    }
+
+    func test_acceptPrediction_afterSpaceCommit_joinsWithoutSpace() {
+        let (handler, proxy, rows) = makeNextWordHandler()
+        type("nhom", into: handler)
+        handler.spaceTapped()
+
+        handler.acceptPrediction(nextWord)
+
+        XCTAssertEqual(proxy.text, "ខ្ញុំទៅ")
+        XCTAssertEqual(rows.last, handler.session.nextWordRow(), "the row after the accepted word")
+        XCTAssertNotEqual(rows.last?.kind, .digits)
+        XCTAssertTrue(handler.session.learnedWordsTsv().contains("p\t\(firstWord)\t\(nextWord)\t"),
+            "the accepted word is learned after ខ្ញុំ; got \(handler.session.learnedWordsTsv().debugDescription)")
+    }
+
+    func test_acceptPrediction_afterAUserSpace_keepsIt() {
+        let (handler, proxy, _) = makeNextWordHandler()
+        type("nhom", into: handler)
+        handler.spaceTapped()
+        handler.backspaceTapped()          // the keyboard's space goes …
+        handler.spaceTapped()              // … and the person types one with nothing composing
+
+        handler.acceptPrediction(nextWord)
+
+        XCTAssertEqual(proxy.text, "ខ្ញុំ ទៅ", "only the space a commit added joins")
+    }
+
+    func test_acceptPrediction_whenTheSpaceIsGone_deletesNothing() {
+        let (handler, proxy, _) = makeNextWordHandler()
+        type("nhom", into: handler)
+        handler.spaceTapped()
+        proxy.text = firstWord             // the app took the space out
+
+        handler.acceptPrediction(nextWord)
+
+        XCTAssertEqual(proxy.text, "ខ្ញុំទៅ")
+    }
+
+    func test_spaceWhilePredictionsShow_typesSpace() {
+        let (handler, proxy, _) = makeNextWordHandler()
+        type("nhom", into: handler)
+        handler.spaceTapped()
+        handler.acceptPrediction(nextWord)
+
+        handler.spaceTapped()
+
+        XCTAssertEqual(proxy.text, "ខ្ញុំទៅ ")
+
+        let (enter, enterProxy, _) = makeNextWordHandler()
+        type("nhom", into: enter)
+        enter.spaceTapped()
+        enter.acceptPrediction(nextWord)
+
+        enter.returnTapped()
+
+        XCTAssertEqual(enterProxy.text, "ខ្ញុំទៅ\n")
+    }
+
+    func test_secureField_commit_learnsNothing() {
+        let secure = MockTextProxy()
+        secure.allowsLearning = false
+        let (handler, _, _) = makeNextWordHandler(secure)
+        handler.keyboardWillAppear()
+        type("nhom", into: handler)
+
+        handler.spaceTapped()
+        handler.acceptPrediction(nextWord)
+
+        XCTAssertEqual(handler.session.learnedWordsTsv(), "")
+        XCTAssertFalse(handler.session.takeLearnedChanged())
+
+        let (plain, _, _) = makeNextWordHandler()
+        plain.keyboardWillAppear()
+        type("nhom", into: plain)
+        plain.spaceTapped()
+        XCTAssertNotEqual(plain.session.learnedWordsTsv(), "", "an ordinary field learns the word")
+    }
+
+    func test_laggingContext_commitRowUsesSessionContext() {
+        let lagging = MockTextProxy()
+        lagging.contextLags = true
+        let (handler, _, rows) = makeNextWordHandler(lagging)
+        type("nhom", into: handler)
+
+        handler.spaceTapped()
+
+        XCTAssertTrue(isRowForFirstWord(rows.last), "the row after ខ្ញុំ; got \(String(describing: rows.last))")
+
+        // A strip tap: the lagging context still reads the field before the Khmer went in.
+        let strip = MockTextProxy()
+        strip.contextLags = true
+        let (stripHandler, _, stripRows) = makeNextWordHandler(strip)
+        type("nhom", into: stripHandler)
+
+        stripHandler.commitComposition()
+
+        XCTAssertTrue(isRowForFirstWord(stripRows.last), "the row after ខ្ញុំ; got \(String(describing: stripRows.last))")
+    }
+
+    func test_emptyField_appear_emitsWaysToStart() {
+        let (handler, _, rows) = makeNextWordHandler()
+
+        handler.keyboardWillAppear()
+
+        XCTAssertEqual(rows.last?.kind, .start)
+        XCTAssertFalse(rows.last?.items.isEmpty ?? true)
+    }
+
+    func test_textDidChange_withNothingComposing_followsTheCaret() {
+        let (handler, proxy, rows) = makeNextWordHandler()
+        proxy.text = firstWord
+
+        handler.textDidChange()
+
+        XCTAssertTrue(isRowForFirstWord(rows.last), "the row after ខ្ញុំ; got \(String(describing: rows.last))")
+    }
+
+    func test_textDidChange_whileComposing_emitsNoRow() {
+        let (handler, _, rows) = makeNextWordHandler()
+        type("nhom", into: handler)
+
+        handler.textDidChange()
+
+        XCTAssertTrue(rows.all.isEmpty)
+    }
+
+    func test_englishMode_emitsNoRow() {
+        let (handler, proxy, rows) = makeNextWordHandler()
+        handler.toggleEnglish()
+        proxy.text = firstWord
+
+        handler.textDidChange()
+        handler.spaceTapped()
+
+        XCTAssertTrue(rows.all.isEmpty)
+    }
+
+    func test_commit_savesTheLearnedWordsOnTheFileQueue() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("learned-words-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = LearnedWordsStore(directory: dir)
+        let io = BlockQueue()
+        let (handler, _, _) = makeNextWordHandler()
+        handler.learnedWords = LearnedWordsSync(store: store, io: io.run)
+        handler.keyboardWillAppear()
+        io.drain()                         // the first look at the file
+        type("nhom", into: handler)
+
+        handler.spaceTapped()
+
+        XCTAssertEqual(io.blocks.count, 1, "the save waits on the file queue")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.fileURL.path))
+        io.drain()
+        XCTAssertEqual(try String(contentsOf: store.fileURL, encoding: .utf8), handler.session.learnedWordsTsv())
+    }
+}
+
+// The rows a handler emitted, oldest first.
+final class RowLog {
+    var all: [IosNextWordRow] = []
+    var last: IosNextWordRow? { all.last }
+}
+
+// A file queue a test runs by hand.
+final class BlockQueue {
+    var blocks: [() -> Void] = []
+    func run(_ block: @escaping () -> Void) { blocks.append(block) }
+    func drain() {
+        while !blocks.isEmpty { blocks.removeFirst()() }
+    }
 }
 
 // MARK: - Test Doubles

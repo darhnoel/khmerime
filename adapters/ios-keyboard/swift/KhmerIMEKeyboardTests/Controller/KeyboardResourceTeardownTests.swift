@@ -57,6 +57,29 @@ final class KeyboardResourceTeardownTests: XCTestCase {
         XCTAssertNil(strip.onSegmentFocused)
         XCTAssertNil(candidateRow.onCandidateSelected)
     }
+
+    func test_releaseCallbacksClearsEveryHandlerCallback() {
+        let handler = KeyboardInputHandler(proxy: MockTextProxy(), session: KeyboardSession(), dispatcher: SynchronousDispatcher())
+        handler.onTransition = { _ in }
+        handler.onRender = { _, _ in }
+        handler.onStripClear = {}
+        handler.onEnglishModeChanged = { _ in }
+        handler.onShiftChanged = { _ in }
+        handler.onEnglishSuggestions = { _ in }
+        handler.onSpellChanged = { _ in }
+        handler.onNextWordRow = { _ in }
+
+        KeyboardResourceTeardown.releaseCallbacks(of: handler)
+
+        XCTAssertNil(handler.onTransition)
+        XCTAssertNil(handler.onRender)
+        XCTAssertNil(handler.onStripClear)
+        XCTAssertNil(handler.onEnglishModeChanged)
+        XCTAssertNil(handler.onShiftChanged)
+        XCTAssertNil(handler.onEnglishSuggestions)
+        XCTAssertNil(handler.onSpellChanged)
+        XCTAssertNil(handler.onNextWordRow)
+    }
 }
 
 private final class TeardownTarget: NSObject {

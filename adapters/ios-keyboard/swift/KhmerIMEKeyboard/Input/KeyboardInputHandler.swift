@@ -34,7 +34,8 @@ private final class DispatchModelRefineTask: ModelRefineTask {
 // The handler owns:
 //   • romanBuffer     — speculative roman chars currently in the host text field
 //   • trailingSpace   — a word-separator " " inserted by spaceTapped() that is
-//                       NOT in romanBuffer; consumed by returnTapped() before "\n"
+//                       NOT in romanBuffer; consumed by returnTapped() before "\n",
+//                       and by acceptPrediction() when that Space committed a word
 //   • keyboardState   — current layer (qwerty / numeric / symbols / panel / charPick)
 //   • lastState       — most recent IosRenderState from the session
 //   • dispatcher      — controls where session calls execute (background queue in
@@ -129,6 +130,8 @@ final class KeyboardInputHandler {
     // Commits whose Khmer has not reached the field yet; the slide waits for them.
     private var commitsInFlight = 0
     private var trailingSpace = false
+    // The Space that set trailingSpace committed a word, so an accepted prediction joins that word.
+    private var spaceCommittedWord = false
     // Slide steps over the app's text caret. The proxy's context lags the caret, so each step
     // records the UTF-16 caret position it expects (`caretPlan`); `caretShown` is the position
     // the context last showed and `caretTextLength` the text length it showed it for.
@@ -178,6 +181,11 @@ final class KeyboardInputHandler {
     var onEnglishSuggestions: (([String]) -> Void)?
     // Swappable for tests; defaults to the Rust core's word list.
     var completeEnglish: (String) -> [String] = { englishCompletions(typed: $0, limit: 3) }
+    // The next-word row for the idle Khmer keyboard: after each commit and accepted prediction,
+    // when the keyboard appears, and when the field changes with nothing composing.
+    var onNextWordRow: ((IosNextWordRow) -> Void)?
+    // Loads and saves the learned words (the App Group file); nil when the container is unavailable.
+    var learnedWords: LearnedWordsSync?
     // Set after a suggestion is inserted as "word ": some apps add their own space
     // after deleteBackward×N + insertText, so textDidChange() trims a double space.
     private var pendingEnglishDoubleSpaceCheck = false
@@ -233,6 +241,13 @@ final class KeyboardInputHandler {
             if (proxy.documentContextBeforeInput ?? "").hasSuffix(" ") {
                 proxy.deleteBackward()
             }
+        }
+
+        // With nothing composing, the caret may sit after another word now: the row follows it.
+        // A commit still on its way emits its own row when it lands.
+        if romanBuffer.isEmpty, commitsInFlight == 0 {
+            refreshNextWordRow()
+            return
         }
 
         // Detects external text changes (e.g. ✖ clear in a search bar).
@@ -436,6 +451,8 @@ final class KeyboardInputHandler {
         dispatcher.onSession { [weak self] in
             guard let self else { return }
             let state = self.session.sendReturn()
+            // The session knows the word it just committed; the app's context lags the insert.
+            let row = self.session.nextWordRow()
             self.dispatcher.onMain { [weak self] in
                 guard let self else { return }
                 self.commitsInFlight -= 1
@@ -455,6 +472,7 @@ final class KeyboardInputHandler {
                 }
                 if let suffix { self.proxy.insertText(suffix) }
                 self.onStripClear?()
+                self.landNextWordRow(row)
             }
         }
     }
@@ -475,6 +493,7 @@ final class KeyboardInputHandler {
         dispatcher.onSession { [weak self] in
             guard let self else { return }
             let state = self.session.sendReturn()
+            let row = self.session.nextWordRow()
             self.dispatcher.onMain { [weak self] in
                 guard let self else { return }
                 self.commitsInFlight -= 1
@@ -487,7 +506,9 @@ final class KeyboardInputHandler {
                 }
                 self.proxy.insertText(" ")
                 self.trailingSpace = true
+                self.spaceCommittedWord = !khmerText.isEmpty
                 self.onStripClear?()
+                self.landNextWordRow(row)
             }
         }
     }
@@ -818,6 +839,62 @@ final class KeyboardInputHandler {
             }
         }
         transition(to: .qwerty)
+    }
+
+    // MARK: - Next-word row
+
+    // The keyboard is about to show: learning follows the field (off in password and code fields),
+    // the learned words pick up any change on disk, and the row is computed for the caret.
+    func keyboardWillAppear() {
+        let allowed = proxy.allowsLearning
+        dispatcher.onSession { [weak self] in self?.session.setLearningEnabled(allowed) }
+        learnedWords?.load(into: session, dispatcher: dispatcher)
+        refreshNextWordRow()
+    }
+
+    // Recomputes the row from the text before the caret and emits it.
+    func refreshNextWordRow() {
+        guard isNextWordIdle else { return }
+        let text = proxy.documentContextBeforeInput ?? ""
+        dispatcher.onSession { [weak self] in
+            guard let self else { return }
+            let row = self.session.nextWordRow(forText: text)
+            self.dispatcher.onMain { [weak self] in self?.landNextWordRow(row) }
+        }
+    }
+
+    // The person tapped `word` in the row. The space the last Space added after a committed word
+    // goes first, so the words join; then the word goes in, the session learns it, and the row
+    // after it is emitted. Ignored while composing or while a commit is on its way.
+    func acceptPrediction(_ word: String) {
+        guard isNextWordIdle, commitsInFlight == 0 else { return }
+        if trailingSpace, spaceCommittedWord, (proxy.documentContextBeforeInput ?? "").hasSuffix(" ") {
+            proxy.deleteBackward()
+        }
+        trailingSpace = false
+        proxy.insertText(word)
+        dispatcher.onSession { [weak self] in
+            guard let self else { return }
+            let row = self.session.acceptPrediction(word)
+            self.dispatcher.onMain { [weak self] in self?.landNextWordRow(row) }
+        }
+    }
+
+    // Writes the learned words when they changed (the keyboard is hiding, or a row just landed).
+    func saveLearnedWords() {
+        learnedWords?.save(from: session, dispatcher: dispatcher)
+    }
+
+    // The row belongs to the idle Khmer keyboard.
+    private var isNextWordIdle: Bool {
+        romanBuffer.isEmpty && !isEnglishMode && keyboardState != .charPick && spelling == nil
+    }
+
+    // Emits `row` while the keyboard is still idle (a composition started since keeps its own
+    // strip), then saves what the commit or accepted word taught the session.
+    private func landNextWordRow(_ row: IosNextWordRow) {
+        if isNextWordIdle { onNextWordRow?(row) }
+        saveLearnedWords()
     }
 
     // MARK: - Personal words

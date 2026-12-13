@@ -45,6 +45,11 @@ class KeyboardViewController: UIInputViewController {
     // The saved personal words file (App Group). Kept across teardown so a rebuilt session gets
     // the same list; nil when the shared container is unavailable.
     private let personalWords = PersonalWordsStore.appGroup()
+    // The learned words file (App Group) and the words the last session had. Kept across teardown
+    // so a rebuilt session starts from them; nil when the shared container is unavailable.
+    private let learnedWords = LearnedWordsStore.appGroup().map { LearnedWordsSync(store: $0) }
+    // The next-word row the handler emitted last, for the chrome to draw.
+    private var nextWordRow: IosNextWordRow?
 
     // MARK: - Layout
 
@@ -124,6 +129,7 @@ class KeyboardViewController: UIInputViewController {
         if let handler, let words = personalWords?.loadIfChanged() {
             handler.setPersonalWords(words)
         }
+        handler?.keyboardWillAppear()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -136,6 +142,7 @@ class KeyboardViewController: UIInputViewController {
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         logMemory("viewWillDisappear vc=\(debugID) active=\(Self.activeDebugControllerCount)")
+        handler?.saveLearnedWords()
         handler?.focusOut()
     }
 
@@ -236,9 +243,12 @@ class KeyboardViewController: UIInputViewController {
         if let words = personalWords?.load() {
             _ = session.setPersonalWords(words.map { IosPersonalWord(roman: $0.roman, khmer: $0.khmer) })
         }
+        // The learned words the previous session had (a rebuild after the keyboard hid).
+        learnedWords?.carry(into: session)
         logMemory("after KeyboardSession() vc=\(debugID) active=\(Self.activeDebugControllerCount)")
         handler = KeyboardInputHandler(proxy: DocumentProxyWrapper(textDocumentProxy), session: session)
         handler.personalWordsStore = personalWords
+        handler.learnedWords = learnedWords
         handler.hasFullAccess = { [weak self] in self?.hasFullAccess ?? false }
         setupLayout()
         logMemory("after layout vc=\(debugID) active=\(Self.activeDebugControllerCount)")
@@ -248,18 +258,14 @@ class KeyboardViewController: UIInputViewController {
     private func ensureKeyboardResources() {
         guard handler == nil || rootView == nil else { return }
         setupKeyboardResources(reason: "rebuild")
+        // viewWillAppear ran before the rebuild, with no handler to tell.
+        handler.keyboardWillAppear()
     }
 
     private func teardownKeyboardResources() {
         guard handler != nil || rootView != nil else { return }
 
-        handler?.onTransition = nil
-        handler?.onRender = nil
-        handler?.onStripClear = nil
-        handler?.onEnglishModeChanged = nil
-        handler?.onShiftChanged = nil
-        handler?.onEnglishSuggestions = nil
-        handler?.onSpellChanged = nil
+        if let handler { KeyboardResourceTeardown.releaseCallbacks(of: handler) }
 
         if let rootView {
             KeyboardResourceTeardown.releaseInteractions(in: rootView)
@@ -279,6 +285,7 @@ class KeyboardViewController: UIInputViewController {
         chromeRows = .none
         latestRenderState = Self.emptyRenderState
         latestRomanHint = ""
+        nextWordRow = nil
     }
 
     private func wireHandlerCallbacks() {
@@ -316,6 +323,7 @@ class KeyboardViewController: UIInputViewController {
             guard let self, let spell else { return }
             self.rootView?.renderSpell(roman: spell.target.roman, snapshot: spell.snapshot, notice: spell.notice)
         }
+        handler.onNextWordRow = { [weak self] row in self?.nextWordRow = row }
         handler.onEnglishSuggestions = { [weak self] words in
             guard let self else { return }
             self.englishSuggestions = words

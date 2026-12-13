@@ -145,6 +145,7 @@ targets:
       - path: KhmerIMEKeyboard/Input/KeyboardAppearancePreference.swift
       - path: KhmerIMEKeyboard/Input/PersonalWordsStore.swift
       - path: KhmerIMEKeyboard/Input/LearnedWordsStore.swift
+      - path: KhmerIMEKeyboard/Input/LearnedWordsSync.swift
       - path: KhmerIMEKeyboard/Input/SpellCopy.swift
       - path: KhmerIMEKeyboard/Input/TextProxy.swift
       - path: KhmerIMEKeyboard/Controller/KeyboardResourceTeardown.swift

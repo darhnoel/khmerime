@@ -7,6 +7,19 @@ import UIKit
 let globeKeyViewTag = 999
 
 enum KeyboardResourceTeardown {
+    // Drops every UI callback the controller gave the handler, so queued session work that lands
+    // after teardown reaches no view.
+    static func releaseCallbacks(of handler: KeyboardInputHandler) {
+        handler.onTransition = nil
+        handler.onRender = nil
+        handler.onStripClear = nil
+        handler.onEnglishModeChanged = nil
+        handler.onShiftChanged = nil
+        handler.onEnglishSuggestions = nil
+        handler.onSpellChanged = nil
+        handler.onNextWordRow = nil
+    }
+
     static func releaseInteractions(in view: UIView) {
         releaseInteraction(on: view)
         view.subviews.forEach { releaseInteractions(in: $0) }
