@@ -16,7 +16,7 @@ sealed interface RowContent {
 }
 
 object SuggestionRowSpec {
-    const val MAX_ITEMS = 6
+    const val MAX_ITEMS = 8
 
     fun content(row: NextWordRow?, nextWordEnabled: Boolean, maxItems: Int = MAX_ITEMS): RowContent {
         if (row == null || !nextWordEnabled || row.kind == NextWordKind.Digits) return RowContent.Digits

@@ -29,9 +29,15 @@ class SuggestionRowSpecTest {
     }
 
     @Test
-    fun startRow_showsFirstSixWords() {
+    fun startRow_showsAllEightWords() {
         val row = NextWordRow(NextWordKind.Start, words)
-        assertEquals(RowContent.Words(words.take(6)), SuggestionRowSpec.content(row, nextWordEnabled = true))
+        assertEquals(RowContent.Words(words), SuggestionRowSpec.content(row, nextWordEnabled = true))
+    }
+
+    @Test
+    fun maxItems_capsTheWords() {
+        val row = NextWordRow(NextWordKind.Start, words)
+        assertEquals(RowContent.Words(words.take(3)), SuggestionRowSpec.content(row, nextWordEnabled = true, maxItems = 3))
     }
 
     @Test
