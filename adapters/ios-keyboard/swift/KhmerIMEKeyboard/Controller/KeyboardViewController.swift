@@ -403,7 +403,8 @@ class KeyboardViewController: UIInputViewController {
     func idleToolTapped(_ tool: IdleTool) {
         switch tool {
         case .appearance:
-            let next = appearance.next
+            // From the stored choice: Settings may have changed it since the keyboard last looked.
+            let next = appearancePreference.appearance.next
             appearancePreference.set(next)
             applyAppearance(next)
         case .settings, .savedWords:

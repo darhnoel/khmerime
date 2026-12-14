@@ -74,6 +74,19 @@ final class KeyboardAppearanceTests: XCTestCase {
         XCTAssertEqual(prefs.appearance, .system)
     }
 
+    // The tap cycles from the stored choice, not from a value the controller read earlier.
+    func test_appearanceTool_cyclesFromTheStoredChoice() {
+        let prefs = KeyboardAppearancePreference(defaults: defaults)
+        prefs.set(.dark)
+        let controller = KeyboardViewController()
+        controller.appearancePreference = prefs
+        controller.loadViewIfNeeded()
+
+        controller.idleToolTapped(.appearance)
+        XCTAssertEqual(prefs.appearance, .system)
+        XCTAssertEqual(controller.overrideUserInterfaceStyle, .unspecified)
+    }
+
     // The look switches in place: the view takes the new style and backdrop at once.
     func test_appearanceTool_appliesTheLookAtOnce() {
         let controller = KeyboardViewController()
