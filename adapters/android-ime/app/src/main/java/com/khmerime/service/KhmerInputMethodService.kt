@@ -880,11 +880,14 @@ class KhmerInputMethodService : InputMethodService() {
     }
 
     // Saves the look and rebuilds the input view in it. The rebuilt view takes the same layout as
-    // today's (the same key and candidate row heights); the rebuild also clears the Forget flow,
-    // and the idle tray is drawn again so the next-word row comes back.
+    // today's (the same key and candidate row heights) on the same layer (letters, 123 or #+=);
+    // the rebuild also clears the Forget flow, and the idle tray is drawn again so the next-word
+    // row comes back.
     private fun applyAppearance(appearance: KeyboardAppearance) {
         KeyboardAppearancePreference.set(this, appearance)
+        val layer = currentLayer
         setInputView(onCreateInputView())
+        renderKeyboardLayer(KeyboardPresentationSpec.layerAfterRebuild(layer, handler?.keyboardState))
         renderIdleKhmerTray()
     }
 

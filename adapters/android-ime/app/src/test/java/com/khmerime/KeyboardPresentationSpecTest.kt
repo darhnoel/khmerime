@@ -423,4 +423,17 @@ class KeyboardPresentationSpecTest {
         assertEquals("khnhom", KeyboardPresentationSpec.phraseRoman(state, 1))
         assertEquals("", KeyboardPresentationSpec.phraseRoman(state, 5))
     }
+
+    @Test
+    fun rebuildInKhmerIdle_keepsTheNumberAndSymbolLayers() {
+        assertEquals(KeyboardLayer.Numeric, KeyboardPresentationSpec.layerAfterRebuild(KeyboardLayer.Numeric, KeyboardState.Qwerty))
+        assertEquals(KeyboardLayer.Symbols, KeyboardPresentationSpec.layerAfterRebuild(KeyboardLayer.Symbols, KeyboardState.Qwerty))
+        assertEquals(KeyboardLayer.Qwerty, KeyboardPresentationSpec.layerAfterRebuild(KeyboardLayer.Qwerty, KeyboardState.Qwerty))
+    }
+
+    @Test
+    fun rebuildInAnotherState_usesThatStatesLayer() {
+        assertEquals(KeyboardLayer.Qwerty, KeyboardPresentationSpec.layerAfterRebuild(KeyboardLayer.Numeric, KeyboardState.English))
+        assertEquals(KeyboardLayer.Qwerty, KeyboardPresentationSpec.layerAfterRebuild(KeyboardLayer.Symbols, KeyboardState.SuggestCharacter))
+    }
 }
