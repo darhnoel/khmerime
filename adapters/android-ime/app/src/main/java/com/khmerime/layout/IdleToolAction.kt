@@ -1,0 +1,21 @@
+package com.khmerime.layout
+
+import com.khmerime.input.KeyboardAppearance
+import com.khmerime.input.next
+
+// IdleToolAction
+// ==============
+// What a tap on a row 1 tool does. The look cycles in place; settings and saved words open the
+// KhmerIME app, because the keyboard itself never hosts settings.
+
+sealed interface IdleToolAction {
+    data class SetAppearance(val appearance: KeyboardAppearance) : IdleToolAction
+    data object OpenSettings : IdleToolAction
+    data object OpenSavedWords : IdleToolAction
+}
+
+fun idleToolAction(tool: IdleTool, current: KeyboardAppearance): IdleToolAction = when (tool) {
+    IdleTool.Appearance -> IdleToolAction.SetAppearance(current.next())
+    IdleTool.Settings -> IdleToolAction.OpenSettings
+    IdleTool.SavedWords -> IdleToolAction.OpenSavedWords
+}

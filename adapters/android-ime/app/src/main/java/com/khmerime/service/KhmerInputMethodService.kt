@@ -1,7 +1,9 @@
 package com.khmerime.service
 
 import com.khmerime.views.GlassColorSpec
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import com.khmerime.input.ForgetFlow
 import com.khmerime.input.ForgetTarget
@@ -40,6 +42,10 @@ import com.khmerime.layout.KeyViewFactory
 import com.khmerime.layout.KeyViewStyle
 import com.khmerime.layout.QwertyCharacterGridLayout
 import com.khmerime.layout.IdleTool
+import com.khmerime.layout.IdleToolAction
+import com.khmerime.layout.idleToolAction
+import com.khmerime.dashboard.DashboardActivity
+import com.khmerime.dashboard.SavedWordsActivity
 import com.khmerime.layout.QuickAccessSpec
 import com.khmerime.layout.RowContent
 import com.khmerime.layout.SuggestionRowSpec
@@ -858,8 +864,28 @@ class KhmerInputMethodService : InputMethodService() {
         setCandidateInteractionEnabled(true)
     }
 
-    // Row 1 tools. The tap actions arrive in the next change.
-    private fun onIdleTool(tool: IdleTool) = Unit
+    // Row 1 tools. ◐ cycles the look at once; ⚙ and ✎ open the KhmerIME app, since settings are
+    // never done inside the keyboard.
+    private fun onIdleTool(tool: IdleTool) {
+        when (val action = idleToolAction(tool, KeyboardAppearancePreference.get(this))) {
+            is IdleToolAction.SetAppearance -> applyAppearance(action.appearance)
+            IdleToolAction.OpenSettings -> openApp(DashboardActivity::class.java)
+            IdleToolAction.OpenSavedWords -> openApp(SavedWordsActivity::class.java)
+        }
+    }
+
+    // Saves the look and rebuilds the input view in it. The rebuilt view takes the same layout as
+    // today's (the same key and candidate row heights); the rebuild also clears the Forget flow,
+    // and the idle tray is drawn again so the next-word row comes back.
+    private fun applyAppearance(appearance: KeyboardAppearance) {
+        KeyboardAppearancePreference.set(this, appearance)
+        setInputView(onCreateInputView())
+        renderIdleKhmerTray()
+    }
+
+    private fun openApp(screen: Class<out Activity>) {
+        startActivity(Intent(this, screen).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
 
     // The pooled chips for the candidate row. Each chip is as wide as its text, or an equal share
     // of the row when `equalWidth` (the digits), and the width is set on every sync because the
