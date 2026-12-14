@@ -62,6 +62,7 @@ import com.khmerime.views.SpellStripView
 import com.khmerime.views.SuggestionChipView
 import com.khmerime.views.SuggestionStyle
 import com.khmerime.views.TouchForwardingSpacer
+import com.khmerime.views.TouchRegionForwarder
 import com.khmerime.views.ViewPool
 import com.khmerime.R
 import android.graphics.Color
@@ -533,9 +534,23 @@ class KhmerInputMethodService : InputMethodService() {
         if (gridRow && letterCount == 7) {
             // Row 3: wide edge controls around 7 constant-width letters.
             val controlWeight = grid.row3ControlWidth / grid.characterKeyWidth
-            keys.forEach { key ->
+            val keyViews = keys.map { key ->
                 val weight = if (key.action == KeyboardKeyAction.Insert) 1f else controlWeight
-                row.addView(gridKeyView(factory, key, weight))
+                gridKeyView(factory, key, weight)
+            }
+            keyViews.forEach { row.addView(it) }
+            // The ✦ key answers only its left part (one letter-key width); Z takes the rest of
+            // its touch area. The keys' looks stay as they are.
+            val smartIndex = keys.indexOfFirst { it.action == KeyboardKeyAction.TogglePanel }
+            if (smartIndex >= 0) {
+                val smart = keyViews[smartIndex]
+                val z = keyViews.getOrNull(smartIndex + 1)
+                if (z != null) {
+                    val touchShare = grid.smartKeyTouchWidth / grid.row3ControlWidth
+                    smart.setOnTouchListener(
+                        TouchRegionForwarder(target = { z }, startX = { smart.width * touchShare }),
+                    )
+                }
             }
             return
         }
