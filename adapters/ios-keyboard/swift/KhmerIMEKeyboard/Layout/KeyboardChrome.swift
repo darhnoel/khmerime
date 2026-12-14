@@ -102,3 +102,10 @@ enum KeyboardChrome {
     }
 
 }
+
+extension SmartKeyTouchRule {
+    /// True when the ✦ key shows its resting (dimmed) look: a Composition is active.
+    static func rests(_ presentation: KeyboardChrome.Presentation) -> Bool {
+        presentation == .composition
+    }
+}

@@ -363,6 +363,7 @@ class KeyboardViewController: UIInputViewController {
             state: state
         )
         setChromeRows(presentation.rows, animated: true)
+        rootView?.setSmartKey(composing: SmartKeyTouchRule.rests(presentation), state: keyboardState)
         switch presentation {
         case .spell:
             return

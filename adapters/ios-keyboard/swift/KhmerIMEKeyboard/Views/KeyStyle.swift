@@ -16,6 +16,11 @@ class GlassKeyButton: UIButton {
         didSet { updateGlassAppearance() }
     }
 
+    // The resting look: dimmed, while the key's area routes its touches elsewhere.
+    var isResting = false {
+        didSet { updateGlassAppearance() }
+    }
+
     // Fires on every touchesBegan (touch-up on a hinted key), bypassing UIControl's
     // single-touch tracking. Use this instead of addTarget(for: .touchDown) for keys that must
     // register every rapid tap even when two touches physically overlap.
@@ -325,11 +330,13 @@ class GlassKeyButton: UIButton {
     }
 
     private func updateGlassAppearance() {
-        KeyStyle.updateGlassAppearance(self, isActive: isGlassActive, isPressed: isPressed)
+        KeyStyle.updateGlassAppearance(self, isActive: isGlassActive, isPressed: isPressed, isResting: isResting)
     }
 }
 
 enum KeyStyle {
+    // A resting key (the ✦ key while a word is typed) keeps its fill and border; its glyph dims.
+    private static let restingAlpha: CGFloat = 0.35
 
     static func applyLetter(_ btn: UIButton, isIPad: Bool = false) {
         applyGlass(btn, isIPad: isIPad)
@@ -358,7 +365,7 @@ enum KeyStyle {
         btn.layer.masksToBounds = false
     }
 
-    fileprivate static func updateGlassAppearance(_ btn: UIButton, isActive: Bool, isPressed: Bool = false) {
+    fileprivate static func updateGlassAppearance(_ btn: UIButton, isActive: Bool, isPressed: Bool = false, isResting: Bool = false) {
         let isDark = btn.traitCollection.userInterfaceStyle == .dark
         // Pressed always wins while held, regardless of active/toggle state.
         // Active state uses flat opaque fill so EN/✦ buttons stand out clearly.
@@ -368,7 +375,8 @@ enum KeyStyle {
             : isActive
                 ? GlassColorSpec.toggleActiveBackground(isDark: isDark)
                 : .clear
-        btn.setTitleColor(isActive ? GlassColorSpec.toggleActiveTextColor() : .label, for: .normal)
+        let textColor = isActive ? GlassColorSpec.toggleActiveTextColor() : UIColor.label
+        btn.setTitleColor(isResting ? textColor.withAlphaComponent(restingAlpha) : textColor, for: .normal)
         btn.tintColor = isActive ? GlassColorSpec.toggleActiveTextColor() : .label  // SF Symbol keys (globe, shift)
         btn.layer.cornerRadius = GlassColorSpec.keyCornerRadius(height: btn.bounds.height)
         btn.layer.borderColor = GlassColorSpec.borderColor(isDark: isDark).cgColor

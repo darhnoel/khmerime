@@ -89,8 +89,8 @@ struct KeyboardLayerFactory {
 
     // Tags for the keys English mode redraws in place (no rebuild, so a finger
     // already down on another key during fast typing keeps its touch).
-    static let letterKeyTag = 996
-    static let shiftSlotKeyTag = 997
+    static let letterKeyTag = SmartKeyTags.letter
+    static let shiftSlotKeyTag = SmartKeyTags.shiftSlot
     // The space key of every main layer; the controller adds the slide gesture to these.
     static let spaceKeyTag = 995
 

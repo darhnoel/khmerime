@@ -79,6 +79,8 @@ targets:
       # The spelling keyboard, reused by the saved-words list to edit a word's Khmer.
       - path: KhmerIMEKeyboard/Input/SpellCopy.swift
       - path: KhmerIMEKeyboard/Layout/KeyAreaView.swift
+      - path: KhmerIMEKeyboard/Layout/SmartKeyTouchRule.swift
+      - path: KhmerIMEKeyboard/Input/KeyboardState.swift
       - path: KhmerIMEKeyboard/Layout/HintFit.swift
       - path: KhmerIMEKeyboard/Layout/UIView+Descendants.swift
       - path: KhmerIMEKeyboard/Layout/KeyboardLayoutMetrics.swift
@@ -161,6 +163,7 @@ targets:
       - path: KhmerIMEKeyboard/Layout/KeyboardHostLayout.swift
       - path: KhmerIMEKeyboard/Layout/KeyboardLayerFactory.swift
       - path: KhmerIMEKeyboard/Layout/KeyAreaView.swift
+      - path: KhmerIMEKeyboard/Layout/SmartKeyTouchRule.swift
       - path: KhmerIMEKeyboard/Layout/HintFit.swift
       - path: KhmerIMEKeyboard/Layout/IdleToolSpec.swift
       - path: KhmerIMEKeyboard/Layout/AppLink+IdleTool.swift

@@ -219,6 +219,11 @@ final class KeyboardRootView: UIView {
         candidateRowDisplay.showQuickAccess(words.map { QuickAccessItem($0) }) { onSelected($0.commitText) }
     }
 
+    /// While a word is typed the ✦ key rests and its area types A and Z (see SmartKeyTouchRule).
+    func setSmartKey(composing: Bool, state: KeyboardState) {
+        (qwertyView as? KeyAreaView)?.setSmartKey(composing: composing, state: state)
+    }
+
     func clearStrip() {
         stripDisplay.clear()
         candidateRowDisplay.clear()
