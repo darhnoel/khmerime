@@ -398,6 +398,65 @@ final class GlassKeyButtonTests: XCTestCase {
         XCTAssertTrue(hintLabel?.isHidden ?? false, "a key without a hint shows none")
     }
 
+    // A mark key: a tap shorter than the hold types the letter, not the mark.
+    func test_markKey_slowTapUnder350ms_typesTheLetter() {
+        let (btn, scheduler) = makeHintedKey(hint: "៘")
+        var typed: [String] = []
+        btn.onPress = { typed.append("h") }
+        btn.onHintLongPress = { typed.append($0) }
+
+        btn.touchesBegan(Set(), with: nil)
+        // 340 ms: the 350 ms hold has not fired yet.
+        XCTAssertLessThan(0.34, scheduler.delay ?? 0)
+        btn.touchesEnded(Set(), with: nil)
+
+        XCTAssertEqual(typed, ["h"])
+        XCTAssertTrue(scheduler.isCancelled)
+    }
+
+    func test_markKey_holdTypesTheBareMark() {
+        let (btn, scheduler) = makeHintedKey(hint: "៌")
+        var typed: [String] = []
+        btn.onPress = { typed.append("z") }
+        btn.onHintLongPress = { typed.append($0) }
+
+        btn.touchesBegan(Set(), with: nil)
+        scheduler.fire()
+        btn.touchesEnded(Set(), with: nil)
+
+        XCTAssertEqual(typed, ["៌"])
+    }
+
+    func test_hintAccessibilityLabel_isACustomActionThatInsertsTheHint() {
+        let (btn, _) = makeHintedKey(hint: "៘")
+        XCTAssertNil(btn.accessibilityCustomActions, "no label, no action")
+
+        btn.hintAccessibilityLabel = "Khmer sign beyyal"
+        var typed: [String] = []
+        btn.onHintLongPress = { typed.append($0) }
+        let action = btn.accessibilityCustomActions?.first
+        XCTAssertEqual(action?.name, "Khmer sign beyyal")
+        _ = action.flatMap { $0.actionHandler?($0) }
+        XCTAssertEqual(typed, ["៘"])
+
+        btn.hint = nil
+        XCTAssertNil(btn.accessibilityCustomActions, "a key without a hint offers no action")
+    }
+
+    // A tall combining mark's ink rises above the font's line box. The hint's frame is the ink,
+    // so it stays inside the key whatever the line box does.
+    func test_tallMark_inkStaysInsideTheKey() {
+        let (btn, _) = makeHintedKey(hint: "៌")
+        btn.frame = CGRect(x: 0, y: 0, width: 32, height: 44)
+        btn.layoutIfNeeded()
+
+        let ink = btn.hintInkFrame
+        XCTAssertNotNil(ink)
+        XCTAssertTrue(btn.bounds.contains(ink ?? .null))
+        XCTAssertEqual(ink?.minY ?? 0, HintFit.margin, accuracy: 0.01, "the ink sits flush under the top margin")
+        XCTAssertEqual(ink?.maxX ?? 0, 32 - HintFit.margin, accuracy: 0.01, "and flush inside the right margin")
+    }
+
     // MARK: - helpers
 
     private func makeHintedKey(hint: String) -> (GlassKeyButton, ManualHoldScheduler) {

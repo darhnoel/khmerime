@@ -19,7 +19,7 @@ import UIKit
 //
 // Key row anatomy:
 //   QWERTY row 1: q w e r t y u i o p       (10 letter keys, fillEqually; Khmer-mode digit hints)
-//   QWERTY row 2:   a s d f g h j k l       (9 letter keys, fillEqually, inset)
+//   QWERTY row 2:   a s d f g h j k l       (9 letter keys, fillEqually, inset; Khmer-mode mark hints)
 //   QWERTY row 3: ✦ z x c v b n m ⌫          (special | letters | special)
 //                 English mode: ✦ becomes ⇧ (see applyEnglishShift)
 //   Bottom row:   globe | 123 | space (flex) | EN | ⏎
@@ -98,9 +98,29 @@ struct KeyboardLayerFactory {
     static let topLetters = ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"]
     static let topRowHints = QuickAccessSpec.digits.map(\.commitText)
 
-    // The Khmer-layer hint of a letter key (`letter` in either case); nil off the top row.
+    // The Khmer marks: A..L carry the first nine, Z..N the next six and M the last.
+    static let middleLetters = ["a", "s", "d", "f", "g", "h", "j", "k", "l"]
+    static let bottomLetters = ["z", "x", "c", "v", "b", "n", "m"]
+    static let middleRowHints = QuickAccessSpec.keyMarks.prefix(middleLetters.count).map(\.commitText)
+    static let bottomRowHints = QuickAccessSpec.keyMarks.suffix(bottomLetters.count).map(\.commitText)
+
+    // The Khmer-layer hint of a letter key (`letter` in either case); nil off Q-P, A-L and Z-M.
     static func khmerHint(forLetter letter: String) -> String? {
-        topLetters.firstIndex(of: letter.lowercased()).map { topRowHints[$0] }
+        khmerHintItem(forLetter: letter)?.commitText
+    }
+
+    // The VoiceOver name of the hint: the marks have Unicode names, the digits none.
+    static func khmerHintAccessibilityLabel(forLetter letter: String) -> String? {
+        khmerHintItem(forLetter: letter)?.accessibilityLabel
+    }
+
+    private static func khmerHintItem(forLetter letter: String) -> QuickAccessItem? {
+        let letter = letter.lowercased()
+        if let index = topLetters.firstIndex(of: letter) { return QuickAccessSpec.digits[index] }
+        let marks = QuickAccessSpec.keyMarks
+        if let index = middleLetters.firstIndex(of: letter) { return marks[index] }
+        if let index = bottomLetters.firstIndex(of: letter) { return marks[middleLetters.count + index] }
+        return nil
     }
 
     // `shift` is non-nil only in English mode: the ✦ key becomes Shift (outline,
@@ -113,6 +133,7 @@ struct KeyboardLayerFactory {
             key.setTitle(label, for: .normal)
             key.previewLabel = label
             key.hint = shift == nil ? Self.khmerHint(forLetter: base) : nil
+            key.hintAccessibilityLabel = shift == nil ? Self.khmerHintAccessibilityLabel(forLetter: base) : nil
         }
         for case let key as GlassKeyButton in root.allDescendants(tag: Self.shiftSlotKeyTag) {
             key.removeTarget(nil, action: nil, for: .touchUpInside)
@@ -189,7 +210,7 @@ struct KeyboardLayerFactory {
 
     private func makeQwertyRow2() -> UIStackView {
         QwertyCharacterGridRowView.centeredLetterRow(
-            ["a", "s", "d", "f", "g", "h", "j", "k", "l"].map { makeLetterKey($0) },
+            Self.middleLetters.map(makeHintedLetterKey),
             spacing: 6
         )
     }
@@ -197,7 +218,7 @@ struct KeyboardLayerFactory {
     private func makeQwertyRow3() -> UIView {
         let toggleBtn = makeSpecialKey("✦", action: actions.togglePanel)
         toggleBtn.tag = Self.shiftSlotKeyTag
-        let letters = ["z", "x", "c", "v", "b", "n", "m"].map { makeLetterKey($0) }
+        let letters = Self.bottomLetters.map(makeHintedLetterKey)
         let backBtn = makeBackspaceButton()
 
         return QwertyCharacterGridRowView.edgeControlRow(
@@ -259,18 +280,28 @@ struct KeyboardLayerFactory {
     }
 
     // A hinted key sends its letter on touch-up, and a hold hands the hint to onHintLongPress
-    // (the controller wires it to insert the digit).
-    func makeLetterKey(_ letter: String, hint: String? = nil) -> UIButton {
+    // (the controller wires it to insert the digit or mark).
+    func makeLetterKey(_ letter: String, hint: String? = nil, hintLabel: String? = nil) -> UIButton {
         let btn = GlassKeyButton(frame: .zero)
         btn.setTitle(letter.uppercased(), for: .normal)
         btn.previewLabel = letter.uppercased()
         btn.hint = hint
+        btn.hintAccessibilityLabel = hintLabel
         btn.tag = Self.letterKeyTag
         KeyStyle.applyLetter(btn, isIPad: isIPad)
         btn.onPress = { [weak target, weak btn] in
             _ = target?.perform(actions.letter, with: btn)
         }
         return btn
+    }
+
+    // A letter key carrying its Khmer-layer hint (a mark on A-M).
+    private func makeHintedLetterKey(_ letter: String) -> UIButton {
+        makeLetterKey(
+            letter,
+            hint: Self.khmerHint(forLetter: letter),
+            hintLabel: Self.khmerHintAccessibilityLabel(forLetter: letter)
+        )
     }
 
     func makeSymbolKey(_ symbol: String) -> UIButton {

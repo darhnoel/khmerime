@@ -20,6 +20,30 @@ final class KeyboardChromeTests: XCTestCase {
         )
     }
 
+    // The 16 marks ride on the A..L, Z..N and M keys as long-press hints, in key order. A hint
+    // is the bare mark: Apple's Khmer shaper adds the dotted circle to an isolated combining mark.
+    func test_keyMarks_areInKeyOrder_bare() {
+        XCTAssertEqual(
+            QuickAccessSpec.keyMarks.map(\.commitText),
+            ["។", "៕", "៖", "ៈ", "ៗ", "៘", "៚", "៛", "៊", "័", "៌", "៍", "៏", "៎", "៑", "៙"]
+        )
+        XCTAssertEqual(QuickAccessSpec.keyMarks.map(\.displayText), QuickAccessSpec.keyMarks.map(\.commitText))
+        XCTAssertTrue(QuickAccessSpec.keyMarks.allSatisfy { !($0.accessibilityLabel ?? "").isEmpty })
+    }
+
+    // The labels are the Unicode character names, the same as Android's.
+    func test_keyMarks_carryTheUnicodeNames() {
+        XCTAssertEqual(
+            QuickAccessSpec.keyMarks.map { $0.accessibilityLabel ?? "" },
+            [
+                "Khmer full stop", "Khmer final period", "Khmer sign camnuc pii kuuh", "Yukaleapintu",
+                "Khmer repetition sign", "Khmer sign beyyal", "Khmer sign koomuut", "Khmer currency symbol riel",
+                "Khmer sign triisap", "Khmer sign samyok sannya", "Khmer sign robat", "Khmer sign toandakhiat",
+                "Khmer sign ahsda", "Khmer sign kakabat", "Khmer sign viriam", "Khmer sign phnaek muan",
+            ]
+        )
+    }
+
     func test_presentation_followsMobileTwoOneZeroRowContract() {
         let empty = makeState(candidates: [])
         let charPickResults = makeState(candidates: ["ក", "ខ"])

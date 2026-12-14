@@ -595,15 +595,15 @@ class KeyboardViewController: UIInputViewController {
         spaceSlides.forEach { $0.setEnabled(enabled) }
     }
 
-    // A hold on a hinted top-row key inserts its digit through the keycap path, which commits a
-    // word in progress first.
+    // A hold on a hinted key (a digit on Q-P, a mark on A-M) inserts it through the keycap path,
+    // which commits a word in progress first and, in Suggest Character, inserts without committing.
     private func wireHintKeys() {
         rootView.allDescendants(tag: KeyboardLayerFactory.letterKeyTag)
             .compactMap { $0 as? GlassKeyButton }
             .forEach { key in
-                key.onHintLongPress = { [weak self] digit in
+                key.onHintLongPress = { [weak self] hint in
                     self?.endForget()
-                    self?.handler?.sendLiteralKeycap(digit)
+                    self?.handler?.sendLiteralKeycap(hint)
                 }
             }
     }

@@ -23,13 +23,18 @@ class GlassKeyButton: UIButton {
     var previewLabel: String?
     var onPreviewChanged: ((GlassKeyButton, String?) -> Void)?
 
-    // A small glyph in the top-right corner (the Khmer top row's digits). A hinted key sends
+    // A small glyph in the top-right corner (the digits on Q-P, the marks on A-M). A hinted key sends
     // its tap on touch-up; a hold of `hintHoldDuration` hands the hint to `onHintLongPress`
     // instead, and the touch-up then sends nothing.
     var hint: String? {
         didSet { updateHintLabel() }
     }
     var onHintLongPress: ((String) -> Void)?
+    // VoiceOver reads the hint through a custom action named by this label (the marks carry
+    // their Unicode names); the action inserts the hint like a hold does.
+    var hintAccessibilityLabel: String? {
+        didSet { updateHintAccessibility() }
+    }
     static let hintHoldDuration: TimeInterval = 0.35
 
     // Schedules the hold and returns its cancel. Swappable for tests.
@@ -45,7 +50,9 @@ class GlassKeyButton: UIButton {
     private static weak var deferredTapKey: GlassKeyButton?
     private var hasDeferredTap = false
     private var cancelHold: (() -> Void)?
-    private var hintLabel: UILabel?
+    private var hintLabel: HintLabel?
+    private var hintFit: HintFit.Result?
+    private var hintFitKey: (hint: String, size: CGSize)?
 
     private var isPressed = false
     private var isPreviewVisible = false
@@ -150,6 +157,7 @@ class GlassKeyButton: UIButton {
     }
 
     private func updateHintLabel() {
+        updateHintAccessibility()
         guard let hint else {
             hintLabel?.isHidden = true
             return
@@ -160,9 +168,22 @@ class GlassKeyButton: UIButton {
         setNeedsLayout()
     }
 
-    private func makeHintLabel() -> UILabel {
-        let label = UILabel()
-        label.font = .systemFont(ofSize: GlassColorSpec.keyHintFontSize)
+    private func updateHintAccessibility() {
+        guard hint != nil, let name = hintAccessibilityLabel, !name.isEmpty else {
+            accessibilityCustomActions = nil
+            return
+        }
+        accessibilityCustomActions = [
+            UIAccessibilityCustomAction(name: name) { [weak self] _ in
+                guard let self, let hint = self.hint else { return false }
+                self.onHintLongPress?(hint)
+                return true
+            }
+        ]
+    }
+
+    private func makeHintLabel() -> HintLabel {
+        let label = HintLabel()
         label.isUserInteractionEnabled = false
         label.isAccessibilityElement = false
         addSubview(label)
@@ -171,14 +192,42 @@ class GlassKeyButton: UIButton {
         return label
     }
 
+    // The hint keeps the standard size when its ink fits the hint box and shrinks until it
+    // does. The label's frame is the ink, set flush under the key's top margin and inside its
+    // right margin, so nothing of the glyph reaches past the key's edge.
     private func layoutHintLabel() {
-        guard let hintLabel, !hintLabel.isHidden else { return }
-        let margin: CGFloat = 4
-        let size = hintLabel.sizeThatFits(bounds.size)
+        guard let hintLabel, !hintLabel.isHidden, let hint, bounds.width > 0, bounds.height > 0 else { return }
+        if hintFitKey?.hint != hint || hintFitKey?.size != bounds.size {
+            hintFit = HintFit.fit(text: hint, baseSize: GlassColorSpec.keyHintFontSize, keySize: bounds.size)
+            hintFitKey = (hint, bounds.size)
+        }
+        guard let fit = hintFit else { return }
+        hintLabel.show(hint, fit: fit)
         hintLabel.frame = CGRect(
-            x: bounds.width - margin - size.width, y: margin, width: size.width, height: size.height
+            x: bounds.width - HintFit.margin - fit.ink.width,
+            y: HintFit.margin,
+            width: fit.ink.width,
+            height: fit.ink.height
         )
         bringSubviewToFront(hintLabel)
+    }
+
+    // Where the hint's glyph is drawn, in the key's coordinates: nil with no hint shown.
+    var hintInkFrame: CGRect? {
+        guard let hintLabel, !hintLabel.isHidden else { return nil }
+        return CGRect(origin: hintLabel.frame.origin, size: hintLabel.ink.size)
+    }
+
+    // The hint label's frame, which holds exactly the ink.
+    var hintFrame: CGRect? {
+        guard let hintLabel, !hintLabel.isHidden else { return nil }
+        return hintLabel.frame
+    }
+
+    // The point size the hint is drawn at: the standard hint size, or less if it had to shrink.
+    var hintFontSize: CGFloat? {
+        guard let hintLabel, !hintLabel.isHidden else { return nil }
+        return hintLabel.font.pointSize
     }
 
     private func updateHintColor() {
