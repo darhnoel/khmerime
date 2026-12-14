@@ -4,29 +4,29 @@ import android.annotation.SuppressLint
 import android.view.MotionEvent
 import android.view.View
 
-// Hands the right part of a key's touch area to a neighbouring key. A gesture that goes
-// down at or beyond `startX` (in the host key's coordinates) belongs to `target` for its
-// whole sequence (down, move, up, cancel), so the target's press look, hint long-press and
-// rollover behave as on the target itself. Screen (raw) coordinates are untouched, so the
-// target's own press/release check still cancels a press that drags far away. A gesture
-// that goes down left of `startX` stays with the host key.
+// Hands a key's touches to another key. `resolve` gets the host key and the point where a
+// gesture goes down (host coordinates) and answers the key that owns the whole gesture, or
+// null to keep it on the host. The owner receives the full sequence (down, move, up, cancel),
+// so its press look, hint long-press and rollover behave as on the key itself. Screen (raw)
+// coordinates are untouched, so the owner's own press/release check still cancels a press
+// that drags far away.
 @SuppressLint("ClickableViewAccessibility")
 class TouchRegionForwarder(
-    private val target: () -> View?,
-    private val startX: () -> Float,
+    private val resolve: (host: View, x: Float, y: Float) -> View?,
 ) : View.OnTouchListener {
 
-    private var forwarding = false
+    private var owner: View? = null
 
     override fun onTouch(host: View, event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            forwarding = event.x >= startX() && target() != null
+            owner = resolve(host, event.x, event.y)
         }
-        if (!forwarding) return false
-        val key = target() ?: return false
+        val key = owner ?: return false
+        val (hostLeft, hostTop) = TouchForwarding.offsetInRoot(host)
+        val (keyLeft, keyTop) = TouchForwarding.offsetInRoot(key)
         val (x, y) = TouchForwarding.clampInto(
-            event.x + host.left - key.left,
-            event.y + host.top - key.top,
+            event.x + hostLeft - keyLeft,
+            event.y + hostTop - keyTop,
             width = key.width,
             height = key.height,
         )
@@ -35,7 +35,7 @@ class TouchRegionForwarder(
         key.dispatchTouchEvent(forwarded)
         forwarded.recycle()
         if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
-            forwarding = false
+            owner = null
         }
         return true
     }

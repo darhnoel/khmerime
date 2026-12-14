@@ -35,6 +35,12 @@ open class GlassKeyView(
     // the current text color each draw so it tracks light/dark + active state.
     private var iconDrawable: Drawable? = null
 
+    // The resting look: dimmed, while the key's area routes its touches elsewhere.
+    var resting = false
+        set(value) {
+            if (field != value) { field = value; invalidate() }
+        }
+
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1f }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
@@ -213,6 +219,7 @@ open class GlassKeyView(
         borderPaint.color = GlassColorSpec.borderColor(dark)
         textPaint.color = if (isActive) GlassColorSpec.toggleActiveTextColor()
                           else GlassColorSpec.keyTextColor(dark)
+        if (resting) textPaint.alpha = (textPaint.alpha * RESTING_ALPHA).toInt()
         val spSize = GlassColorSpec.keyLabelSizeSp(key.label)
         textPaint.textSize = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_SP, spSize, resources.displayMetrics,
@@ -352,6 +359,7 @@ open class GlassKeyView(
         val pendingHints = PendingHintHold()
         const val LONG_PRESS_MS = 500L // match iOS GlobeKeyButton.longPressDuration
         const val HINT_LONG_PRESS_MS = 350L // a hinted letter key inserts its hint sooner than the globe's picker
+        const val RESTING_ALPHA = 0.35f
         const val HINT_MARGIN_DP = 4f
         const val SLIDE_DEAD_ZONE_DP = 12f
         const val SLIDE_STEP_DP = 10f

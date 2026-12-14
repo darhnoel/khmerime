@@ -22,16 +22,4 @@ class QwertyCharacterGridLayout(
     // 7 constant-width letters and their 8 gaps.
     val row3ControlWidth: Float
         get() = (availableWidth - characterKeyWidth * 7 - spacing * 8) / 2
-
-    // Touch areas only; the keys' looks do not change. The ✦ key answers taps in its
-    // left part, one letter-key width from its left edge.
-    val smartKeyTouchWidth: Float
-        get() = characterKeyWidth
-
-    // The Z key answers the rest of the ✦ key and the gap between ✦ and Z, measured from
-    // ✦'s left edge: [zForwardStart, zForwardEnd).
-    val zForwardStart: Float
-        get() = smartKeyTouchWidth
-    val zForwardEnd: Float
-        get() = row3ControlWidth + spacing
 }

@@ -35,6 +35,8 @@ import com.khmerime.layout.KeyboardKey
 import com.khmerime.layout.KeyboardKeyAction
 import com.khmerime.layout.KeyboardLayer
 import com.khmerime.layout.KeyboardLayerSpec
+import com.khmerime.layout.SmartKeyTarget
+import com.khmerime.layout.SmartKeyTouchRule
 import com.khmerime.layout.KeyboardPresentationSpec
 import com.khmerime.layout.KhmerInputChrome
 import com.khmerime.layout.KhmerInputChromePresentation
@@ -115,6 +117,13 @@ class KhmerInputMethodService : InputMethodService() {
     private var systemBottomSpacer: View? = null
     private var candidateScroll: View? = null
     private var showingIdleKhmerTray = false
+
+    // A word is being typed: the ✦ key rests (dimmed) and its area types A (top half) and Z
+    // (bottom half). The keys of the QWERTY layer that is showing.
+    private var smartKeyResting = false
+    private var smartKeyView: GlassKeyView? = null
+    private var rowTwoFirstKey: View? = null
+    private var rowThreeFirstLetterKey: View? = null
     private var currentLayer = KeyboardLayer.Qwerty
     // The light/dark mode the current input view was built in, and the context its views use.
     private var keyboardDark = false
@@ -526,6 +535,7 @@ class KhmerInputMethodService : InputMethodService() {
             // The side margins hand their taps to A and L (no dead zone).
             val insetWeight = grid.row2SideInset / grid.characterKeyWidth
             val keyViews = keys.map { gridKeyView(factory, it, 1f) }
+            rowTwoFirstKey = keyViews.first()
             row.addView(forwardingSpacer(insetWeight) { keyViews.first() })
             keyViews.forEach { row.addView(it) }
             row.addView(forwardingSpacer(insetWeight) { keyViews.last() })
@@ -539,23 +549,35 @@ class KhmerInputMethodService : InputMethodService() {
                 gridKeyView(factory, key, weight)
             }
             keyViews.forEach { row.addView(it) }
-            // The ✦ key answers only its left part (one letter-key width); Z takes the rest of
-            // its touch area. The keys' looks stay as they are.
+            rowThreeFirstLetterKey = keys.indexOfFirst { it.action == KeyboardKeyAction.Insert }
+                .takeIf { it >= 0 }?.let { keyViews[it] }
             val smartIndex = keys.indexOfFirst { it.action == KeyboardKeyAction.TogglePanel }
-            if (smartIndex >= 0) {
-                val smart = keyViews[smartIndex]
-                val z = keyViews.getOrNull(smartIndex + 1)
-                if (z != null) {
-                    val touchShare = grid.smartKeyTouchWidth / grid.row3ControlWidth
-                    smart.setOnTouchListener(
-                        TouchRegionForwarder(target = { z }, startX = { smart.width * touchShare }),
-                    )
-                }
-            }
+            (keyViews.getOrNull(smartIndex) as? GlassKeyView)?.let { attachSmartKeyRouting(it) }
             return
         }
         // Every other row: plain weighted fill.
         keys.forEach { row.addView(gridKeyView(factory, it, KeyViewStyle.weightFor(it))) }
+    }
+
+    // While a word is typed the ✦ key hands its touches to A (top half) or Z (bottom half);
+    // otherwise it answers as it always did.
+    private fun attachSmartKeyRouting(smart: GlassKeyView) {
+        smartKeyView = smart
+        smart.resting = smartKeyResting
+        smart.setOnTouchListener(
+            TouchRegionForwarder { host, x, y ->
+                val target = SmartKeyTouchRule.target(
+                    composing = smartKeyResting,
+                    state = handler?.keyboardState,
+                    x = x, y = y,
+                    width = host.width.toFloat(), height = host.height.toFloat(),
+                )
+                when (target) {
+                    SmartKeyTarget.SmartKey -> null
+                    is SmartKeyTarget.Letter -> if (target.input == "a") rowTwoFirstKey else rowThreeFirstLetterKey
+                }
+            },
+        )
     }
 
     private fun gridKeyView(factory: KeyViewFactory, key: KeyboardKey, weight: Float): View {
@@ -709,6 +731,8 @@ class KhmerInputMethodService : InputMethodService() {
     }
 
     private fun applyChrome(presentation: KhmerInputChromePresentation) {
+        smartKeyResting = SmartKeyTouchRule.rests(presentation)
+        smartKeyView?.resting = smartKeyResting
         preeditStrip?.visibility = when (presentation) {
             KhmerInputChromePresentation.QuickAccess,
             KhmerInputChromePresentation.Composition -> View.VISIBLE

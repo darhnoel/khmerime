@@ -33,6 +33,19 @@ class TouchForwardingSpacer(
 }
 
 object TouchForwarding {
+    /** The view's top-left corner in its root's coordinates (parents' offsets summed). */
+    fun offsetInRoot(view: View): Pair<Float, Float> {
+        var x = 0f
+        var y = 0f
+        var current: View? = view
+        while (current != null) {
+            x += current.left
+            y += current.top
+            current = current.parent as? View
+        }
+        return x to y
+    }
+
     /** The point inside a `width` × `height` key nearest to (x, y), in the key's coordinates. */
     fun clampInto(x: Float, y: Float, width: Int, height: Int): Pair<Float, Float> =
         x.coerceIn(0f, (width - 1).coerceAtLeast(0).toFloat()) to
