@@ -39,7 +39,7 @@ open class GlassKeyView(
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1f }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
 
-    private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
+    private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private val rect = RectF()
     private val hintBounds = Rect()
@@ -88,9 +88,12 @@ open class GlassKeyView(
     var onHintLongPress: ((String) -> Unit)? = null
     private val longPressHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var longPressFired = false
+
+    // What a hint long-press inserts: the bare mark when the hint is drawn on a dotted circle.
+    private val hintInsert: String? get() = key.hintInput ?: key.hint
     private val longPressRunnable = Runnable {
         longPressFired = true
-        val hint = key.hintInput ?: key.hint
+        val hint = hintInsert
         if (hint != null && onHintLongPress != null) {
             onPreviewShow?.invoke(this)
             onHintLongPress?.invoke(hint)
@@ -146,7 +149,7 @@ open class GlassKeyView(
     }
 
     override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
-        val hint = key.hintInput ?: key.hint
+        val hint = hintInsert
         val callback = onHintLongPress
         if (action == R.id.key_hint_action && hint != null && callback != null) {
             callback(hint)
@@ -242,19 +245,23 @@ open class GlassKeyView(
         )
         hintPaint.textSize = baseSize
         hintPaint.getTextBounds(hint, 0, hint.length, hintBounds)
-        val glyphWidth = maxOf(hintBounds.width().toFloat(), hintPaint.measureText(hint))
         val margin = HINT_MARGIN_DP * density
         val (boxWidth, boxHeight) = HintFit.box(
             keyWidth = width - visualInset * 2 - margin * 2,
             keyHeight = height - visualInset * 2 - margin * 2,
         )
-        hintPaint.textSize = baseSize * HintFit.scale(glyphWidth, hintBounds.height().toFloat(), boxWidth, boxHeight)
-        canvas.drawText(
-            hint,
-            width - visualInset - margin,
-            visualInset + margin - hintPaint.ascent(),
-            hintPaint,
+        val scale = HintFit.scale(hintBounds.width().toFloat(), hintBounds.height().toFloat(), boxWidth, boxHeight)
+        hintPaint.textSize = baseSize * scale
+        // Place by the measured ink, not the font ascent, so a mark that rises above
+        // the ascent line still sits inside the key.
+        val (x, y) = HintFit.origin(
+            inkTop = hintBounds.top.toFloat(),
+            inkRight = hintBounds.right.toFloat(),
+            boxRight = width - visualInset - margin,
+            boxTop = visualInset + margin,
+            scale = scale,
         )
+        canvas.drawText(hint, x, y, hintPaint)
     }
 
     // Draw an icon key: the drawable centered at ~50% of the key height, tinted

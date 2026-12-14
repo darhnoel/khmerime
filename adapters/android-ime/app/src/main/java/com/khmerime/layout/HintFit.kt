@@ -12,4 +12,17 @@ object HintFit {
     // The hint's box: half the key's width and a third of its height.
     fun box(keyWidth: Float, keyHeight: Float): Pair<Float, Float> =
         keyWidth * 0.5f to keyHeight / 3f
+
+    // Where to draw a left-aligned glyph so its measured ink sits flush in the box's
+    // top-right corner. `inkTop` (negative above the baseline) and `inkRight` are the
+    // ink bounds at the unscaled size; `scale` is the factor the paint is drawn at.
+    // Returns the draw x and baseline y.
+    fun origin(
+        inkTop: Float,
+        inkRight: Float,
+        boxRight: Float,
+        boxTop: Float,
+        scale: Float,
+    ): Pair<Float, Float> =
+        (boxRight - inkRight * scale) to (boxTop - inkTop * scale)
 }
