@@ -54,6 +54,9 @@ class KeyboardViewController: UIInputViewController {
     private var nextWordEnabled = NextWordPreference().isEnabled
     // The light/dark choice the ◐ icon shows, read each time the keyboard appears.
     private var appearance = KeyboardAppearancePreference().appearance
+    // Where the choice is stored (App Group); the app's Settings reads the same key. Injectable
+    // for tests.
+    var appearancePreference = KeyboardAppearancePreference()
     // The Forget card and its Undo notice; nil while the keyboard is torn down.
     private var forgetFlow: ForgetFlow?
     // The long-pressed word's frame in the root view, where the card goes.
@@ -130,11 +133,8 @@ class KeyboardViewController: UIInputViewController {
     // follows the phone; light and dark win over the phone and over the host field's request.
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        appearance = KeyboardAppearancePreference().appearance
-        overrideUserInterfaceStyle = appearance.interfaceStyle
-        view.backgroundColor = appearance.backdropColor ?? .clear
         nextWordEnabled = NextWordPreference().isEnabled
-        endForget()
+        applyAppearance(appearancePreference.appearance)
         // The app's saved-words list may have edited the file since the keyboard last looked.
         if let handler, let words = personalWords?.loadIfChanged() {
             handler.setPersonalWords(words)
@@ -399,8 +399,33 @@ class KeyboardViewController: UIInputViewController {
         }
     }
 
-    // ◐ appearance, ⚙ settings and ✎ saved words in the idle pill. Tasks 6 and 7 fill this in.
-    func idleToolTapped(_ tool: IdleTool) {}
+    // ◐ appearance, ⚙ settings and ✎ saved words in the idle pill. Task 7 fills in the last two.
+    func idleToolTapped(_ tool: IdleTool) {
+        switch tool {
+        case .appearance:
+            let next = appearance.next
+            appearancePreference.set(next)
+            applyAppearance(next)
+        case .settings, .savedWords:
+            break
+        }
+    }
+
+    // Switches the look in place: the style and backdrop change on the live views, so the keyboard
+    // keeps its height and rows. Closes any open Forget card, then redraws the chrome so the ◐
+    // icon shows the new choice.
+    func applyAppearance(_ appearance: KeyboardAppearance) {
+        self.appearance = appearance
+        overrideUserInterfaceStyle = appearance.interfaceStyle
+        view.backgroundColor = appearance.backdropColor ?? .clear
+        endForget()
+        // Before the first render there is no chrome to redraw; focusIn draws it with this look.
+        guard handler != nil, rootView != nil, chromeRows != .none else { return }
+        renderChrome(state: latestRenderState, romanHint: latestRomanHint)
+    }
+
+    // The host height constraint's constant, for tests that check the look switch keeps the height.
+    var keyboardHeightConstant: CGFloat? { heightConstraint?.constant }
 
     private static let emptyRenderState = IosRenderState(
         candidates: [], selectedIndex: nil, preedit: "", segments: [],

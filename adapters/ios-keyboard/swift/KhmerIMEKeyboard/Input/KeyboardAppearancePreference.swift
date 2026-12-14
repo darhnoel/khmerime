@@ -18,6 +18,15 @@ enum KeyboardAppearance: String {
         case .dark: return .dark
         }
     }
+
+    // What a ◐ tap switches to: follow phone, light, dark, and round again.
+    var next: KeyboardAppearance {
+        switch self {
+        case .system: return .light
+        case .light: return .dark
+        case .dark: return .system
+        }
+    }
 }
 
 struct KeyboardAppearancePreference {

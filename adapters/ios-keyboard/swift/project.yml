@@ -153,6 +153,8 @@ targets:
       - path: KhmerIMEKeyboard/Input/SpellCopy.swift
       - path: KhmerIMEKeyboard/Input/TextProxy.swift
       - path: KhmerIMEKeyboard/Controller/KeyboardResourceTeardown.swift
+      - path: KhmerIMEKeyboard/Controller/KeyboardViewController.swift
+      - path: KhmerIMEKeyboard/Input/AiModelArming.swift
       - path: KhmerIMEKeyboard/Layout/KeyboardChrome.swift
       - path: KhmerIMEKeyboard/Layout/KeyboardHostLayout.swift
       - path: KhmerIMEKeyboard/Layout/KeyboardLayerFactory.swift
