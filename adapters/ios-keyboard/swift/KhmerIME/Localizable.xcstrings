@@ -243,13 +243,46 @@
         }
       }
     },
-    "settings.comingSoon": {
+    "settings.clearHistory.cancel": {
       "extractionState": "manual",
       "localizations": {
         "km": {
           "stringUnit": {
             "state": "translated",
-            "value": "នឹងមកដល់ឆាប់ៗ"
+            "value": "បោះបង់"
+          }
+        }
+      }
+    },
+    "settings.clearHistory.confirm": {
+      "extractionState": "manual",
+      "localizations": {
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "សម្អាត"
+          }
+        }
+      }
+    },
+    "settings.clearHistory.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ពាក្យដែលក្ដារចុចបានរៀនទាំងអស់នឹងត្រូវលុប។ ពាក្យរក្សាទុកនៅដដែល។"
+          }
+        }
+      }
+    },
+    "settings.clearHistory.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "សម្អាតប្រវត្តិពាក្យ?"
           }
         }
       }

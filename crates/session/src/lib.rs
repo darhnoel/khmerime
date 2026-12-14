@@ -16,8 +16,12 @@ mod commit_rules;
 // that routes into the other modules.
 mod char_pick;
 mod ime_session;
+// Next-word row: learned word pairs, the context before the caret, and the row of predictions.
+mod next_word;
 // NIDA input mode: the `Nida` key handler plus its direct-Khmer keymap table.
 mod nida;
+// Roman Cursor: the insertion point inside a mobile Composition's roman.
+mod roman_cursor;
 // Segment Edit Mode: rewriting one focused segment in isolation (Tab/Backspace
 // semantics, sibling pinning).
 mod segment_edit_mode;
@@ -43,5 +47,6 @@ pub use crate::adapter_contract::{
     MAX_PERSISTED_HISTORY_WORD_CHARS,
 };
 pub use crate::ime_session::{ImeSession, ImeSessionBuilder};
+pub use crate::next_word::{ForgottenPair, NextWordItem, NextWordRow, NextWordRowKind, MAX_NEXT_WORD_ITEMS};
 pub use crate::personal_words::{parse_personal_words_tsv, PersonalWord, SpellTarget};
 pub use crate::segmented_session::{compute_segmented_refinement, SegmentedRefinement};

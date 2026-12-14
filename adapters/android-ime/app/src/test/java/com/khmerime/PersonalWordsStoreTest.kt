@@ -97,6 +97,57 @@ class PersonalWordsStoreTest {
     }
 
     @Test
+    fun insertPutsAWordBackWhereItWas() {
+        val store = store()
+        store.add("a", "ក")
+        store.add("b", "ខ")
+        store.add("c", "គ")
+        store.remove(PersonalWord("b", "ខ"))
+
+        store.insert(1, PersonalWord("b", "ខ"))
+
+        assertEquals(listOf("a", "b", "c"), store.load().map { it.roman })
+    }
+
+    @Test
+    fun forgetRemovesTheSavedEntryMatchedLikeTheKeyboard_andRestorePutsItBack() {
+        val store = store()
+        store.add("a", "ក")
+        store.add("Mey-li", "ម៉ីលិ")
+        store.add("meyli", "ម៉ីលី")
+        store.add("c", "គ")
+
+        val removed = store.forget("meyli", "ម៉ីលិ")
+
+        assertEquals(listOf("a", "meyli", "c"), store.load().map { it.roman })
+        assertEquals(listOf(PersonalWord("Mey-li", "ម៉ីលិ")), removed.map { it.value })
+
+        store.restore(removed)
+
+        assertEquals(listOf("a", "Mey-li", "meyli", "c"), store.load().map { it.roman })
+    }
+
+    @Test
+    fun forgetWithNoMatchWritesNothing() {
+        val store = store()
+        store.add("a", "ក")
+
+        assertEquals(emptyList<IndexedValue<PersonalWord>>(), store.forget("a", "ខ"))
+        assertEquals(listOf(PersonalWord("a", "ក")), store.load())
+    }
+
+    @Test
+    fun insertPastTheEndAppendsAndSkipsAPairAlreadyThere() {
+        val store = store()
+        store.add("a", "ក")
+
+        store.insert(5, PersonalWord("b", "ខ"))
+        store.insert(0, PersonalWord("b", "ខ"))
+
+        assertEquals(listOf("a", "b"), store.load().map { it.roman })
+    }
+
+    @Test
     fun replaceOntoAnExistingPairKeepsOneCopy() {
         val store = store()
         store.add("a", "ក")

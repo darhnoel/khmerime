@@ -4,18 +4,29 @@ import com.khmerime.views.QuickAccessRowView
 import com.khmerime.views.GlassColorSpec
 import android.content.Context
 import android.content.res.Configuration
+import com.khmerime.input.ForgetFlow
+import com.khmerime.input.ForgetTarget
+import com.khmerime.input.ForgetUi
 import com.khmerime.input.InputConnectionProxy
 import com.khmerime.input.resolveEnterBehavior
 import com.khmerime.input.KhmerInputHandler
 import com.khmerime.input.KhmerSpellEditor
+import com.khmerime.input.LearnedWordsStore
+import com.khmerime.input.LearnedWordsSync
+import com.khmerime.input.LearningPolicy
+import com.khmerime.input.NextWordRow
 import com.khmerime.input.PersonalWordsStore
 import com.khmerime.input.SpellSnapshot
 import com.khmerime.input.SpellTarget
+import com.khmerime.input.NextWordItem
+import com.khmerime.input.NextWordPreference
 import com.khmerime.input.SmartModePreference
 import com.khmerime.input.KeyboardAppearance
 import com.khmerime.input.KeyboardAppearancePreference
 import com.khmerime.views.keyboardContext
+import com.khmerime.input.KhmerDispatcher
 import com.khmerime.input.KhmerImeSession
+import com.khmerime.input.QueuedDispatcher
 import com.khmerime.input.KhmerRenderState
 import com.khmerime.input.KeyboardState
 import com.khmerime.input.ShiftState
@@ -30,8 +41,11 @@ import com.khmerime.layout.KeyViewFactory
 import com.khmerime.layout.KeyViewStyle
 import com.khmerime.layout.QwertyCharacterGridLayout
 import com.khmerime.layout.QuickAccessSpec
+import com.khmerime.layout.RowContent
+import com.khmerime.layout.SuggestionRowSpec
 import com.khmerime.layout.SpellKeyRowSpec
 import com.khmerime.views.BackspaceKeyView
+import com.khmerime.views.ForgetCardView
 import com.khmerime.views.GlassKeyViewFactory
 import com.khmerime.views.GlassKeyView
 import com.khmerime.views.KeyPreviewPopup
@@ -50,10 +64,12 @@ import android.os.Build
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.accessibility.AccessibilityManager
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -101,6 +117,19 @@ class KhmerInputMethodService : InputMethodService() {
     private val personalWords by lazy { PersonalWordsStore(filesDir) }
     private var spelling: Spelling? = null
 
+    // Learned words (filesDir/learned_words.tsv) and the next-word row the handler emitted last.
+    private val learnedWords by lazy { LearnedWordsSync(LearnedWordsStore(filesDir), sessionDispatcher, learnedWordsIo) }
+    private var nextWordRow: NextWordRow? = null
+
+    // The Forget card and its Undo notice (long-press a learned word or a ★ chip).
+    private var forgetCard: ForgetCardView? = null
+    private val forgetFlow = ForgetFlow(
+        schedule = { delayMs, block -> sessionDispatcher.afterDelay(delayMs, block) },
+        forget = ::forget,
+        context = { handler?.textBeforeCaret },
+        onChange = ::showForgetUi,
+    )
+
     private class Spelling(val target: SpellTarget, val editor: KhmerSpellEditor, val keys: SpellKeyAreaView) {
         var snapshot: SpellSnapshot = editor.snapshot()
         // A line the strip shows in place of the roman (a failed Save); the next edit clears it.
@@ -141,9 +170,13 @@ class KhmerInputMethodService : InputMethodService() {
         ensureSession({ s ->
             // still focused on the same editor?
             val ic = currentInputConnection ?: return@ensureSession
-            s.setModelMode(SmartModePreference.isEnabled(this))
+            val smart = SmartModePreference.isEnabled(this)
+            sessionDispatcher.onSession { s.setModelMode(smart) }
+            // A file that changed (learned openers on a first look, a Settings clear) redraws the
+            // row once the session holds it.
+            learnedWords.load(s) { handler?.refreshNextWordRow() }
             val proxy = InputConnectionProxy(ic)
-            handler = KhmerInputHandler(proxy, s).also { h ->
+            handler = KhmerInputHandler(proxy, s, sessionDispatcher).also { h ->
                 h.enterBehavior = resolveEnterBehavior(info.imeOptions, info.inputType)
                 h.onRender = ::renderState
                 h.onPendingDecode = ::renderPendingDecode
@@ -151,6 +184,8 @@ class KhmerInputMethodService : InputMethodService() {
                 h.onSuggestCharacterReset = ::resetSuggestCharacterSuggestions
                 h.onShiftChange = { relabelKeyboardLayer() }
                 h.onEnglishSuggestions = ::renderEnglishSuggestions
+                h.onNextWordRow = ::storeNextWordRow
+                h.setLearningEnabled(LearningPolicy.allowsLearning(info.inputType, info.imeOptions))
                 h.focusIn()
             }
             syncPersonalWords()
@@ -164,6 +199,7 @@ class KhmerInputMethodService : InputMethodService() {
         leaveSpellMode()
         handler?.focusOut()
         handler = null
+        saveLearnedWords()
         super.onFinishInput()
     }
 
@@ -179,6 +215,7 @@ class KhmerInputMethodService : InputMethodService() {
             oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd,
         )
         handler?.externalTextDidChange()
+        forgetFlow.textChanged()
     }
 
     // ── View creation ──────────────────────────────────────────────────────────
@@ -191,6 +228,7 @@ class KhmerInputMethodService : InputMethodService() {
         // chips to the new candidate strip instead of leaving them on the old.
         candidateChipPool.clear()
         closeSpelling()
+        forgetFlow.reset()
         applyWindowBlur()
         // Every keyboard view is built from a context in the light/dark mode the user chose
         // in Settings (follow phone by default).
@@ -218,6 +256,13 @@ class KhmerInputMethodService : InputMethodService() {
         keyPreviewPopup?.hideImmediately()
         keyPreviewPopup = KeyPreviewPopup(keyboardContext)
         systemBottomSpacer = root.findViewById(R.id.system_bottom_spacer)
+        // Last child of the root, so the card and the notice draw over the rows and keys.
+        forgetCard = ForgetCardView(keyboardContext).also { card ->
+            card.onForget = { forgetFlow.confirm() }
+            card.onDismiss = { forgetFlow.dismiss() }
+            card.onUndo = { forgetFlow.undo() }
+            (root as FrameLayout).addView(card, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        }
         applySystemBottomSpacing(root)
         // The initial empty render can arrive from focusIn before this hierarchy
         // exists. Render the complete current state now that every view is attached,
@@ -247,12 +292,104 @@ class KhmerInputMethodService : InputMethodService() {
         h.setPersonalWords(PersonalWordsStore.serialize(words))
     }
 
+    // Write the learned words (off the main thread) when they changed since the last write.
+    private fun saveLearnedWords() {
+        val s = sharedSession ?: return
+        learnedWords.save(s)
+    }
+
+    // Keeps the latest row for the candidate row. A row follows each commit, accepted word and
+    // caret move, so the learned words are written here too.
+    private fun storeNextWordRow(row: NextWordRow) {
+        nextWordRow = row
+        forgetFlow.rowChanged()
+        saveLearnedWords()
+        redrawIdleKhmerTray()
+    }
+
+    // The idle Khmer tray shows the row's words, so a new row redraws it. English, Suggest
+    // Character and spell mode keep what they show.
+    private fun redrawIdleKhmerTray() {
+        if (!showingIdleKhmerTray || spelling != null) return
+        val presentation = KhmerInputChrome.presentation(handler?.keyboardState, "", KhmerRenderState())
+        if (presentation == KhmerInputChromePresentation.QuickAccess) renderIdleKhmerTray()
+    }
+
+    // Long-press on a learned word in the row: the Forget card opens under it.
+    private fun onNextWordLongPress(item: NextWordItem, anchor: View) {
+        val row = preeditStrip ?: return
+        forgetCard?.attachTo(anchor, row)
+        forgetFlow.longPress(item)
+    }
+
+    // Long-press on a ★ chip while composing: the Forget card for the saved word `roman` → `khmer`.
+    private fun onSavedChipLongPress(chip: View, roman: String, khmer: String) {
+        val row = candidateScroll ?: return
+        forgetCard?.attachTo(chip, row)
+        forgetFlow.longPressSaved(roman, khmer)
+    }
+
+    // Forget on the card. A learned pair leaves the session (the row redraws and the learned words
+    // are written with it); a saved word leaves personal_words.tsv and the session takes the new
+    // list, so its ★ chip goes. `done` gets Undo, or null when nothing was forgotten.
+    private fun forget(target: ForgetTarget, done: (undo: (() -> Unit)?) -> Unit) {
+        when (target) {
+            is ForgetTarget.Learned -> {
+                val h = handler
+                if (h == null) done(null) else h.forgetLearned(target.word, done)
+            }
+            is ForgetTarget.Saved -> done(forgetSaved(target.roman, target.word))
+        }
+    }
+
+    private fun forgetSaved(roman: String, khmer: String): (() -> Unit)? {
+        val removed = try {
+            personalWords.forget(roman, khmer)
+        } catch (_: java.io.IOException) {
+            return null
+        }
+        if (removed.isEmpty()) return null
+        sendPersonalWords()
+        return {
+            try {
+                personalWords.restore(removed)
+                sendPersonalWords()
+            } catch (_: java.io.IOException) {
+                // The word stays forgotten.
+            }
+        }
+    }
+
+    // Hands the session the saved words as the file holds them now.
+    private fun sendPersonalWords() {
+        val h = handler ?: return
+        val tsv = try {
+            personalWords.tsv()
+        } catch (_: java.io.IOException) {
+            return
+        }
+        h.setPersonalWords(tsv)
+    }
+
+    private fun showForgetUi(ui: ForgetUi) {
+        val card = forgetCard ?: return
+        when (ui) {
+            ForgetUi.Hidden -> card.hide()
+            is ForgetUi.Card -> card.showCard(getString(R.string.forget_action))
+            is ForgetUi.Notice -> card.showNotice(
+                getString(R.string.forgotten_notice, ui.word),
+                getString(R.string.saved_words_undo),
+            )
+        }
+    }
+
     private fun resolveKeyboardDark(): Boolean = KeyboardAppearancePreference.get(this).isDark(systemDark())
 
     private fun systemDark(): Boolean =
         (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        forgetFlow.reset()
         leaveSpellMode()
         keyPreviewPopup?.hideImmediately()
         super.onFinishInputView(finishingInput)
@@ -408,6 +545,16 @@ class KhmerInputMethodService : InputMethodService() {
                 getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
             }
         }
+        // Long-press a hinted top-row key inserts its digit, committing any word in progress first (the first row shows next-word picks now).
+        if (view is GlassKeyView && key.action == KeyboardKeyAction.Insert) {
+            view.onHintLongPress = { hint -> handler?.sendLiteralKeycap(hint) }
+        }
+        // Sliding on the space bar moves the cursor. With TalkBack on, space stays tap-only.
+        if (view is GlassKeyView && key.action == KeyboardKeyAction.Space &&
+            getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled != true
+        ) {
+            view.onSlideStep = { handler?.moveCursor(it) ?: false }
+        }
         // Keypress preview bubble on letter keys only (iOS parity — no bubble over
         // space/backspace/return/toggles).
         if ((key.action == KeyboardKeyAction.Insert || key.action == KeyboardKeyAction.InsertLiteral) &&
@@ -433,6 +580,8 @@ class KhmerInputMethodService : InputMethodService() {
         }
 
     private fun handleKey(key: KeyboardKey) {
+        // A key press ends the Undo notice; the row goes back to what the keys make of it.
+        forgetFlow.reset()
         when (key.action) {
             KeyboardKeyAction.Insert -> handler?.sendChar(key.input)
             KeyboardKeyAction.InsertLiteral -> handler?.sendLiteralKeycap(key.input)
@@ -491,6 +640,15 @@ class KhmerInputMethodService : InputMethodService() {
         //      main thread. Building it off-thread lets the keyboard open
         //      instantly; onStartInput wires the handler once the session lands.
         @Volatile private var sharedSession: KhmerImeSession? = null
+
+        // The one queue for the shared session's work. Every handler gets it, so an old field's
+        // queued reset runs before the next field's focus and keys.
+        private val sessionDispatcher: KhmerDispatcher by lazy { QueuedDispatcher() }
+        // The one thread for the learned-words file, so its reads and writes stay in order and
+        // the flash sync never runs on the main thread.
+        private val learnedWordsIo: java.util.concurrent.Executor by lazy {
+            java.util.concurrent.Executors.newSingleThreadExecutor()
+        }
         private val sessionWaiters = java.util.concurrent.CopyOnWriteArrayList<(KhmerImeSession) -> Unit>()
 
         // Kick the build once, off the main thread. Idempotent.
@@ -563,7 +721,7 @@ class KhmerInputMethodService : InputMethodService() {
             candidateChipPool.sync(0)
             showingIdleKhmerTray = false
         }
-        preeditStrip?.showPendingRoman(roman)
+        preeditStrip?.showPendingRoman(roman, handler?.romanCursor)
         // Don't shrink the chrome mid-composition. The real decode alternates between
         // StripOnly and StripAndCandidate. Reserve both rows immediately so a decode
         // cannot add the candidate row while another fast tap is still held.
@@ -598,7 +756,7 @@ class KhmerInputMethodService : InputMethodService() {
             presentation == KhmerInputChromePresentation.EnglishSuggestions
         ) return
 
-        preeditStrip?.render(state, romanHint)
+        preeditStrip?.render(state, romanHint, handler?.romanCursor)
 
         if (candidateStrip == null) return
         if (KeyboardPresentationSpec.showsPhraseWheel(keyboardState, state)) {
@@ -606,13 +764,19 @@ class KhmerInputMethodService : InputMethodService() {
             val alternatives = KeyboardPresentationSpec.phraseAlternatives(state)
             val chips = candidateChipPool.sync(alternatives.size)
             alternatives.forEachIndexed { chipIndex, alternative ->
-                chips[chipIndex].update(
+                val chip = chips[chipIndex]
+                chip.update(
                     text = KeyboardPresentationSpec.candidateDisplayLabel(alternative.text),
                     style = SuggestionStyle.Phrase,
                     // ✦ marks a model-contributed phrase; red when unverified (ADR-0016), as on iOS.
                     fromModel = alternative.fromModel,
                     lexiconVerified = alternative.lexiconVerified,
                     personal = alternative.personal,
+                    onLongPress = if (alternative.personal) {
+                        { onSavedChipLongPress(chip, KeyboardPresentationSpec.phraseRoman(state, alternative.index), alternative.text) }
+                    } else {
+                        null
+                    },
                     onClick = { handler?.selectPhrase(alternative.index) },
                 )
             }
@@ -622,10 +786,17 @@ class KhmerInputMethodService : InputMethodService() {
             val candidates = KeyboardPresentationSpec.suggestionCandidates(state)
             val chips = candidateChipPool.sync(candidates.size)
             candidates.forEachIndexed { index, candidate ->
-                chips[index].update(
+                val chip = chips[index]
+                val personal = KeyboardPresentationSpec.isPersonalCandidate(state, index)
+                chip.update(
                     text = KeyboardPresentationSpec.candidateDisplayLabel(candidate),
                     style = SuggestionStyle.forCandidate(index, selectedIndex),
-                    personal = KeyboardPresentationSpec.isPersonalCandidate(state, index),
+                    personal = personal,
+                    onLongPress = if (personal) {
+                        { onSavedChipLongPress(chip, KeyboardPresentationSpec.candidateRoman(state), candidate) }
+                    } else {
+                        null
+                    },
                     onClick = { handler?.selectCandidate(index) },
                 )
             }
@@ -653,8 +824,15 @@ class KhmerInputMethodService : InputMethodService() {
         showingIdleKhmerTray = true
         preeditStrip?.visibility = View.VISIBLE
         candidateScroll?.visibility = View.VISIBLE
-        preeditStrip?.showIdleShortcuts(QuickAccessSpec.digits) { item ->
-            handler?.insertQuickAccess(item.commitText)
+        when (val content = SuggestionRowSpec.content(nextWordRow, NextWordPreference.isEnabled(this))) {
+            is RowContent.Words -> preeditStrip?.showIdleWords(
+                content.items,
+                onTap = { word -> handler?.acceptPrediction(word) },
+                onLongPress = ::onNextWordLongPress,
+            )
+            RowContent.Digits -> preeditStrip?.showIdleShortcuts(QuickAccessSpec.digits) { item ->
+                handler?.insertQuickAccess(item.commitText)
+            }
         }
         renderQuickAccessMarks()
     }
@@ -678,6 +856,7 @@ class KhmerInputMethodService : InputMethodService() {
     private fun openSpellMode() {
         val h = handler ?: return
         if (spelling != null) return
+        forgetFlow.reset()
         h.spellTarget { target ->
             // Nothing to spell any more: the composition went away, the field changed, or the
             // keyboard hid while the target was on its way.

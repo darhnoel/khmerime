@@ -34,7 +34,8 @@ private final class DispatchModelRefineTask: ModelRefineTask {
 // The handler owns:
 //   • romanBuffer     — speculative roman chars currently in the host text field
 //   • trailingSpace   — a word-separator " " inserted by spaceTapped() that is
-//                       NOT in romanBuffer; consumed by returnTapped() before "\n"
+//                       NOT in romanBuffer; consumed by returnTapped() before "\n",
+//                       and by acceptPrediction() when that Space committed a word
 //   • keyboardState   — current layer (qwerty / numeric / symbols / panel / charPick)
 //   • lastState       — most recent IosRenderState from the session
 //   • dispatcher      — controls where session calls execute (background queue in
@@ -114,8 +115,29 @@ final class KeyboardInputHandler {
     }
     private let shift = ShiftLatch()
     var shiftState: ShiftState { shift.state }
-    private var romanBuffer = ""
+    private var romanBuffer = "" {
+        didSet { if romanBuffer.isEmpty { fieldPlan = [] } }
+    }
+    // Char index of the roman cursor inside `romanBuffer`; nil = at the end (the usual case).
+    // Tracked here and never synced from render state: a render can lag a key that is already in
+    // the field. The app's caret sits at the cursor, so a mid-roman letter or ⌫ is the plain
+    // field edit there.
+    private(set) var romanCursor: Int?
+    // The field states (roman, cursor) the keyboard's own edits and caret moves have sent since
+    // the context last confirmed one, oldest first, ending at the current state. The context
+    // lags them, so the external-change check in textDidChange() accepts any of them.
+    private var fieldPlan: [(roman: String, cursor: Int)] = []
+    // Commits whose Khmer has not reached the field yet; the slide waits for them.
+    private var commitsInFlight = 0
     private var trailingSpace = false
+    // The Space that set trailingSpace committed a word, so an accepted prediction joins that word.
+    private var spaceCommittedWord = false
+    // Slide steps over the app's text caret. The proxy's context lags the caret, so each step
+    // records the UTF-16 caret position it expects (`caretPlan`); `caretShown` is the position
+    // the context last showed and `caretTextLength` the text length it showed it for.
+    private var caretShown = 0
+    private var caretPlan: [Int] = []
+    private var caretTextLength = -1
     private(set) var lastState: IosRenderState?
 
     // Counts how many roman-buffer chars were deleted by backspaceHoldFired()
@@ -143,6 +165,9 @@ final class KeyboardInputHandler {
     var personalWordsStore: PersonalWordsStore?
     // Writing the shared file needs Full Access; the controller answers from hasFullAccess.
     var hasFullAccess: () -> Bool = { true }
+    // Runs the Forget card's saved-words file work off the main thread, in order.
+    var personalWordsIO: (@escaping () -> Void) -> Void = { KeyboardInputHandler.personalWordsQueue.async(execute: $0) }
+    static let personalWordsQueue = DispatchQueue(label: "com.khmerime.personal-words", qos: .userInitiated)
 
     // MARK: - UI Callbacks
 
@@ -159,6 +184,11 @@ final class KeyboardInputHandler {
     var onEnglishSuggestions: (([String]) -> Void)?
     // Swappable for tests; defaults to the Rust core's word list.
     var completeEnglish: (String) -> [String] = { englishCompletions(typed: $0, limit: 3) }
+    // The next-word row for the idle Khmer keyboard: after each commit and accepted prediction,
+    // when the keyboard appears, and when the field changes with nothing composing.
+    var onNextWordRow: ((IosNextWordRow) -> Void)?
+    // Loads and saves the learned words (the App Group file); nil when the container is unavailable.
+    var learnedWords: LearnedWordsSync?
     // Set after a suggestion is inserted as "word ": some apps add their own space
     // after deleteBackward×N + insertText, so textDidChange() trims a double space.
     private var pendingEnglishDoubleSpaceCheck = false
@@ -183,6 +213,9 @@ final class KeyboardInputHandler {
 
     // MARK: - Lifecycle
 
+    // The learning gate last pushed to the session.
+    private var learningAllowed = true
+
     func focusIn() {
         let state = session.focusIn()
         render(state)
@@ -194,6 +227,7 @@ final class KeyboardInputHandler {
     }
 
     func textDidChange() {
+        applyLearningGate()
         if pendingEnglishDoubleSpaceCheck {
             pendingEnglishDoubleSpaceCheck = false
             if (proxy.documentContextBeforeInput ?? "").hasSuffix("  ") {
@@ -216,13 +250,19 @@ final class KeyboardInputHandler {
             }
         }
 
+        // With nothing composing, the caret may sit after another word now: the row follows it.
+        // A commit still on its way emits its own row when it lands.
+        if romanBuffer.isEmpty, commitsInFlight == 0 {
+            refreshNextWordRow()
+            return
+        }
+
         // Detects external text changes (e.g. ✖ clear in a search bar).
-        // If the text before the cursor no longer ends with our roman buffer,
-        // something cleared it externally — reset composition and strip.
-        guard !romanBuffer.isEmpty else { return }
-        let before = proxy.documentContextBeforeInput ?? ""
-        guard !before.hasSuffix(romanBuffer) else { return }
+        // If the field no longer shows our roman around its caret, something
+        // changed it externally — reset composition and strip.
+        guard !romanBuffer.isEmpty, !fieldShowsTheRoman() else { return }
         romanBuffer = ""
+        romanCursor = nil
         closeSpelling()
         dispatcher.onSession { [weak self] in
             guard let self else { return }
@@ -243,12 +283,15 @@ final class KeyboardInputHandler {
         if isEnglishMode {
             isEnglishMode = false
         } else {
+            // The roman stays in the field as literal text, with the caret after it.
+            moveCaretToRomanEnd()
             dispatcher.onSession { [weak self] in
                 guard let self else { return }
                 _ = self.session.sendReturn()
                 self.dispatcher.onMain { [weak self] in
                     guard let self else { return }
                     self.romanBuffer = ""
+                    self.romanCursor = nil
                     self.trailingSpace = false
                     self.onStripClear?()
                 }
@@ -346,8 +389,17 @@ final class KeyboardInputHandler {
         trailingSpace = false
         // Proxy insertion is immediate — the typed char appears in the text field
         // before the session block executes (critical for responsiveness).
-        proxy.insertText(ch)
-        romanBuffer += ch
+        if let cursor = romanCursor {
+            // Mid-roman: the letter goes in at the app's caret, which sits at the cursor. The
+            // session inserts at its own cursor in step.
+            proxy.insertText(ch)
+            romanBuffer.insert(contentsOf: ch, at: romanBuffer.index(romanBuffer.startIndex, offsetBy: cursor))
+            romanCursor = cursor + ch.count
+        } else {
+            proxy.insertText(ch)
+            romanBuffer += ch
+        }
+        noteFieldState()
         // Optimistic render: show updated roman hint immediately using the last known
         // session state. The deferred render (below) will update candidates once Rust
         // returns. Skip when lastState is nil (first ever keystroke — no stale state
@@ -364,7 +416,7 @@ final class KeyboardInputHandler {
                 // Letters never produce commitText; this guard is a safety net
                 // for any symbol that might trigger a single-keycap auto-commit.
                 if let committed = state.commitText, !committed.isEmpty {
-                    for _ in self.romanBuffer { self.proxy.deleteBackward() }
+                    self.removeRomanFromField()
                     self.proxy.insertText(committed)
                     self.romanBuffer = ""
                 }
@@ -400,13 +452,17 @@ final class KeyboardInputHandler {
         guard keyboardState != .charPick else { return }
         // Delete the roman buffer immediately — we know the count now.
         let hadRomanBuffer = !romanBuffer.isEmpty
-        for _ in romanBuffer { proxy.deleteBackward() }
+        removeRomanFromField()
         romanBuffer = ""
+        commitsInFlight += 1
         dispatcher.onSession { [weak self] in
             guard let self else { return }
             let state = self.session.sendReturn()
+            // The session knows the word it just committed; the app's context lags the insert.
+            let row = self.session.nextWordRow()
             self.dispatcher.onMain { [weak self] in
                 guard let self else { return }
+                self.commitsInFlight -= 1
                 let khmerText = state.segments.isEmpty
                     ? (state.commitText ?? "")
                     : state.segments.map { $0.output }.joined()
@@ -423,6 +479,7 @@ final class KeyboardInputHandler {
                 }
                 if let suffix { self.proxy.insertText(suffix) }
                 self.onStripClear?()
+                self.landNextWordRow(row)
             }
         }
     }
@@ -437,13 +494,16 @@ final class KeyboardInputHandler {
         // Delete roman immediately, then let session resolve the Khmer commit.
         // Space is appended inside onMain so it always follows the committed Khmer.
         let hadRomanBuffer = !romanBuffer.isEmpty
-        for _ in romanBuffer { proxy.deleteBackward() }
+        removeRomanFromField()
         romanBuffer = ""
+        commitsInFlight += 1
         dispatcher.onSession { [weak self] in
             guard let self else { return }
             let state = self.session.sendReturn()
+            let row = self.session.nextWordRow()
             self.dispatcher.onMain { [weak self] in
                 guard let self else { return }
+                self.commitsInFlight -= 1
                 let khmerText = state.segments.isEmpty
                     ? (state.commitText ?? "")
                     : state.segments.map { $0.output }.joined()
@@ -453,7 +513,9 @@ final class KeyboardInputHandler {
                 }
                 self.proxy.insertText(" ")
                 self.trailingSpace = true
+                self.spaceCommittedWord = !khmerText.isEmpty
                 self.onStripClear?()
+                self.landNextWordRow(row)
             }
         }
     }
@@ -498,8 +560,18 @@ final class KeyboardInputHandler {
         if isEnglishMode { proxy.deleteBackward(); _ = englishWord.popLast(); refreshEnglishSuggestions(); return }
         trailingSpace = false
         if keyboardState == .charPick { proxy.deleteBackward(); return }
+        if romanCursor != nil {
+            // Mid-roman: the hold stops at the start of the roman.
+            if deleteBeforeCursor() {
+                pendingHoldBackspaces += 1
+                compositionRevision += 1
+                refineTask?.cancel()
+            }
+            return
+        }
         if !romanBuffer.isEmpty {
             romanBuffer.removeLast()
+            noteFieldState()
             pendingHoldBackspaces += 1
             compositionRevision += 1
             refineTask?.cancel()
@@ -538,6 +610,8 @@ final class KeyboardInputHandler {
             refreshEnglishSuggestions()
             return
         }
+        // At the start of the roman there is nothing to delete.
+        if keyboardState != .charPick, romanCursor == 0 { return }
         // Backspace changes the same Composition as forward typing. Invalidate any queued
         // forward/model render before it can restore the pre-Backspace candidate state.
         compositionRevision += 1
@@ -559,8 +633,14 @@ final class KeyboardInputHandler {
             }
             return
         }
-        if !romanBuffer.isEmpty { romanBuffer.removeLast() }
-        proxy.deleteBackward()
+        if romanCursor != nil {
+            // Mid-roman: delete the letter before the cursor.
+            _ = deleteBeforeCursor()
+        } else {
+            if !romanBuffer.isEmpty { romanBuffer.removeLast() }
+            proxy.deleteBackward()
+            noteFieldState()
+        }
         if romanBuffer.isEmpty {
             onStripClear?()
         } else if let currentState = lastState {
@@ -583,6 +663,71 @@ final class KeyboardInputHandler {
         }
     }
 
+    // MARK: - Roman cursor
+
+    // One step of the space-bar slide (-1 left, +1 right). While composing it moves the cursor
+    // inside the roman; with nothing composed (also English Mode) it moves the app's text caret
+    // one Khmer cluster. Returns whether anything moved: false at an end, in Segment Edit Mode,
+    // in the Char Pick and spelling states, and while a commit is still on its way.
+    func moveCursor(_ direction: Int) -> Bool {
+        guard keyboardState == .qwerty || keyboardState == .numeric || keyboardState == .symbols else { return false }
+        // The app's caret must stay where a commit still on its way puts its Khmer.
+        guard commitsInFlight == 0 else { return false }
+        return romanBuffer.isEmpty ? moveAppCaret(direction) : moveRomanCursor(direction)
+    }
+
+    private func moveRomanCursor(_ direction: Int) -> Bool {
+        guard lastState?.segmentEditActive != true else { return false }
+        // Same clamp rule as the session; nil stands for the end.
+        let from = romanCursor ?? romanBuffer.count
+        let to = min(max(from + direction, 0), romanBuffer.count)
+        guard to != from else { return false }
+        romanCursor = to >= romanBuffer.count ? nil : to
+        // The app's caret moves with the cursor, over the letter stepped across.
+        proxy.adjustTextPosition(byCharacterOffset: direction < 0 ? -romanUTF16(to, from) : romanUTF16(from, to))
+        noteFieldState()
+        // A move changes no candidates, so the session's reply is not rendered.
+        dispatcher.onSession { [weak self] in _ = self?.session.moveRomanCursor(direction) }
+        if let currentState = lastState { onRender?(currentState, romanBuffer) }
+        return true
+    }
+
+    private func moveAppCaret(_ direction: Int) -> Bool {
+        let before = proxy.documentContextBeforeInput ?? ""
+        let after = proxy.documentContextAfterInput ?? ""
+        let units = Array((before + after).utf16)
+        let shown = before.utf16.count
+
+        // The context lags the caret: it can show none, some or all of the steps already sent.
+        // Every step records the caret position it expects; the position the context shows says
+        // how many of them have landed, and the rest stay pending. Text that changed under the
+        // plan (an edit, a paste) starts a fresh one.
+        let positions = [caretShown] + caretPlan
+        if caretTextLength == units.count, let landed = positions.firstIndex(of: shown) {
+            caretPlan.removeFirst(landed)
+        } else {
+            caretPlan = []
+        }
+        caretShown = shown
+        caretTextLength = units.count
+
+        let caret = caretPlan.last ?? shown
+        let step = direction < 0
+            ? KhmerCaretStep.left(String(decoding: units[..<caret], as: UTF16.self))
+            : KhmerCaretStep.right(String(decoding: units[caret...], as: UTF16.self))
+        guard step > 0 else { return false }
+        let offset = direction < 0 ? -step : step
+        proxy.adjustTextPosition(byCharacterOffset: offset)
+        caretPlan.append(caret + offset)
+        // The caret left the end of the text, so Return must not strip the user's space.
+        trailingSpace = false
+        if isEnglishMode {
+            englishWord = Self.currentEnglishWord(String(decoding: units[..<(caret + offset)], as: UTF16.self))
+            refreshEnglishSuggestions()
+        }
+        return true
+    }
+
     // MARK: - Panel / Layer Switches
 
     func togglePanel() {
@@ -602,7 +747,7 @@ final class KeyboardInputHandler {
             }
             return
         }
-        for _ in romanBuffer { proxy.deleteBackward() }
+        removeRomanFromField()
         romanBuffer = ""
         trailingSpace = false
         dispatcher.onSession { [weak self] in
@@ -701,6 +846,132 @@ final class KeyboardInputHandler {
             }
         }
         transition(to: .qwerty)
+    }
+
+    // MARK: - Next-word row
+
+    // The keyboard is about to show: learning follows the field (off in password and code fields),
+    // the learned words pick up any change on disk, and the row is computed for the caret. A file
+    // that changed (learned openers on a first look, a Settings clear) redraws the row once the
+    // session holds it.
+    func keyboardWillAppear() {
+        applyLearningGate(force: true)
+        learnedWords?.load(into: session, dispatcher: dispatcher) { [weak self] in
+            self?.refreshNextWordRow()
+        }
+        refreshNextWordRow()
+    }
+
+    // Pushes the field's learning gate to the session. Focus can move to a password-type field
+    // (.password, .newPassword, .oneTimeCode) without the keyboard hiding, so textDidChange()
+    // re-reads the gate; the session is told only when the answer changes.
+    private func applyLearningGate(force: Bool = false) {
+        let allowed = proxy.allowsLearning
+        guard force || allowed != learningAllowed else { return }
+        learningAllowed = allowed
+        dispatcher.onSession { [weak self] in self?.session.setLearningEnabled(allowed) }
+    }
+
+    // Recomputes the row from the text before the caret and emits it.
+    func refreshNextWordRow() {
+        guard isNextWordIdle else { return }
+        let text = proxy.documentContextBeforeInput ?? ""
+        dispatcher.onSession { [weak self] in
+            guard let self else { return }
+            let row = self.session.nextWordRow(forText: text)
+            self.dispatcher.onMain { [weak self] in self?.landNextWordRow(row) }
+        }
+    }
+
+    // The person tapped `word` in the row. The space the last Space added after a committed word
+    // goes first, so the words join; then the word goes in, the session learns it, and the row
+    // after it is emitted. Ignored while composing or while a commit is on its way.
+    func acceptPrediction(_ word: String) {
+        guard isNextWordIdle, commitsInFlight == 0 else { return }
+        if trailingSpace, spaceCommittedWord, (proxy.documentContextBeforeInput ?? "").hasSuffix(" ") {
+            proxy.deleteBackward()
+        }
+        trailingSpace = false
+        proxy.insertText(word)
+        dispatcher.onSession { [weak self] in
+            guard let self else { return }
+            let row = self.session.acceptPrediction(word)
+            self.dispatcher.onMain { [weak self] in self?.landNextWordRow(row) }
+        }
+    }
+
+    // Writes the learned words when they changed (the keyboard is hiding, or a row just landed).
+    func saveLearnedWords() {
+        learnedWords?.save(from: session, dispatcher: dispatcher)
+    }
+
+    // The row belongs to the idle Khmer keyboard.
+    private var isNextWordIdle: Bool {
+        romanBuffer.isEmpty && !isEnglishMode && keyboardState != .charPick && spelling == nil
+    }
+
+    // Emits `row` while the keyboard is still idle (a composition started since keeps its own
+    // strip), then saves what the commit or accepted word taught the session.
+    private func landNextWordRow(_ row: IosNextWordRow) {
+        if isNextWordIdle { onNextWordRow?(row) }
+        saveLearnedWords()
+    }
+
+    // MARK: - Forget card
+
+    // Forgets the learned pair from the row's context to `word`, emits the row, and hands `done`
+    // (on main) the pair for Undo; nil when nothing was learned there.
+    func forgetLearned(_ word: String, done: @escaping (IosForgottenPair?) -> Void) {
+        dispatcher.onSession { [weak self] in
+            guard let self else { return }
+            let pair = self.session.forgetLearned(word)
+            let row = self.session.nextWordRow()
+            self.dispatcher.onMain { [weak self] in
+                self?.landNextWordRow(row)
+                done(pair)
+            }
+        }
+    }
+
+    // Undo for forgetLearned: puts the pair back and emits the row.
+    func restoreLearned(_ pair: IosForgottenPair) {
+        dispatcher.onSession { [weak self] in
+            guard let self else { return }
+            self.session.restoreLearned(pair)
+            let row = self.session.nextWordRow()
+            self.dispatcher.onMain { [weak self] in self?.landNextWordRow(row) }
+        }
+    }
+
+    // Forgets the saved word behind a ★ chip: the file drops it off the main thread, the session
+    // takes the new list (the ★ goes), and `done` (on main) gets what was removed. Nil when there
+    // is no Full Access, no file, nothing to remove, or the write failed.
+    func forgetSaved(_ word: PersonalWord, done: @escaping (PersonalWordsRemoval?) -> Void) {
+        guard hasFullAccess(), let store = personalWordsStore else {
+            done(nil)
+            return
+        }
+        personalWordsIO { [weak self] in
+            let removal = try? store.forget(roman: word.roman, khmer: word.khmer)
+            self?.dispatcher.onMain { [weak self] in
+                guard let self, let removal, !removal.removed.isEmpty else {
+                    done(nil)
+                    return
+                }
+                self.setPersonalWords(removal.words)
+                done(removal)
+            }
+        }
+    }
+
+    // Undo for forgetSaved: the words go back where they stood and the session takes the list.
+    // A failed write leaves the word forgotten.
+    func restoreSaved(_ removal: PersonalWordsRemoval) {
+        guard let store = personalWordsStore else { return }
+        personalWordsIO { [weak self] in
+            guard let words = try? store.restore(removal) else { return }
+            self?.dispatcher.onMain { [weak self] in self?.setPersonalWords(words) }
+        }
     }
 
     // MARK: - Personal words
@@ -810,7 +1081,7 @@ final class KeyboardInputHandler {
                 guard let self else { return }
                 if let committed = state.commitText, !committed.isEmpty {
                     let hadRomanBuffer = !self.romanBuffer.isEmpty
-                    for _ in self.romanBuffer { self.proxy.deleteBackward() }
+                    self.removeRomanFromField()
                     self.proxy.insertText(committed)
                     if hadRomanBuffer { self.pendingAutoSpaceCheck = true }
                     self.romanBuffer = ""
@@ -834,15 +1105,87 @@ final class KeyboardInputHandler {
         if state.segmentEditActive,
            let editIndex = state.segmentEditIndex.map({ Int($0) }),
            editIndex < state.segments.count {
-            let editRoman = state.segments[editIndex].input
-            if editRoman != romanBuffer {
-                for _ in romanBuffer { proxy.deleteBackward() }
-                proxy.insertText(editRoman)
-                romanBuffer = editRoman
-            }
+            moveCaretToRomanEnd()
+            showRomanInField(state.segments[editIndex].input)
         }
 
         onRender?(state, romanBuffer)
+    }
+
+    // Replace the roman in the field with `roman`, the app's caret at its end. Segment Edit Mode
+    // changes the middle of the composition, which per-key appends and deletes cannot express;
+    // only the tail after the first difference is rewritten.
+    private func showRomanInField(_ roman: String) {
+        let edit = RomanFieldDiff.edit(from: romanBuffer, to: roman)
+        for _ in 0..<edit.deleteCount { proxy.deleteBackward() }
+        if !edit.insert.isEmpty { proxy.insertText(edit.insert) }
+        romanBuffer = roman
+        noteFieldState()
+    }
+
+    // Remove the roman letter before the cursor (the app's caret sits there) and step the cursor
+    // back. False at the start of the roman, where nothing is deleted.
+    private func deleteBeforeCursor() -> Bool {
+        guard let cursor = romanCursor, cursor > 0 else { return false }
+        proxy.deleteBackward()
+        romanBuffer.remove(at: romanBuffer.index(romanBuffer.startIndex, offsetBy: cursor - 1))
+        romanCursor = cursor - 1
+        noteFieldState()
+        return true
+    }
+
+    // Remove the whole roman from the field. iOS has no forward delete, so the caret first moves
+    // to the end of the roman; the app applies the keyboard's edits in order.
+    private func removeRomanFromField() {
+        moveCaretToRomanEnd()
+        for _ in romanBuffer { proxy.deleteBackward() }
+    }
+
+    // Put the app's caret at the end of the roman and the cursor with it.
+    private func moveCaretToRomanEnd() {
+        guard let cursor = romanCursor else { return }
+        proxy.adjustTextPosition(byCharacterOffset: romanUTF16(cursor, romanBuffer.count))
+        romanCursor = nil
+        noteFieldState()
+    }
+
+    // The UTF-16 length of the roman's chars `from..<to`, the unit adjustTextPosition counts.
+    private func romanUTF16(_ from: Int, _ to: Int) -> Int {
+        let start = romanBuffer.index(romanBuffer.startIndex, offsetBy: from)
+        return romanBuffer[start..<romanBuffer.index(start, offsetBy: to - from)].utf16.count
+    }
+
+    // Record the field state the keyboard just sent: the roman and where the app's caret sits in
+    // it. Kept short; the context catches up within a few edits.
+    private func noteFieldState() {
+        guard !romanBuffer.isEmpty else { return }
+        let state = (roman: romanBuffer, cursor: romanCursor ?? romanBuffer.count)
+        if let last = fieldPlan.last, last == state { return }
+        fieldPlan.append(state)
+        if fieldPlan.count > Self.fieldPlanLimit { fieldPlan.removeFirst() }
+    }
+
+    private static let fieldPlanLimit = 32
+
+    // Whether the field still shows the roman around the app's caret: the roman before the cursor
+    // ends the text before the caret and the rest starts the text after it (a field that reports
+    // nothing after the caret gets the first check only). The context lags the keyboard's own
+    // edits and caret moves, so any state they sent counts; the states before it have landed.
+    private func fieldShowsTheRoman() -> Bool {
+        noteFieldState()
+        let before = proxy.documentContextBeforeInput ?? ""
+        let after = proxy.documentContextAfterInput
+        let shown = fieldPlan.firstIndex { state in
+            let split = state.roman.index(state.roman.startIndex, offsetBy: state.cursor)
+            let rest = state.roman[split...]
+            guard before.hasSuffix(state.roman[..<split]) else { return false }
+            // At the end of the roman the text after the caret is not read, as before the slide.
+            guard !rest.isEmpty, let after else { return true }
+            return after.hasPrefix(rest)
+        }
+        guard let shown else { return false }
+        fieldPlan.removeFirst(shown)
+        return true
     }
 
     private func transition(to newState: KeyboardState) {

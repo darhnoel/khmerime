@@ -83,6 +83,30 @@ final class KeyboardLayerFactoryTests: XCTestCase {
         XCTAssertEqual(actionNames(of: buttonsByTitle(in: rows[3])["123"]!), ["numericTapped"])
     }
 
+    // The Khmer top row carries the digits as hints (long-press inserts them); the other rows
+    // carry none.
+    func test_khmerTopRow_hasDigitHints() {
+        let rows = standardRows(in: factory.buildQwertyView())
+
+        XCTAssertEqual(hints(in: rows[0]), QuickAccessSpec.digits.map { Optional($0.commitText) })
+        XCTAssertEqual(hints(in: rows[0]).compactMap { $0 }.joined(), "១២៣៤៥៦៧៨៩០")
+        XCTAssertTrue(hints(in: rows[1]).allSatisfy { $0 == nil })
+        XCTAssertTrue(hints(in: rows[2]).allSatisfy { $0 == nil })
+    }
+
+    func test_englishTopRow_hasNoHints_andKhmerRestoresThem() {
+        let layer = factory.buildQwertyView()
+
+        factory.applyEnglishShift(.off, to: layer)
+        XCTAssertTrue(hints(in: standardRows(in: layer)[0]).allSatisfy { $0 == nil })
+
+        factory.applyEnglishShift(.once, to: layer)
+        XCTAssertTrue(hints(in: standardRows(in: layer)[0]).allSatisfy { $0 == nil })
+
+        factory.applyEnglishShift(nil, to: layer)
+        XCTAssertEqual(hints(in: standardRows(in: layer)[0]), QuickAccessSpec.digits.map { Optional($0.commitText) })
+    }
+
     func test_numericAndSymbolsLayersBuildExpectedModeSwitchRows() {
         let numericRows = standardRows(in: factory.buildNumericView())
         let symbolsRows = standardRows(in: factory.buildSymbolsView())
@@ -219,6 +243,12 @@ final class KeyboardLayerFactoryTests: XCTestCase {
             return []
         }
         return stack.arrangedSubviews
+    }
+
+    private func hints(in view: UIView) -> [String?] {
+        if let key = view as? GlassKeyButton, key.tag == KeyboardLayerFactory.letterKeyTag { return [key.hint] }
+        guard let stack = view as? UIStackView else { return view.subviews.flatMap(hints) }
+        return stack.arrangedSubviews.flatMap(hints)
     }
 
     private func firstButton(in row: UIView) -> UIButton {

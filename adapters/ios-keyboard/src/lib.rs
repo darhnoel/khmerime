@@ -8,8 +8,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use khmerime_core::{DecoderConfig, SharedTransliteratorData, SpanProposalMode, Transliterator};
 use khmerime_session::{
-    ImeSession, ImeSessionOptions, NativeKeyEvent, PersonalWord, PhraseCandidate, PhraseSegment, SegmentPreviewEntry,
-    SegmentedPreviewMode, SessionCommand, SessionResult, SessionSnapshot, SpellTarget,
+    ForgottenPair, ImeSession, ImeSessionOptions, NativeKeyEvent, NextWordRow, NextWordRowKind, PersonalWord,
+    PhraseCandidate, PhraseSegment, SegmentPreviewEntry, SegmentedPreviewMode, SessionCommand, SessionResult,
+    SessionSnapshot, SpellTarget,
 };
 
 uniffi::setup_scaffolding!("khmerime_ios_keyboard");
@@ -139,6 +140,9 @@ pub struct IosRenderState {
     pub phrase_candidates: Vec<IosPhraseCandidate>,
     /// Index into `phrase_candidates` currently previewed by the strip.
     pub selected_phrase_index: u64,
+    /// Char index of the roman cursor; `None` when it sits at the end (the usual case).
+    #[uniffi(default = None)]
+    pub roman_cursor: Option<u64>,
 }
 
 fn render_state(snapshot: &SessionSnapshot, result: &SessionResult) -> IosRenderState {
@@ -158,6 +162,7 @@ fn render_state(snapshot: &SessionSnapshot, result: &SessionResult) -> IosRender
             .map(IosPhraseCandidate::from)
             .collect(),
         selected_phrase_index: snapshot.selected_phrase_index as u64,
+        roman_cursor: snapshot.roman_cursor.map(|i| i as u64),
     }
 }
 
@@ -204,6 +209,80 @@ impl From<IosSpellTarget> for SpellTarget {
             segment_index: target.segment_index.map(|i| i as usize),
             roman: target.roman,
             initial: target.initial,
+        }
+    }
+}
+
+// ── Next-word row and learned words ──────────────────────────────────────────
+
+/// What a next-word row offers: ways to start a sentence, words that follow the previous word,
+/// or digits (no words to offer).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum IosNextWordKind {
+    Start,
+    Next,
+    Digits,
+}
+
+/// One word in a next-word row. `learned` is true when it comes from the person's own pairs.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct IosNextWordItem {
+    pub text: String,
+    pub learned: bool,
+}
+
+/// A next-word row. `items` is empty exactly when `kind` is `Digits`.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct IosNextWordRow {
+    pub kind: IosNextWordKind,
+    pub items: Vec<IosNextWordItem>,
+}
+
+impl From<NextWordRow> for IosNextWordRow {
+    fn from(row: NextWordRow) -> Self {
+        IosNextWordRow {
+            kind: match row.kind {
+                NextWordRowKind::Start => IosNextWordKind::Start,
+                NextWordRowKind::Next => IosNextWordKind::Next,
+                NextWordRowKind::Digits => IosNextWordKind::Digits,
+            },
+            items: row
+                .items
+                .into_iter()
+                .map(|item| IosNextWordItem {
+                    text: item.text,
+                    learned: item.learned,
+                })
+                .collect(),
+        }
+    }
+}
+
+/// A learned pair removed by `forget_learned`, kept so `restore_learned` can put it back.
+/// `previous` is `"<s>"` for a learned opener.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct IosForgottenPair {
+    pub previous: String,
+    pub word: String,
+    pub count: u32,
+}
+
+impl From<ForgottenPair> for IosForgottenPair {
+    fn from(pair: ForgottenPair) -> Self {
+        IosForgottenPair {
+            previous: pair.previous,
+            word: pair.word,
+            count: pair.count,
+        }
+    }
+}
+
+impl From<IosForgottenPair> for ForgottenPair {
+    fn from(pair: IosForgottenPair) -> Self {
+        ForgottenPair {
+            previous: pair.previous,
+            word: pair.word,
+            count: pair.count,
         }
     }
 }
@@ -271,10 +350,15 @@ impl KhmerIMESession {
     /// panics.
     pub fn set_model_mode(&self, enabled: bool) {
         let mut session = self.inner.lock().unwrap();
-        // Saved personal words belong to the person, not the engine: carry them into the new session.
+        // Saved personal words, the learned words and the field's learning setting belong to the
+        // person, not the engine: carry them into the new session.
         let personal_words = session.personal_words().to_vec();
+        let learned_words = session.learned_words_tsv();
+        let learning_enabled = session.learning_enabled();
         *session = build_session(enabled);
         session.set_personal_words(personal_words);
+        session.set_learned_words(&learned_words);
+        session.set_learning_enabled(learning_enabled);
         drop(session);
         self.model_mode.store(enabled, std::sync::atomic::Ordering::Relaxed);
     }
@@ -298,6 +382,68 @@ impl KhmerIMESession {
         let mut s = self.inner.lock().unwrap();
         s.set_personal_words(words.into_iter().map(PersonalWord::from).collect());
         render_state(&s.snapshot(), &SessionResult::default())
+    }
+
+    /// Replace the learned history and pairs from the learned-words file body.
+    pub fn set_learned_words(&self, tsv: String) {
+        self.inner.lock().unwrap().set_learned_words(&tsv);
+    }
+
+    /// The learned words as the file body, for the keyboard to save.
+    pub fn learned_words_tsv(&self) -> String {
+        self.inner.lock().unwrap().learned_words_tsv()
+    }
+
+    /// True once after the learned words changed since the last call: the keyboard saves then.
+    pub fn take_learned_changed(&self) -> bool {
+        self.inner.lock().unwrap().take_learned_changed()
+    }
+
+    /// Turn learning on or off for the current field (off in password and other private fields).
+    pub fn set_learning_enabled(&self, enabled: bool) {
+        self.inner.lock().unwrap().set_learning_enabled(enabled);
+    }
+
+    pub fn learning_enabled(&self) -> bool {
+        self.inner.lock().unwrap().learning_enabled()
+    }
+
+    /// The next-word row for the stored context.
+    pub fn next_word_row(&self) -> IosNextWordRow {
+        self.inner.lock().unwrap().next_word_row().into()
+    }
+
+    /// Resolve the context from the text before the caret, store it, and return its row.
+    pub fn next_word_row_for_text(&self, text_before_caret: String) -> IosNextWordRow {
+        self.inner
+            .lock()
+            .unwrap()
+            .next_word_row_for_text(&text_before_caret)
+            .into()
+    }
+
+    /// The person tapped `word` in the row: learn it, make it the context, return the row after it.
+    pub fn accept_prediction(&self, word: String) -> IosNextWordRow {
+        self.inner.lock().unwrap().accept_prediction(&word).into()
+    }
+
+    /// Remove the learned pair from the stored context to `word`; `None` for a built-in word.
+    pub fn forget_learned(&self, word: String) -> Option<IosForgottenPair> {
+        self.inner
+            .lock()
+            .unwrap()
+            .forget_learned(&word)
+            .map(IosForgottenPair::from)
+    }
+
+    /// Put back a pair removed by `forget_learned` (Undo).
+    pub fn restore_learned(&self, pair: IosForgottenPair) {
+        self.inner.lock().unwrap().restore_learned(pair.into());
+    }
+
+    /// Forget every learned word and pair.
+    pub fn clear_learned(&self) {
+        self.inner.lock().unwrap().clear_learned();
     }
 
     /// The word the spelling screen opens on, or `None` when nothing is composing.
@@ -337,6 +483,13 @@ impl KhmerIMESession {
         let keyval = ch.chars().next().unwrap_or('?') as u32;
         let mut s = self.inner.lock().unwrap();
         let result = s.process_native_key_event(key_event(keyval));
+        render_state(&s.snapshot(), &result)
+    }
+
+    /// Move the roman cursor by `delta` chars, clamped to the roman; `None` at the end.
+    pub fn move_roman_cursor(&self, delta: i32) -> IosRenderState {
+        let mut s = self.inner.lock().unwrap();
+        let result = s.move_roman_cursor(delta);
         render_state(&s.snapshot(), &result)
     }
 
@@ -481,6 +634,70 @@ mod tests {
         assert_eq!(kept.len(), 2);
         assert_eq!(kept[0].roman, "meyli");
         assert_eq!(kept[1].khmer, "សុរាលិ");
+    }
+
+    // The learned words and the field's learning setting belong to the person too.
+    #[test]
+    fn set_model_mode_keeps_learned_words_and_learning_setting() {
+        let s = new_session();
+        let learned = "h\tខ្ញុំ\t2\np\tខ្ញុំ\tទៅ\t3\n";
+        s.set_learned_words(learned.to_string());
+        s.set_learning_enabled(false);
+
+        s.set_model_mode(true);
+        assert_eq!(s.learned_words_tsv(), learned);
+        assert!(!s.learning_enabled());
+        s.set_model_mode(false);
+        assert_eq!(s.learned_words_tsv(), learned);
+        assert!(!s.learning_enabled());
+    }
+
+    #[test]
+    fn ios_next_word_row_maps_kinds() {
+        let s = new_session();
+
+        let digits = s.next_word_row();
+        assert_eq!(digits.kind, IosNextWordKind::Digits);
+        assert!(digits.items.is_empty());
+
+        s.set_learned_words("p\t<s>\tខ្ញុំ\t2\n".to_string());
+        let start = s.next_word_row_for_text(String::new());
+        assert_eq!(start.kind, IosNextWordKind::Start);
+        assert_eq!(start.items[0].text, "ខ្ញុំ");
+        assert!(start.items[0].learned);
+        assert!(start.items.iter().skip(1).all(|item| !item.learned));
+
+        let next = s.accept_prediction("ខ្ញុំ".to_string());
+        assert_eq!(next.kind, IosNextWordKind::Next);
+        assert!(!next.items.is_empty());
+    }
+
+    #[test]
+    fn forget_then_restore_round_trips_through_the_bridge() {
+        let s = new_session();
+        s.set_learned_words("p\t<s>\tខ្ញុំ\t3\n".to_string());
+        s.next_word_row_for_text(String::new());
+
+        assert!(!s.take_learned_changed(), "loading the file is not a change to save");
+        let pair = s
+            .forget_learned("ខ្ញុំ".to_string())
+            .expect("the learned opener is forgotten");
+        assert_eq!(
+            pair,
+            IosForgottenPair {
+                previous: "<s>".into(),
+                word: "ខ្ញុំ".into(),
+                count: 3
+            }
+        );
+        assert_eq!(s.learned_words_tsv(), "");
+        assert!(s.take_learned_changed(), "forgetting is a change to save");
+        assert!(s.forget_learned("ខ្ញុំ".to_string()).is_none());
+
+        s.restore_learned(pair);
+        assert_eq!(s.learned_words_tsv(), "p\t<s>\tខ្ញុំ\t3\n");
+        s.clear_learned();
+        assert_eq!(s.learned_words_tsv(), "");
     }
 
     #[test]
@@ -634,6 +851,19 @@ mod tests {
     }
 
     // ── render_state field mapping ────────────────────────────────────────────
+
+    #[test]
+    fn render_state_carries_the_roman_cursor() {
+        let s = new_session();
+        s.focus_in();
+        let at_end = type_str(&s, "abc");
+        assert_eq!(at_end.roman_cursor, None);
+
+        let moved = s.move_roman_cursor(-1);
+        assert_eq!(moved.roman_cursor, Some(2));
+        let back = s.move_roman_cursor(1);
+        assert_eq!(back.roman_cursor, None);
+    }
 
     #[test]
     fn focus_in_returns_clean_state() {

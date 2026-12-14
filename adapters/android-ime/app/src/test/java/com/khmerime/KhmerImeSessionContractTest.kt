@@ -1,12 +1,24 @@
 package com.khmerime
 
 import com.khmerime.input.KhmerImeSession
+import com.khmerime.input.ForgottenPair
 import com.khmerime.input.KhmerRenderState
+import com.khmerime.input.NextWordKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KhmerImeSessionContractTest {
+    @Test
+    fun moveRomanCursorReportsTheCursor() {
+        val session = KhmerImeSession()
+        session.focusIn()
+        for (ch in "abc") session.processCharacter(ch.toString())
+
+        assertEquals(2, session.moveRomanCursor(-1).romanCursor)
+        assertEquals(null, session.moveRomanCursor(1).romanCursor)
+    }
+
     @Test
     fun twoWordInputProducesSegmentEntries() {
         val session = KhmerImeSession()
@@ -146,5 +158,25 @@ class KhmerImeSessionContractTest {
         val session = KhmerImeSession()
         session.focusIn()
         assertEquals(null, session.spellTarget())
+    }
+
+    @Test
+    fun nextWordWrappersRoundTripLearnedPairs() {
+        val session = KhmerImeSession()
+        session.setLearnedWords("p\t<s>\tខ្ញុំ\t3\n")
+
+        val row = session.nextWordRowForText("")
+        assertEquals(NextWordKind.Start, row.kind)
+        assertEquals("ខ្ញុំ", row.items.first().text)
+        assertTrue(row.items.first().learned)
+
+        val forgotten = session.forgetLearned("ខ្ញុំ")
+        assertEquals(ForgottenPair("<s>", "ខ្ញុំ", 3), forgotten)
+        assertTrue(session.takeLearnedChanged())
+        assertEquals("", session.learnedWordsTsv())
+
+        session.restoreLearned(forgotten!!)
+        assertEquals("p\t<s>\tខ្ញុំ\t3\n", session.learnedWordsTsv())
+        assertEquals(null, session.forgetLearned("not a learned word"))
     }
 }

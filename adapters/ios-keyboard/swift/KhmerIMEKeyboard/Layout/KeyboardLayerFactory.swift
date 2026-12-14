@@ -18,7 +18,7 @@ import UIKit
 //   private fun buildSymbolsView(): View = layoutInflater.inflate(R.layout.keyboard_symbols, root, false)
 //
 // Key row anatomy:
-//   QWERTY row 1: q w e r t y u i o p       (10 letter keys, fillEqually)
+//   QWERTY row 1: q w e r t y u i o p       (10 letter keys, fillEqually; Khmer-mode digit hints)
 //   QWERTY row 2:   a s d f g h j k l       (9 letter keys, fillEqually, inset)
 //   QWERTY row 3: ✦ z x c v b n m ⌫          (special | letters | special)
 //                 English mode: ✦ becomes ⇧ (see applyEnglishShift)
@@ -60,7 +60,7 @@ struct KeyboardLayerFactory {
 
     func buildQwertyView() -> UIView {
         buildStandardView(rows: [
-            makeLetterRow(["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"]),
+            makeLetterRow(Self.topLetters, hints: Self.topRowHints),
             makeQwertyRow2(),
             makeQwertyRow3(),
             makeBottomRow(leftLabel: "123", leftAction: actions.numeric, includePeriod: true),
@@ -91,16 +91,28 @@ struct KeyboardLayerFactory {
     // already down on another key during fast typing keeps its touch).
     static let letterKeyTag = 996
     static let shiftSlotKeyTag = 997
+    // The space key of every main layer; the controller adds the slide gesture to these.
+    static let spaceKeyTag = 995
+
+    // The Khmer top row carries the Khmer digits as hints: a hold on Q–P inserts the digit.
+    static let topLetters = ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"]
+    static let topRowHints = QuickAccessSpec.digits.map(\.commitText)
+
+    // The Khmer-layer hint of a letter key (`letter` in either case); nil off the top row.
+    static func khmerHint(forLetter letter: String) -> String? {
+        topLetters.firstIndex(of: letter.lowercased()).map { topRowHints[$0] }
+    }
 
     // `shift` is non-nil only in English mode: the ✦ key becomes Shift (outline,
-    // filled, or caps-lock symbol) and the letter keycaps follow the Shift state.
-    // nil restores Khmer mode: ✦ and capital keycaps.
+    // filled, or caps-lock symbol), the letter keycaps follow the Shift state and the
+    // top row drops its digit hints. nil restores Khmer mode: ✦, capital keycaps and hints.
     func applyEnglishShift(_ shift: ShiftState?, to root: UIView) {
         for case let key as GlassKeyButton in root.allDescendants(tag: Self.letterKeyTag) {
             guard let base = key.title(for: .normal)?.lowercased() else { continue }
             let label = shift == .off ? base : base.uppercased()
             key.setTitle(label, for: .normal)
             key.previewLabel = label
+            key.hint = shift == nil ? Self.khmerHint(forLetter: base) : nil
         }
         for case let key as GlassKeyButton in root.allDescendants(tag: Self.shiftSlotKeyTag) {
             key.removeTarget(nil, action: nil, for: .touchUpInside)
@@ -156,6 +168,7 @@ struct KeyboardLayerFactory {
         // Space bar stretches to fill the remaining width.
         let spaceBtn = makeSpecialKey("space", action: actions.space)
         spaceBtn.titleLabel?.font = .systemFont(ofSize: 13)
+        spaceBtn.tag = Self.spaceKeyTag
         spaceBtn.setContentHuggingPriority(.init(rawValue: 1), for: .horizontal)
         spaceBtn.setContentCompressionResistancePriority(.init(rawValue: 1), for: .horizontal)
         row.addArrangedSubview(spaceBtn)
@@ -227,8 +240,10 @@ struct KeyboardLayerFactory {
 
     // MARK: - Key Factories
 
-    func makeLetterRow(_ keys: [String]) -> UIStackView {
-        let row = UIStackView(arrangedSubviews: keys.map { makeLetterKey($0) })
+    func makeLetterRow(_ keys: [String], hints: [String]? = nil) -> UIStackView {
+        let row = UIStackView(arrangedSubviews: keys.enumerated().map { index, key in
+            makeLetterKey(key, hint: hints?[index])
+        })
         row.axis = .horizontal
         row.spacing = 6
         row.distribution = .fillEqually
@@ -243,10 +258,13 @@ struct KeyboardLayerFactory {
         return row
     }
 
-    func makeLetterKey(_ letter: String) -> UIButton {
+    // A hinted key sends its letter on touch-up, and a hold hands the hint to onHintLongPress
+    // (the controller wires it to insert the digit).
+    func makeLetterKey(_ letter: String, hint: String? = nil) -> UIButton {
         let btn = GlassKeyButton(frame: .zero)
         btn.setTitle(letter.uppercased(), for: .normal)
         btn.previewLabel = letter.uppercased()
+        btn.hint = hint
         btn.tag = Self.letterKeyTag
         KeyStyle.applyLetter(btn, isIPad: isIPad)
         btn.onPress = { [weak target, weak btn] in

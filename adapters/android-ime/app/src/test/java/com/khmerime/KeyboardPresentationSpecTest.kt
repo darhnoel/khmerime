@@ -366,4 +366,61 @@ class KeyboardPresentationSpecTest {
         assertTrue("a flat word reads its candidate flag", KeyboardPresentationSpec.stripShowsPersonal(flat))
         assertFalse(KeyboardPresentationSpec.stripShowsPersonal(KhmerRenderState()))
     }
+
+    private fun segs(vararg inputs: String) =
+        KhmerRenderState(segments = inputs.map { KhmerSegmentEntry(input = it) })
+
+    @Test
+    fun flatRomanCaret() =
+        assertEquals(8, KeyboardPresentationSpec.romanRowCaretOffset(KhmerRenderState(), "knhomtouphsar", 8))
+
+    @Test
+    fun caretSkipsTheSeparator() =
+        assertEquals(11, KeyboardPresentationSpec.romanRowCaretOffset(segs("knhom", "touphsar"), "knhomtouphsar", 8))
+
+    @Test
+    fun caretOnABoundarySitsAfterTheLetter() {
+        assertEquals(5, KeyboardPresentationSpec.romanRowCaretOffset(segs("knhom", "touphsar"), "knhomtouphsar", 5))
+        assertEquals(11, KeyboardPresentationSpec.romanRowCaretOffset(segs("knhom", "tov", "phsar"), "knhomtovphsar", 8))
+    }
+
+    @Test
+    fun caretAtTheStart() =
+        assertEquals(0, KeyboardPresentationSpec.romanRowCaretOffset(segs("knhom", "tov"), "knhomtov", 0))
+
+    @Test
+    fun noCaret() {
+        assertNull(KeyboardPresentationSpec.romanRowCaretOffset(KhmerRenderState(), "abc", null))
+        assertNull(
+            KeyboardPresentationSpec.romanRowCaretOffset(
+                segs("ab", "c").copy(segmentEditActive = true, segmentEditIndex = 0), "abc", 1,
+            ),
+        )
+        assertNull(KeyboardPresentationSpec.romanRowCaretOffset(segs("ab"), "abcd", 3)) // stale, shorter state
+    }
+
+    // ── Forget a saved word (★) ──────────────────────────────────────────────
+
+    @Test
+    fun candidateRoman_isTheFocusedSegmentsRoman_elseTheComposition() {
+        val segmented = KhmerRenderState(
+            preedit = "ខ្ញុំទៅ",
+            segments = listOf(KhmerSegmentEntry("ខ្ញុំ", "khnhom"), KhmerSegmentEntry("ទៅ", "tov", focused = true)),
+            focusedSegmentIndex = 1,
+        )
+        assertEquals("tov", KeyboardPresentationSpec.candidateRoman(segmented))
+        assertEquals("khnhom", KeyboardPresentationSpec.candidateRoman(KhmerRenderState(preedit = "khnhom")))
+    }
+
+    @Test
+    fun phraseRoman_joinsThePhrasesSegmentRoman() {
+        val state = KhmerRenderState(
+            phraseCandidates = listOf(
+                KhmerPhraseCandidate("ទៅ"),
+                KhmerPhraseCandidate("ខ្ញុំ", segments = listOf(KhmerSegmentEntry("ខ្ញុំ", "khnhom")), personal = true),
+            ),
+        )
+        assertEquals("khnhom", KeyboardPresentationSpec.phraseRoman(state, 1))
+        assertEquals("", KeyboardPresentationSpec.phraseRoman(state, 5))
+    }
 }

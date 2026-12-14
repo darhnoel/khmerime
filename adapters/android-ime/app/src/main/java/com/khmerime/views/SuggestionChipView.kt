@@ -8,6 +8,7 @@ import android.util.TypedValue
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 
 class SuggestionChipView(context: Context) : View(context) {
 
@@ -15,6 +16,15 @@ class SuggestionChipView(context: Context) : View(context) {
     private var style: SuggestionStyle = SuggestionStyle.Plain
     private var marker: SuggestionMarker? = null
     private var onClick: () -> Unit = {}
+    private var onLongPress: (() -> Unit)? = null
+    // True once the held press fired onLongPress, so the lift that follows is no tap.
+    private var longPressed = false
+    private val firePress = Runnable {
+        longPressed = true
+        pressAnimator.release()
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        onLongPress?.invoke()
+    }
     private var squish = 0f
     private val pressAnimator = GlassKeyPressAnimator(onUpdate = { amount ->
         squish = amount
@@ -25,12 +35,14 @@ class SuggestionChipView(context: Context) : View(context) {
     // view. A saved personal word shows ★ in the accent color. ADR-0016: a model phrase
     // (`fromModel`) shows a ✦; it's drawn RED only when the phrase is NOT lexicon-verified
     // (out-of-Lexicon = unverified trust warning), else the normal color. See SuggestionMarker.
+    // `onLongPress` answers a held press (the Forget card on a ★ chip); null leaves the chip tap-only.
     fun update(
         text: String,
         style: SuggestionStyle,
         fromModel: Boolean = false,
         lexiconVerified: Boolean = true,
         personal: Boolean = false,
+        onLongPress: (() -> Unit)? = null,
         onClick: () -> Unit,
     ) {
         this.text = text
@@ -40,6 +52,8 @@ class SuggestionChipView(context: Context) : View(context) {
         textPaint.typeface = if (style.bold) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
         this.marker = SuggestionMarker.forChip(personal, fromModel, lexiconVerified)
         this.onClick = onClick
+        this.onLongPress = onLongPress
+        removeCallbacks(firePress)
         // New text may be wider/narrower — re-measure so the box fits the whole phrase.
         requestLayout()
         invalidate()
@@ -117,20 +131,34 @@ class SuggestionChipView(context: Context) : View(context) {
         canvas.restoreToCount(save)
     }
 
+    override fun onDetachedFromWindow() {
+        removeCallbacks(firePress)
+        super.onDetachedFromWindow()
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!isEnabled) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_UP -> {
+                removeCallbacks(firePress)
                 pressAnimator.release()
-                if (event.x in 0f..width.toFloat() && event.y in 0f..height.toFloat()) onClick()
+                if (!longPressed && event.x in 0f..width.toFloat() && event.y in 0f..height.toFloat()) onClick()
                 return true
             }
             MotionEvent.ACTION_DOWN -> {
                 performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 pressAnimator.press()
+                longPressed = false
+                if (onLongPress != null) postDelayed(firePress, ViewConfiguration.getLongPressTimeout().toLong())
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                // A finger that slides off the chip holds no long-press.
+                if (event.x !in 0f..width.toFloat() || event.y !in 0f..height.toFloat()) removeCallbacks(firePress)
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
+                removeCallbacks(firePress)
                 pressAnimator.release()
                 return true
             }

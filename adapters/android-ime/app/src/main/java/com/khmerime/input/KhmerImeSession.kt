@@ -23,6 +23,8 @@ class KhmerImeSession {
     fun processCharacterDeferred(ch: String): KhmerRenderState = parse(nativeProcessCharacterDeferred(nativeHandle, ch))
     // Run the deferred decode once typing pauses; fills the real candidates/segments.
     fun recomputeNow(): KhmerRenderState = parse(nativeRecomputeNow(nativeHandle))
+    // Move the roman cursor by `delta` chars; the state's romanCursor is null at the end.
+    fun moveRomanCursor(delta: Int): KhmerRenderState = parse(nativeMoveRomanCursor(nativeHandle, delta))
     fun processBackspace(): KhmerRenderState = parse(nativeProcessBackspace(nativeHandle))
     fun processSpace(): KhmerRenderState = parse(nativeProcessSpace(nativeHandle))
     fun processEnter(): KhmerRenderState = parse(nativeProcessEnter(nativeHandle))
@@ -59,6 +61,27 @@ class KhmerImeSession {
     fun finishSpell(target: SpellTarget, khmer: String): KhmerRenderState =
         parse(nativeFinishSpell(nativeHandle, target.segmentIndex ?: -1, target.roman, target.initial, khmer))
 
+    // Replace Learned History and the learned pairs from the learned-words file body.
+    fun setLearnedWords(tsv: String) = nativeSetLearnedWords(nativeHandle, tsv)
+    // The learned-words file body to persist.
+    fun learnedWordsTsv(): String = nativeLearnedWordsTsv(nativeHandle)
+    // True once after learning, forgetting, restoring or clearing changed the learned words.
+    fun takeLearnedChanged(): Boolean = nativeTakeLearnedChanged(nativeHandle)
+    // Off for fields that must not teach the keyboard (see LearningPolicy).
+    fun setLearningEnabled(enabled: Boolean) = nativeSetLearningEnabled(nativeHandle, enabled)
+
+    // The next-word row for the stored context.
+    fun nextWordRow(): NextWordRow = NextWordRow.parse(nativeNextWordRow(nativeHandle))
+    // Resolves the context from the text before the caret, stores it, and returns its row.
+    fun nextWordRowForText(textBeforeCaret: String): NextWordRow =
+        NextWordRow.parse(nativeNextWordRowForText(nativeHandle, textBeforeCaret))
+    // The person tapped `word` in the row: learns it and returns the row that follows it.
+    fun acceptPrediction(word: String): NextWordRow = NextWordRow.parse(nativeAcceptPrediction(nativeHandle, word))
+    // Removes the learned pair from the stored context to `word`; null when there is none.
+    fun forgetLearned(word: String): ForgottenPair? = ForgottenPair.parse(nativeForgetLearned(nativeHandle, word))
+    fun restoreLearned(pair: ForgottenPair) = nativeRestoreLearned(nativeHandle, pair.toJson())
+    fun clearLearned() = nativeClearLearned(nativeHandle)
+
     private external fun nativeCreate(): Long
     private external fun nativeDestroy(handle: Long)
     private external fun nativeFocusIn(handle: Long): String
@@ -66,6 +89,7 @@ class KhmerImeSession {
     private external fun nativeProcessCharacter(handle: Long, ch: String): String
     private external fun nativeProcessCharacterDeferred(handle: Long, ch: String): String
     private external fun nativeRecomputeNow(handle: Long): String
+    private external fun nativeMoveRomanCursor(handle: Long, delta: Int): String
     private external fun nativeProcessBackspace(handle: Long): String
     private external fun nativeProcessSpace(handle: Long): String
     private external fun nativeProcessEnter(handle: Long): String
@@ -81,6 +105,16 @@ class KhmerImeSession {
     private external fun nativeIsModelMode(handle: Long): Boolean
     private external fun nativeRefineWithModel(handle: Long, expectedRaw: String): String
     private external fun nativeSetPersonalWords(handle: Long, tsv: String): String
+    private external fun nativeSetLearnedWords(handle: Long, tsv: String)
+    private external fun nativeLearnedWordsTsv(handle: Long): String
+    private external fun nativeTakeLearnedChanged(handle: Long): Boolean
+    private external fun nativeSetLearningEnabled(handle: Long, enabled: Boolean)
+    private external fun nativeNextWordRow(handle: Long): String
+    private external fun nativeNextWordRowForText(handle: Long, text: String): String
+    private external fun nativeAcceptPrediction(handle: Long, word: String): String
+    private external fun nativeForgetLearned(handle: Long, word: String): String
+    private external fun nativeRestoreLearned(handle: Long, json: String)
+    private external fun nativeClearLearned(handle: Long)
     private external fun nativeSpellTarget(handle: Long): String
     private external fun nativeFinishSpell(
         handle: Long,

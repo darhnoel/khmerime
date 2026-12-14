@@ -11,8 +11,11 @@ import android.widget.RadioGroup
 import android.widget.Switch
 import android.widget.TextView
 import androidx.fragment.app.Fragment
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.khmerime.input.KeyboardAppearance
 import com.khmerime.input.KeyboardAppearancePreference
+import com.khmerime.input.LearnedWordsStore
+import com.khmerime.input.NextWordPreference
 import com.khmerime.input.PersonalWordsStore
 import com.khmerime.input.SmartModePreference
 
@@ -34,6 +37,18 @@ class SettingsFragment : Fragment() {
             toggle.setOnCheckedChangeListener { _, checked -> SmartModePreference.setEnabled(ctx, checked) }
         }
 
+        // Next-word predictions on the first row (default on). The keyboard reads it at its next
+        // render; off keeps the digits there.
+        view.findViewById<Switch>(R.id.settingsNextWordSwitch)?.let { toggle ->
+            val ctx = view.context
+            toggle.isChecked = NextWordPreference.isEnabled(ctx)
+            toggle.setOnCheckedChangeListener { _, checked -> NextWordPreference.setEnabled(ctx, checked) }
+        }
+
+        // Clear word history: after a confirm, the learned words file is emptied. The keyboard
+        // takes the empty file the next time it opens, and never writes over it.
+        view.findViewById<View>(R.id.settingsClearHistoryRow)?.setOnClickListener { confirmClearHistory() }
+
         // Saved personal words: the count here, the list in its own screen.
         view.findViewById<View>(R.id.settingsCustomWordsRow)?.setOnClickListener {
             startActivity(Intent(it.context, SavedWordsActivity::class.java))
@@ -54,6 +69,28 @@ class SettingsFragment : Fragment() {
                 }
             }
         }
+    }
+
+    private fun confirmClearHistory() {
+        val ctx = context ?: return
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle(R.string.clear_history_title)
+            .setMessage(R.string.clear_history_message)
+            .setNegativeButton(R.string.clear_history_cancel, null)
+            .setPositiveButton(R.string.clear_history_confirm) { _, _ -> clearHistory(ctx.applicationContext.filesDir) }
+            .show()
+    }
+
+    // The write syncs to flash, so it runs off the main thread. A failed write leaves the file
+    // as it was.
+    private fun clearHistory(filesDir: java.io.File) {
+        Thread({
+            try {
+                LearnedWordsStore(filesDir).clear()
+            } catch (_: java.io.IOException) {
+                // Nothing cleared.
+            }
+        }, "khmer-clear-history").start()
     }
 
     // The saved-words count may have changed in the list or from the keyboard.

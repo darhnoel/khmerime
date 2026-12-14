@@ -58,6 +58,16 @@ final class KeyboardInputHandlerTests: XCTestCase {
         XCTAssertEqual(proxy.text.filter { $0 == "!" }.count, 1, "only the final character is literal")
     }
 
+    // A digit long-press on Q–P mid-word commits the word, then types the digit.
+    func test_hintDigitMidWord_commitsTheWordThenInsertsTheDigit() {
+        let (handler, proxy) = makeHandler()
+        type("khnhom", into: handler)
+
+        handler.sendLiteralKeycap("១")
+
+        XCTAssertEqual(proxy.text, "ខ្ញុំ១")
+    }
+
     func test_quickAccess_insertsExactUnicodeOnRepeatedTaps() {
         let (handler, proxy) = makeHandler()
 
@@ -285,6 +295,363 @@ final class KeyboardInputHandlerTests: XCTestCase {
             "2-tap-to-edit must stay in qwerty — edit mode renders inline, not via a panel")
         XCTAssertEqual(handler.lastState?.segmentEditActive, true,
             "re-tapping the focused segment must enter Segment Edit Mode")
+    }
+
+    // MARK: - Roman cursor
+
+    func test_slideLeftThenFixALetter_keepsTheRestOfThePhrase() {
+        let (handler, proxy) = makeHandler()
+        type("knhomtouphsar", into: handler)
+
+        for _ in 0..<5 { XCTAssertTrue(handler.moveCursor(-1)) }
+        XCTAssertEqual(handler.romanCursor, 8)
+        handler.backspaceTapped()
+        handler.sendChar("v")
+
+        XCTAssertEqual(proxy.text, "knhomtovphsar")
+        XCTAssertEqual(handler.romanCursor, 8)
+    }
+
+    func test_spaceRightAfterMidRomanEdit_commitsTheEditedPhrase() {
+        let (handler, proxy) = makeHandler()
+        type("knhomtouphsar", into: handler)
+        for _ in 0..<5 { _ = handler.moveCursor(-1) }
+        handler.backspaceTapped()
+        handler.sendChar("v")
+
+        handler.spaceTapped()
+
+        let (reference, referenceProxy) = makeHandler()
+        type("knhomtovphsar", into: reference)
+        reference.spaceTapped()
+        XCTAssertEqual(proxy.text, referenceProxy.text)
+        XCTAssertNil(handler.romanCursor)
+    }
+
+    func test_holdBackspaceMidRoman_stopsAtTheStart() {
+        let (handler, proxy) = makeHandler()
+        type("abcd", into: handler)
+        for _ in 0..<2 { _ = handler.moveCursor(-1) }
+
+        for _ in 0..<5 { handler.backspaceHoldFired() }
+        handler.backspaceHoldEnded()
+
+        XCTAssertEqual(proxy.text, "cd")
+        XCTAssertEqual(handler.romanCursor, 0)
+        handler.spaceTapped()
+        let (reference, referenceProxy) = makeHandler()
+        type("cd", into: reference)
+        reference.spaceTapped()
+        XCTAssertEqual(proxy.text, referenceProxy.text)
+    }
+
+    func test_externalFieldChange_clearsTheCursor() {
+        let (handler, proxy) = makeHandler()
+        type("abc", into: handler)
+        _ = handler.moveCursor(-1)
+
+        proxy.text = ""
+        handler.textDidChange()
+
+        XCTAssertNil(handler.romanCursor)
+        type("ka", into: handler)
+        XCTAssertEqual(proxy.text, "ka")
+    }
+
+    func test_slideInPhraseEdit_changesNothing() {
+        let (handler, proxy) = makeHandler()
+        type("khnhomtov", into: handler)   // multi-word → segments populated
+        let focused = handler.lastState?.focusedSegmentIndex.map { Int($0) } ?? 0
+        handler.chipTapped(at: focused)    // re-tap the focused segment → Segment Edit Mode
+        XCTAssertTrue(handler.lastState?.segmentEditActive == true, "phrase edit is active")
+        let before = proxy.text
+
+        XCTAssertFalse(handler.moveCursor(-1))
+
+        XCTAssertEqual(proxy.text, before)
+        XCTAssertNil(handler.romanCursor)
+    }
+
+    func test_moveAtTheEnd_returnsFalse() {
+        let (handler, _) = makeHandler()
+        type("ab", into: handler)
+
+        XCTAssertFalse(handler.moveCursor(1))
+    }
+
+    // MARK: - The app's caret follows the roman cursor
+
+    // The field's text with `|` at the app's caret.
+    private func fieldWithCaret(_ proxy: MockTextProxy) -> String {
+        proxy.textBeforeCaret + "|" + proxy.textAfterCaret
+    }
+
+    func test_slideWhileComposing_movesTheAppCaret() {
+        let (handler, proxy) = makeHandler()
+        type("knhomtouphsar", into: handler)
+
+        for _ in 0..<5 { XCTAssertTrue(handler.moveCursor(-1)) }
+
+        XCTAssertEqual(fieldWithCaret(proxy), "knhomtou|phsar")
+    }
+
+    func test_fixALetterAtTheCaret() {
+        let (handler, proxy) = makeHandler()
+        type("knhomtouphsar", into: handler)
+        for _ in 0..<5 { _ = handler.moveCursor(-1) }
+
+        handler.backspaceTapped()
+        handler.sendChar("v")
+
+        XCTAssertEqual(fieldWithCaret(proxy), "knhomtov|phsar")
+        XCTAssertEqual(handler.romanCursor, 8)
+    }
+
+    func test_spaceMidRoman_commitsTheWholePhrase() {
+        let (handler, proxy) = makeHandler()
+        type("knhomtouphsar", into: handler)
+        for _ in 0..<5 { _ = handler.moveCursor(-1) }
+        handler.backspaceTapped()
+        handler.sendChar("v")
+
+        handler.spaceTapped()
+
+        let (reference, referenceProxy) = makeHandler()
+        type("knhomtovphsar", into: reference)
+        reference.spaceTapped()
+        XCTAssertEqual(fieldWithCaret(proxy), fieldWithCaret(referenceProxy))
+        XCTAssertEqual(fieldWithCaret(proxy), referenceProxy.text + "|")
+    }
+
+    func test_returnAndLiteralKeycapMidRoman_removeTheWholeRoman() {
+        let (handler, proxy) = makeHandler()
+        type("abcd", into: handler)
+        for _ in 0..<2 { _ = handler.moveCursor(-1) }
+        handler.returnTapped()
+        XCTAssertFalse(proxy.text.contains { "abcd".contains($0) }, "Return left roman in \(proxy.text)")
+
+        let (keycap, keycapProxy) = makeHandler()
+        type("abcd", into: keycap)
+        for _ in 0..<2 { _ = keycap.moveCursor(-1) }
+        keycap.sendLiteralKeycap("។")
+        XCTAssertFalse(keycapProxy.text.contains { "abcd".contains($0) },
+            "the keycap left roman in \(keycapProxy.text)")
+        XCTAssertTrue(fieldWithCaret(keycapProxy).hasSuffix("។|"))
+    }
+
+    func test_slideRightBackToTheEnd_putsTheCaretAtTheEnd() {
+        let (handler, proxy) = makeHandler()
+        type("abcd", into: handler)
+
+        for _ in 0..<2 { _ = handler.moveCursor(-1) }
+        for _ in 0..<2 { XCTAssertTrue(handler.moveCursor(1)) }
+
+        XCTAssertEqual(fieldWithCaret(proxy), "abcd|")
+        XCTAssertNil(handler.romanCursor)
+        XCTAssertFalse(handler.moveCursor(1))
+        XCTAssertEqual(fieldWithCaret(proxy), "abcd|")
+    }
+
+    func test_ownCaretMove_isNotAnExternalChange() {
+        let (handler, proxy) = makeHandler()
+        type("abc", into: handler)
+        _ = handler.moveCursor(-1)
+
+        handler.textDidChange()
+
+        XCTAssertEqual(handler.romanCursor, 2)
+        handler.spaceTapped()
+        let (reference, referenceProxy) = makeHandler()
+        type("abc", into: reference)
+        reference.spaceTapped()
+        XCTAssertEqual(proxy.text, referenceProxy.text, "the composition is still there to commit")
+    }
+
+    func test_externalChangeMidRoman_stillResets() {
+        let (handler, proxy) = makeHandler()
+        type("abc", into: handler)
+        _ = handler.moveCursor(-1)
+        var cleared = false
+        handler.onStripClear = { cleared = true }
+
+        proxy.text = ""
+        handler.textDidChange()
+
+        XCTAssertNil(handler.romanCursor)
+        XCTAssertTrue(cleared, "the composition is reset")
+    }
+
+    func test_enMidRoman_leavesTheRomanWithTheCaretAtItsEnd() {
+        let (handler, proxy) = makeHandler()
+        type("abc", into: handler)
+        _ = handler.moveCursor(-1)
+
+        handler.toggleEnglish()
+
+        XCTAssertEqual(fieldWithCaret(proxy), "abc|")
+    }
+
+    func test_phraseEditFromAMidRomanCaret_putsTheCaretAtTheEnd() {
+        let (handler, proxy) = makeHandler()
+        type("khnhomtovkhnhom", into: handler)
+        for _ in 0..<3 { _ = handler.moveCursor(-1) }
+        let focused = handler.lastState?.focusedSegmentIndex.map { Int($0) } ?? 0
+
+        handler.chipTapped(at: focused)   // re-tap the focused segment → Segment Edit Mode
+
+        XCTAssertTrue(handler.lastState?.segmentEditActive == true, "phrase edit is active")
+        XCTAssertEqual(proxy.textAfterCaret, "")
+        XCTAssertNil(handler.romanCursor)
+    }
+
+    // The next word is typed before the previous commit lands; the slide waits for it.
+    func test_slideBeforeTheCommitLands_doesNothing() {
+        let dispatcher = QueueingDispatcher()
+        let proxy = MockTextProxy()
+        let handler = KeyboardInputHandler(proxy: proxy, session: KeyboardSession(), dispatcher: dispatcher)
+        func drain() {
+            while !dispatcher.sessionBlocks.isEmpty || !dispatcher.mainBlocks.isEmpty {
+                if !dispatcher.sessionBlocks.isEmpty { dispatcher.sessionBlocks.removeFirst()() }
+                else { dispatcher.mainBlocks.removeFirst()() }
+            }
+        }
+        handler.focusIn()
+        type("khnhom", into: handler)
+        handler.spaceTapped()
+        type("tov", into: handler)
+
+        XCTAssertFalse(handler.moveCursor(-1))
+        XCTAssertNil(handler.romanCursor)
+        XCTAssertEqual(proxy.textAfterCaret, "")
+
+        drain()
+        XCTAssertTrue(handler.moveCursor(-1), "the slide works again once the Khmer is in")
+    }
+
+    // On a device the context lags the caret moves the keyboard sends; the app applies them, and
+    // the edits after them, in order.
+    func test_fixALetterWhileTheContextLags() {
+        let (handler, proxy) = makeHandler()
+        type("knhomtouphsar", into: handler)
+        proxy.appliesCaretMovesOneAtATime = true
+
+        var cleared = false
+        handler.onStripClear = { cleared = true }
+
+        for _ in 0..<5 { XCTAssertTrue(handler.moveCursor(-1)) }
+        handler.textDidChange()            // the context still shows the caret at the end
+        proxy.applyNextCaretMove()
+        handler.textDidChange()            // … then one move in
+        handler.backspaceTapped()
+        handler.textDidChange()            // the ⌫ waits behind the moves still landing
+        proxy.applyNextCaretMove()
+        handler.sendChar("v")
+        handler.textDidChange()            // so does the `v`
+        XCTAssertFalse(cleared, "the keyboard's own edits keep the composition")
+        XCTAssertEqual(handler.romanCursor, 8)
+        handler.spaceTapped()
+        proxy.applyPendingEdits()
+
+        let (reference, referenceProxy) = makeHandler()
+        type("knhomtovphsar", into: reference)
+        reference.spaceTapped()
+        XCTAssertEqual(fieldWithCaret(proxy), fieldWithCaret(referenceProxy))
+    }
+
+    func test_phraseEditFromAMidRomanCaretWhileTheContextLags_keepsTheComposition() {
+        let (handler, proxy) = makeHandler()
+        type("khnhomtovkhnhom", into: handler)
+        proxy.appliesCaretMovesOneAtATime = true
+        var cleared = false
+        handler.onStripClear = { cleared = true }
+        for _ in 0..<3 { _ = handler.moveCursor(-1) }
+        let focused = handler.lastState?.focusedSegmentIndex.map { Int($0) } ?? 0
+
+        handler.chipTapped(at: focused)    // Segment Edit Mode rewrites the roman
+        handler.textDidChange()            // the context still shows the whole roman, caret at the end
+        proxy.applyNextCaretMove()
+        handler.textDidChange()            // … then the first slide step
+
+        XCTAssertFalse(cleared, "the keyboard's own edits keep the composition")
+        XCTAssertTrue(handler.lastState?.segmentEditActive == true)
+        guard let editRoman = handler.lastState?.segments[focused].input else { return XCTFail("no segment") }
+        proxy.applyPendingEdits()
+        XCTAssertEqual(fieldWithCaret(proxy), editRoman + "|")
+    }
+
+    // MARK: - Slide moves the app's text caret (nothing composed)
+
+    func test_slideWithNothingComposed_movesTheCaretOneCluster() {
+        let (handler, proxy) = makeHandler()
+        proxy.insertText("ខ្ញុំទៅ")
+
+        XCTAssertTrue(handler.moveCursor(-1))
+        XCTAssertEqual(proxy.textBeforeCaret, "ខ្ញុំ")
+        XCTAssertTrue(handler.moveCursor(-1))
+        XCTAssertEqual(proxy.textBeforeCaret, "")
+        XCTAssertFalse(handler.moveCursor(-1))
+
+        XCTAssertTrue(handler.moveCursor(1))
+        XCTAssertEqual(proxy.textBeforeCaret, "ខ្ញុំ")
+        XCTAssertEqual(proxy.text, "ខ្ញុំទៅ", "moving the caret never edits the text")
+    }
+
+    func test_twoQuickSteps_withLaggingContext_moveTwoClusters() {
+        let (handler, proxy) = makeHandler()
+        proxy.insertText("ខ្ញុំទៅ")
+        proxy.contextLags = true
+        proxy.settleContext()
+
+        XCTAssertTrue(handler.moveCursor(-1))
+        XCTAssertTrue(handler.moveCursor(-1))   // the context has not caught up yet
+
+        XCTAssertEqual(proxy.textBeforeCaret, "")
+        XCTAssertEqual(proxy.textAfterCaret, "ខ្ញុំទៅ")
+    }
+
+    func test_threeQuickSteps_contextCaughtUpToStepOneOnly_landOnClusterBoundaries() {
+        let (handler, proxy) = makeHandler()
+        proxy.insertText("ខ្ញុំទៅផ្សា")
+        proxy.appliesCaretMovesOneAtATime = true
+        let boundaries: Set<String> = ["ខ្ញុំទៅផ្សា", "ខ្ញុំទៅ", "ខ្ញុំ", ""]
+
+        XCTAssertTrue(handler.moveCursor(-1))   // context still shows the original caret
+        XCTAssertTrue(handler.moveCursor(-1))
+        proxy.applyNextCaretMove()              // the context now shows step 1 only
+        XCTAssertEqual(proxy.textBeforeCaret, "ខ្ញុំទៅ")
+        XCTAssertTrue(handler.moveCursor(-1))
+
+        for _ in 0..<3 {
+            proxy.applyNextCaretMove()
+            XCTAssertTrue(boundaries.contains(proxy.textBeforeCaret),
+                "the caret never lands inside a cluster: \(proxy.textBeforeCaret)")
+        }
+        XCTAssertEqual(proxy.textBeforeCaret, "")
+    }
+
+    func test_slideAfterSpace_keepsTheUsersSpace() {
+        let (handler, proxy) = makeHandler()
+        type("knhom", into: handler)
+        handler.spaceTapped()
+
+        XCTAssertTrue(handler.moveCursor(-1))
+        XCTAssertTrue(handler.moveCursor(1))
+        handler.returnTapped()
+
+        let beforeNewline = proxy.text.components(separatedBy: "\n").first ?? ""
+        XCTAssertTrue(proxy.text.contains("\n"), "Return inserts the newline")
+        XCTAssertTrue(beforeNewline.hasSuffix(" "), "the user's space survives the slide")
+    }
+
+    func test_slideInEnglishMode_movesTheCaret() {
+        let (handler, proxy) = makeHandler()
+        handler.toggleEnglish()
+        type("ab", into: handler)
+
+        XCTAssertTrue(handler.moveCursor(-1))
+
+        XCTAssertEqual(proxy.textBeforeCaret, "a")
+        XCTAssertEqual(proxy.textAfterCaret, "b")
     }
 
     // MARK: - Segment Edit Mode
@@ -1257,6 +1624,356 @@ final class KeyboardInputHandlerTests: XCTestCase {
         type("meyli", into: handler)
         XCTAssertEqual(handler.lastState?.phraseCandidates.first?.text, "ម៉ីលិ")
         XCTAssertEqual(handler.lastState?.phraseCandidates.first?.personal, true)
+    }
+
+    // MARK: - Next-word row
+
+    // The pair ខ្ញុំ → ទៅ, from the learned-words fixtures.
+    private let firstWord = "ខ្ញុំ"
+    private let nextWord = "ទៅ"
+
+    // A handler whose emitted rows land in `rows`.
+    private func makeNextWordHandler(
+        _ proxy: MockTextProxy = MockTextProxy()
+    ) -> (KeyboardInputHandler, MockTextProxy, RowLog) {
+        let handler = KeyboardInputHandler(proxy: proxy, session: KeyboardSession(), dispatcher: SynchronousDispatcher())
+        let rows = RowLog()
+        handler.onNextWordRow = { rows.all.append($0) }
+        handler.focusIn()
+        return (handler, proxy, rows)
+    }
+
+    private func isRowForFirstWord(_ row: IosNextWordRow?) -> Bool {
+        row?.kind == .next && row?.items.contains { $0.text == "ចង់" } == true
+    }
+
+    func test_commit_emitsNextWordRow_forCommittedWord() {
+        let (handler, _, rows) = makeNextWordHandler()
+        type("nhom", into: handler)
+
+        handler.spaceTapped()
+
+        XCTAssertTrue(isRowForFirstWord(rows.last), "the row after ខ្ញុំ; got \(String(describing: rows.last))")
+    }
+
+    func test_stripTapCommit_emitsNextWordRow() {
+        let (handler, _, rows) = makeNextWordHandler()
+        type("nhom", into: handler)
+
+        handler.commitComposition()
+
+        XCTAssertTrue(isRowForFirstWord(rows.last), "the row after ខ្ញុំ; got \(String(describing: rows.last))")
+    }
+
+    func test_acceptPrediction_afterSpaceCommit_joinsWithoutSpace() {
+        let (handler, proxy, rows) = makeNextWordHandler()
+        type("nhom", into: handler)
+        handler.spaceTapped()
+
+        handler.acceptPrediction(nextWord)
+
+        XCTAssertEqual(proxy.text, "ខ្ញុំទៅ")
+        XCTAssertEqual(rows.last, handler.session.nextWordRow(), "the row after the accepted word")
+        XCTAssertNotEqual(rows.last?.kind, .digits)
+        XCTAssertTrue(handler.session.learnedWordsTsv().contains("p\t\(firstWord)\t\(nextWord)\t"),
+            "the accepted word is learned after ខ្ញុំ; got \(handler.session.learnedWordsTsv().debugDescription)")
+    }
+
+    func test_acceptPrediction_afterAUserSpace_keepsIt() {
+        let (handler, proxy, _) = makeNextWordHandler()
+        type("nhom", into: handler)
+        handler.spaceTapped()
+        handler.backspaceTapped()          // the keyboard's space goes …
+        handler.spaceTapped()              // … and the person types one with nothing composing
+
+        handler.acceptPrediction(nextWord)
+
+        XCTAssertEqual(proxy.text, "ខ្ញុំ ទៅ", "only the space a commit added joins")
+    }
+
+    func test_acceptPrediction_whenTheSpaceIsGone_deletesNothing() {
+        let (handler, proxy, _) = makeNextWordHandler()
+        type("nhom", into: handler)
+        handler.spaceTapped()
+        proxy.text = firstWord             // the app took the space out
+
+        handler.acceptPrediction(nextWord)
+
+        XCTAssertEqual(proxy.text, "ខ្ញុំទៅ")
+    }
+
+    func test_spaceWhilePredictionsShow_typesSpace() {
+        let (handler, proxy, _) = makeNextWordHandler()
+        type("nhom", into: handler)
+        handler.spaceTapped()
+        handler.acceptPrediction(nextWord)
+
+        handler.spaceTapped()
+
+        XCTAssertEqual(proxy.text, "ខ្ញុំទៅ ")
+
+        let (enter, enterProxy, _) = makeNextWordHandler()
+        type("nhom", into: enter)
+        enter.spaceTapped()
+        enter.acceptPrediction(nextWord)
+
+        enter.returnTapped()
+
+        XCTAssertEqual(enterProxy.text, "ខ្ញុំទៅ\n")
+    }
+
+    func test_secureField_commit_learnsNothing() {
+        let secure = MockTextProxy()
+        secure.allowsLearning = false
+        let (handler, _, _) = makeNextWordHandler(secure)
+        handler.keyboardWillAppear()
+        type("nhom", into: handler)
+
+        handler.spaceTapped()
+        handler.acceptPrediction(nextWord)
+
+        XCTAssertEqual(handler.session.learnedWordsTsv(), "")
+        XCTAssertFalse(handler.session.takeLearnedChanged())
+
+        let (plain, _, _) = makeNextWordHandler()
+        plain.keyboardWillAppear()
+        type("nhom", into: plain)
+        plain.spaceTapped()
+        XCTAssertNotEqual(plain.session.learnedWordsTsv(), "", "an ordinary field learns the word")
+    }
+
+    func test_textDidChange_followsTheFieldsLearningGate() {
+        let field = MockTextProxy()
+        let (handler, _, _) = makeNextWordHandler(field)
+        handler.keyboardWillAppear()
+        XCTAssertTrue(handler.session.learningEnabled())
+
+        // Focus moves to a password-type field without the keyboard hiding.
+        field.allowsLearning = false
+        handler.textDidChange()
+        XCTAssertFalse(handler.session.learningEnabled(), "a password field learns nothing")
+
+        type("nhom", into: handler)
+        handler.spaceTapped()
+        XCTAssertEqual(handler.session.learnedWordsTsv(), "")
+
+        // Focus moves back to an ordinary field.
+        field.allowsLearning = true
+        handler.textDidChange()
+        XCTAssertTrue(handler.session.learningEnabled())
+    }
+
+    func test_laggingContext_commitRowUsesSessionContext() {
+        let lagging = MockTextProxy()
+        lagging.contextLags = true
+        let (handler, _, rows) = makeNextWordHandler(lagging)
+        type("nhom", into: handler)
+
+        handler.spaceTapped()
+
+        XCTAssertTrue(isRowForFirstWord(rows.last), "the row after ខ្ញុំ; got \(String(describing: rows.last))")
+
+        // A strip tap: the lagging context still reads the field before the Khmer went in.
+        let strip = MockTextProxy()
+        strip.contextLags = true
+        let (stripHandler, _, stripRows) = makeNextWordHandler(strip)
+        type("nhom", into: stripHandler)
+
+        stripHandler.commitComposition()
+
+        XCTAssertTrue(isRowForFirstWord(stripRows.last), "the row after ខ្ញុំ; got \(String(describing: stripRows.last))")
+    }
+
+    func test_emptyField_appear_emitsWaysToStart() {
+        let (handler, _, rows) = makeNextWordHandler()
+
+        handler.keyboardWillAppear()
+
+        XCTAssertEqual(rows.last?.kind, .start)
+        XCTAssertFalse(rows.last?.items.isEmpty ?? true)
+    }
+
+    func test_textDidChange_withNothingComposing_followsTheCaret() {
+        let (handler, proxy, rows) = makeNextWordHandler()
+        proxy.text = firstWord
+
+        handler.textDidChange()
+
+        XCTAssertTrue(isRowForFirstWord(rows.last), "the row after ខ្ញុំ; got \(String(describing: rows.last))")
+    }
+
+    func test_textDidChange_whileComposing_emitsNoRow() {
+        let (handler, _, rows) = makeNextWordHandler()
+        type("nhom", into: handler)
+
+        handler.textDidChange()
+
+        XCTAssertTrue(rows.all.isEmpty)
+    }
+
+    func test_englishMode_emitsNoRow() {
+        let (handler, proxy, rows) = makeNextWordHandler()
+        handler.toggleEnglish()
+        proxy.text = firstWord
+
+        handler.textDidChange()
+        handler.spaceTapped()
+
+        XCTAssertTrue(rows.all.isEmpty)
+    }
+
+    func test_appear_afterTheFileLoads_rowListsTheLearnedOpenerFirst() {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("learned-words-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let writer = LearnedWordsStore(directory: dir)
+        _ = writer.load()
+        XCTAssertNil(writer.save("p\t<s>\t\(nextWord)\t9\n"))
+        let io = BlockQueue()
+        let (handler, _, rows) = makeNextWordHandler()
+        handler.learnedWords = LearnedWordsSync(store: LearnedWordsStore(directory: dir), io: io.run)
+
+        handler.keyboardWillAppear()
+        XCTAssertNotEqual(rows.last?.items.first?.text, nextWord, "the file is still on the file queue")
+        io.drain()
+
+        XCTAssertEqual(rows.last?.kind, .start)
+        XCTAssertEqual(rows.last?.items.first, IosNextWordItem(text: nextWord, learned: true),
+            "the row after the load lists the learned opener first; got \(String(describing: rows.last))")
+    }
+
+    func test_commit_savesTheLearnedWordsOnTheFileQueue() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("learned-words-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = LearnedWordsStore(directory: dir)
+        let io = BlockQueue()
+        let (handler, _, _) = makeNextWordHandler()
+        handler.learnedWords = LearnedWordsSync(store: store, io: io.run)
+        handler.keyboardWillAppear()
+        io.drain()                         // the first look at the file
+        type("nhom", into: handler)
+
+        handler.spaceTapped()
+
+        XCTAssertEqual(io.blocks.count, 1, "the save waits on the file queue")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.fileURL.path))
+        io.drain()
+        XCTAssertEqual(try String(contentsOf: store.fileURL, encoding: .utf8), handler.session.learnedWordsTsv())
+    }
+
+    // MARK: - Forget card
+
+    private func learnedItem(_ row: IosNextWordRow?) -> IosNextWordItem? {
+        row?.items.first { $0.text == nextWord && $0.learned }
+    }
+
+    // A row for ខ្ញុំ that lists the learned ទៅ.
+    private func makeLearnedRowHandler() -> (KeyboardInputHandler, MockTextProxy, RowLog) {
+        let (handler, proxy, rows) = makeNextWordHandler()
+        handler.session.setLearnedWords("p\t\(firstWord)\t\(nextWord)\t3\n")
+        proxy.text = firstWord
+        handler.refreshNextWordRow()
+        XCTAssertNotNil(learnedItem(rows.last), "the row lists the learned word; got \(String(describing: rows.last))")
+        return (handler, proxy, rows)
+    }
+
+    func test_forgetLearned_dropsThePairFromTheRow_andRestorePutsItBack() {
+        let (handler, _, rows) = makeLearnedRowHandler()
+        var reported: [IosForgottenPair?] = []
+
+        handler.forgetLearned(nextWord) { reported.append($0) }
+
+        XCTAssertEqual(reported, [IosForgottenPair(previous: firstWord, word: nextWord, count: 3)])
+        XCTAssertNil(learnedItem(rows.last), "the row after the forget; got \(String(describing: rows.last))")
+        XCTAssertFalse(handler.session.learnedWordsTsv().contains("p\t\(firstWord)\t\(nextWord)\t"))
+
+        handler.restoreLearned(reported[0]!)
+
+        XCTAssertNotNil(learnedItem(rows.last), "Undo puts the word back; got \(String(describing: rows.last))")
+    }
+
+    func test_forgetLearned_aBuiltinWord_reportsNothing() {
+        let (handler, _, _) = makeLearnedRowHandler()
+        var reported: [IosForgottenPair?] = []
+
+        handler.forgetLearned("ចង់") { reported.append($0) }
+
+        XCTAssertEqual(reported, [nil])
+    }
+
+    func test_forgetSaved_dropsTheStar_andRestoreBringsItBack() throws {
+        let (handler, _, dir) = makeSpellHandler()
+        let store = PersonalWordsStore(directory: dir)
+        let word = PersonalWord(roman: "meyli", khmer: "ម៉ីលិ")
+        handler.personalWordsStore = store
+        handler.setPersonalWords(try store.add(roman: word.roman, khmer: word.khmer))
+        type("meyli", into: handler)
+        XCTAssertEqual(handler.lastState?.phraseCandidates.first?.personal, true)
+        let io = BlockQueue()
+        handler.personalWordsIO = io.run
+        var reported: [PersonalWordsRemoval?] = []
+
+        handler.forgetSaved(word) { reported.append($0) }
+
+        XCTAssertTrue(reported.isEmpty, "the file is written on the io queue")
+        io.drain()
+        XCTAssertEqual(reported.count, 1)
+        XCTAssertEqual(reported.first??.removed.map(\.word), [word])
+        XCTAssertEqual(store.load(), [])
+        XCTAssertFalse(handler.lastState?.phraseCandidates.contains { $0.personal } ?? true,
+            "the ★ goes; got \(String(describing: handler.lastState?.phraseCandidates))")
+
+        handler.restoreSaved(reported[0]!)
+        io.drain()
+
+        XCTAssertEqual(store.load(), [word])
+        XCTAssertEqual(handler.lastState?.phraseCandidates.first?.personal, true, "Undo brings the ★ back")
+    }
+
+    func test_forgetSaved_withoutFullAccess_reportsNothing_andKeepsTheFile() throws {
+        let (handler, _, dir) = makeSpellHandler(hasFullAccess: false)
+        let store = PersonalWordsStore(directory: dir)
+        let word = PersonalWord(roman: "meyli", khmer: "ម៉ីលិ")
+        handler.personalWordsStore = store
+        try store.add(roman: word.roman, khmer: word.khmer)
+        handler.personalWordsIO = { $0() }
+        var reported: [PersonalWordsRemoval?] = []
+
+        handler.forgetSaved(word) { reported.append($0) }
+
+        XCTAssertEqual(reported.count, 1)
+        XCTAssertNil(reported.first!)
+        XCTAssertEqual(store.load(), [word])
+    }
+
+    func test_forgetSaved_whenTheWriteFails_reportsNothing() throws {
+        let (handler, _, dir) = makeSpellHandler()
+        let word = PersonalWord(roman: "meyli", khmer: "ម៉ីលិ")
+        try PersonalWordsStore(directory: dir).add(roman: word.roman, khmer: word.khmer)
+        handler.personalWordsStore = PersonalWordsStore(directory: dir) { _, _ in throw CocoaError(.fileWriteNoPermission) }
+        handler.personalWordsIO = { $0() }
+        var reported: [PersonalWordsRemoval?] = []
+
+        handler.forgetSaved(word) { reported.append($0) }
+
+        XCTAssertEqual(reported.count, 1)
+        XCTAssertNil(reported.first!)
+    }
+}
+
+// The rows a handler emitted, oldest first.
+final class RowLog {
+    var all: [IosNextWordRow] = []
+    var last: IosNextWordRow? { all.last }
+}
+
+// A file queue a test runs by hand.
+final class BlockQueue {
+    var blocks: [() -> Void] = []
+    func run(_ block: @escaping () -> Void) { blocks.append(block) }
+    func drain() {
+        while !blocks.isEmpty { blocks.removeFirst()() }
     }
 }
 

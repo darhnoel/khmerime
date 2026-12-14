@@ -139,6 +139,9 @@ pub struct SessionSnapshot {
     /// Defaults to `0`; selecting another phrase updates this so renderers can show
     /// every candidate except the one already previewed in the strip.
     pub selected_phrase_index: usize,
+    /// Roman Cursor: char index into `raw_preedit` where typing and Backspace act; `None` when it
+    /// sits at the end.
+    pub roman_cursor: Option<usize>,
     pub cursor_location: CursorLocation,
 }
 

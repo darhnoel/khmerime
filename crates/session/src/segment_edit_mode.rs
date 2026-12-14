@@ -31,6 +31,7 @@ impl ImeSession {
             let Some(original_segment) = session.segments.get(session.focused).cloned() else {
                 return SessionResult::default();
             };
+            self.roman_cursor = None;
             self.segment_edit_state = Some(SegmentEditState {
                 index: session.focused,
                 original_segment,
@@ -136,6 +137,7 @@ impl ImeSession {
         let next_index = index - 1;
         session.focused = next_index;
         let original_segment = session.segments[next_index].clone();
+        self.roman_cursor = None;
         self.segment_edit_state = Some(SegmentEditState {
             index: next_index,
             original_segment,

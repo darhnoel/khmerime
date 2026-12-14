@@ -52,6 +52,8 @@ pub struct ImeSession {
     pub(crate) enabled: bool,
     pub(crate) focused: bool,
     pub(crate) composition_raw: String,
+    /// Roman Cursor: char index into `composition_raw`; `None` means at the end.
+    pub(crate) roman_cursor: Option<usize>,
     pub(crate) candidates: Vec<String>,
     pub(crate) phrase_candidates: Vec<PhraseCandidate>,
     pub(crate) selected_phrase_index: usize,
@@ -71,6 +73,16 @@ pub struct ImeSession {
     /// ranked first on every candidate path (see [`crate::personal_words`]).
     pub(crate) personal_pack: LexiconPack,
     pub(crate) personal_words: Vec<crate::personal_words::PersonalWord>,
+    /// Learned Word Pairs: previous word → word → count. `"<s>"` keys learned openers.
+    pub(crate) learned_pairs: HashMap<String, HashMap<String, u32>>,
+    /// When false, commits and accepted predictions learn neither history nor pairs.
+    pub(crate) learning_enabled: bool,
+    /// True after Learned History or the learned pairs changed, until taken.
+    pub(crate) learned_changed: bool,
+    /// The word before the caret for the next-word row; `"<s>"` at a sentence start.
+    pub(crate) next_word_context: Option<String>,
+    /// The last word the session committed or the person accepted from the row.
+    pub(crate) last_committed_word: Option<String>,
 }
 
 pub struct ImeSessionBuilder {
@@ -233,6 +245,7 @@ impl ImeSession {
             enabled: true,
             focused: false,
             composition_raw: String::new(),
+            roman_cursor: None,
             candidates: Vec::new(),
             phrase_candidates: Vec::new(),
             selected_phrase_index: 0,
@@ -247,6 +260,11 @@ impl ImeSession {
             options: ImeSessionOptions::default(),
             personal_pack: crate::personal_words::empty_personal_pack(),
             personal_words: Vec::new(),
+            learned_pairs: HashMap::new(),
+            learning_enabled: true,
+            learned_changed: false,
+            next_word_context: None,
+            last_committed_word: None,
         }
     }
 
@@ -354,6 +372,7 @@ impl ImeSession {
 
     pub fn reset(&mut self) {
         self.composition_raw.clear();
+        self.roman_cursor = None;
         self.candidates.clear();
         self.phrase_candidates.clear();
         self.selected_phrase_index = 0;
@@ -369,6 +388,7 @@ impl ImeSession {
     /// History" action). Callers persist the cleared state with `save_history`.
     pub fn reset_history(&mut self) {
         self.history.clear();
+        self.learned_changed = true;
     }
 
     pub fn set_cursor_location(&mut self, x: i32, y: i32, width: i32, height: i32) {
@@ -561,7 +581,7 @@ impl ImeSession {
         if self.segment_edit_state.is_some() {
             return self.handle_segment_edit_printable(normalized);
         }
-        self.composition_raw.push(normalized);
+        self.insert_at_roman_cursor(normalized);
         // Skip the decode when deferring, unless this could be a single-keycap
         // auto-commit (needs candidates now, and a 1-char decode is cheap).
         let eager = !deferred || (self.composition_raw.chars().count() == 1 && is_single_keycap_char(normalized));
@@ -606,7 +626,12 @@ impl ImeSession {
         if self.composition_raw.is_empty() {
             return SessionResult::default();
         }
-        self.composition_raw.pop();
+        if !self.delete_before_roman_cursor() {
+            return SessionResult {
+                consumed: true,
+                ..SessionResult::default()
+            };
+        }
         self.recompute_composition_state();
         SessionResult {
             consumed: true,

@@ -31,6 +31,7 @@ import com.khmerime.input.KhmerSpellEditor
 import com.khmerime.input.PersonalWord
 import com.khmerime.input.PersonalWordsStore
 import com.khmerime.input.SpellSnapshot
+import com.khmerime.input.UNDO_MS
 import com.khmerime.layout.SpellKeyRowSpec
 import com.khmerime.views.GlassColorSpec
 import com.khmerime.views.SpellKeyAreaView

@@ -36,6 +36,48 @@ final class StripPresentationSpecTests: XCTestCase {
         )
     }
 
+    // MARK: - romanRowCaretOffset
+
+    func test_romanRowCaretOffset_flatRoman() {
+        XCTAssertEqual(
+            StripPresentationSpec.romanRowCaretOffset(state: makeState(segments: []), romanBuffer: "knhomtouphsar", cursor: 8),
+            8
+        )
+    }
+
+    func test_romanRowCaretOffset_skipsTheSeparator() {
+        XCTAssertEqual(
+            StripPresentationSpec.romanRowCaretOffset(state: segs("knhom", "touphsar"), romanBuffer: "knhomtouphsar", cursor: 8),
+            11
+        )
+    }
+
+    func test_romanRowCaretOffset_onABoundarySitsAfterTheLetter() {
+        XCTAssertEqual(
+            StripPresentationSpec.romanRowCaretOffset(state: segs("knhom", "touphsar"), romanBuffer: "knhomtouphsar", cursor: 5),
+            5
+        )
+        XCTAssertEqual(
+            StripPresentationSpec.romanRowCaretOffset(state: segs("knhom", "tov", "phsar"), romanBuffer: "knhomtovphsar", cursor: 8),
+            11
+        )
+    }
+
+    func test_romanRowCaretOffset_atTheStart() {
+        XCTAssertEqual(
+            StripPresentationSpec.romanRowCaretOffset(state: segs("knhom", "tov"), romanBuffer: "knhomtov", cursor: 0),
+            0
+        )
+    }
+
+    func test_romanRowCaretOffset_noCaret() {
+        XCTAssertNil(StripPresentationSpec.romanRowCaretOffset(state: makeState(segments: []), romanBuffer: "abc", cursor: nil))
+        XCTAssertNil(StripPresentationSpec.romanRowCaretOffset(
+            state: segs("ab", "c", segmentEditActive: true, segmentEditIndex: 0), romanBuffer: "abc", cursor: 1))
+        XCTAssertNil(StripPresentationSpec.romanRowCaretOffset(state: segs("ab"), romanBuffer: "abcd", cursor: 3),
+            "a stale, shorter state has no place for the caret")
+    }
+
     // MARK: - segmentKhmerTexts
 
     func test_segmentKhmerTexts_noSegments_returnsEmpty() {
@@ -136,6 +178,14 @@ final class StripPresentationSpecTests: XCTestCase {
             segmentEditIndex: segmentEditIndex.map { UInt64($0) },
             phraseCandidates: [],
             selectedPhraseIndex: 0
+        )
+    }
+
+    private func segs(_ inputs: String..., segmentEditActive: Bool = false, segmentEditIndex: Int? = nil) -> IosRenderState {
+        makeState(
+            segments: inputs.map { seg(input: $0, output: "", focused: false) },
+            segmentEditActive: segmentEditActive,
+            segmentEditIndex: segmentEditIndex
         )
     }
 

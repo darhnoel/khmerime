@@ -23,6 +23,15 @@ object KeyboardPresentationSpec {
     fun isPersonalCandidate(state: KhmerRenderState, index: Int): Boolean =
         state.candidatePersonal.getOrNull(index) == true
 
+    // The roman a word candidate was matched on: the focused segment's roman, else the whole
+    // composition. Forget on a ★ chip removes the saved word for this roman.
+    fun candidateRoman(state: KhmerRenderState): String =
+        state.segments.getOrNull(state.focusedSegmentIndex ?: -1)?.input ?: state.preedit
+
+    // The roman of phrase candidate `index` (its segments' roman joined); empty when there is none.
+    fun phraseRoman(state: KhmerRenderState, index: Int): String =
+        state.phraseCandidates.getOrNull(index)?.segments.orEmpty().joinToString(separator = "") { it.input }
+
     // The Phrase Wheel cards (ADR-0015): whole-phrase alternatives EXCLUDING the one the
     // strip previews (selectedPhraseIndex). Empty → the strip stands alone.
     fun phraseAlternatives(state: KhmerRenderState): List<PhraseAlternative> =
@@ -60,8 +69,24 @@ object KeyboardPresentationSpec {
         val parts = state.segments.mapIndexed { i, seg ->
             if (i == editIndex) "[${seg.input}]" else seg.input
         }
-        val joined = parts.joinToString(" · ")
+        val joined = parts.joinToString(ROMAN_ROW_SEPARATOR)
         return if (state.segmentEditActive) "✏ $joined" else joined
+    }
+
+    // Where the roman cursor's caret goes in romanRowText: a char offset into that text. The
+    // cursor counts roman letters only, so each " · " before it adds to the offset; a cursor on a
+    // segment boundary sits after the letter it follows. Null when there is no cursor, in Segment
+    // Edit Mode, or when the cursor is past the roman the row shows.
+    fun romanRowCaretOffset(state: KhmerRenderState, romanBuffer: String, cursor: Int?): Int? {
+        if (cursor == null || cursor < 0 || state.segmentEditActive) return null
+        if (state.segments.isEmpty()) return if (cursor <= romanBuffer.length) cursor else null
+        var start = 0
+        state.segments.forEachIndexed { i, seg ->
+            val end = start + seg.input.length
+            if (cursor <= end) return cursor + i * ROMAN_ROW_SEPARATOR.length
+            start = end
+        }
+        return null
     }
 
     // True when the reading the strip shows is a saved personal word, so the strip draws its ★
@@ -114,6 +139,7 @@ object KeyboardPresentationSpec {
     fun candidateDisplayLabel(candidate: String): String =
         if (candidate.firstOrNull() == COENG_SIGN) "$DOTTED_CIRCLE$candidate" else candidate
 
+    private const val ROMAN_ROW_SEPARATOR = " · "
     private const val COENG_SIGN = '្'
     private const val DOTTED_CIRCLE = "◌"
 

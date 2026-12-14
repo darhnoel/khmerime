@@ -102,6 +102,7 @@ impl ImeSession {
             segment_preview,
             phrase_candidates: self.phrase_candidates.clone(),
             selected_phrase_index: self.selected_phrase_index,
+            roman_cursor: self.roman_cursor(),
             cursor_location: self.cursor_location,
         }
     }
