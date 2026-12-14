@@ -41,6 +41,7 @@ import com.khmerime.layout.KhmerInputChromePresentation
 import com.khmerime.layout.KeyViewFactory
 import com.khmerime.layout.KeyViewStyle
 import com.khmerime.layout.QwertyCharacterGridLayout
+import com.khmerime.layout.BottomInsetSpec
 import com.khmerime.layout.IdleTool
 import com.khmerime.layout.IdleToolAction
 import com.khmerime.layout.idleToolAction
@@ -408,18 +409,23 @@ class KhmerInputMethodService : InputMethodService() {
         }
     }
 
+    // The largest bottom inset a keyboard view has received. A rebuilt view starts at it, so it is
+    // laid out at its final height before its own insets arrive.
+    private var lastBottomInset = 0
+
     private fun applySystemBottomSpacing(root: View) {
         val fallbackBottom = 12.dp()
         // Seed the spacer with the REAL bottom inset before first paint so the
         // keyboard doesn't render short and then jump up when the async inset
         // listener fires a frame later. Prefer the already-attached window insets;
         // fall back to the system navigation-bar height; then a small default.
-        val initialBottom = maxOf(fallbackBottom, currentBottomInset(root))
+        val initialBottom = BottomInsetSpec.spacerHeight(fallbackBottom, currentBottomInset(root), lastBottomInset)
         setSystemBottomSpacerHeight(initialBottom)
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val bottomInset = insets
                 .getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
                 .bottom
+            lastBottomInset = maxOf(lastBottomInset, bottomInset)
             setSystemBottomSpacerHeight(maxOf(fallbackBottom, bottomInset))
             insets
         }
