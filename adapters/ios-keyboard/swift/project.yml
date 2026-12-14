@@ -158,6 +158,7 @@ targets:
       - path: KhmerIMEKeyboard/Layout/KeyboardLayerFactory.swift
       - path: KhmerIMEKeyboard/Layout/KeyAreaView.swift
       - path: KhmerIMEKeyboard/Layout/HintFit.swift
+      - path: KhmerIMEKeyboard/Layout/IdleToolSpec.swift
       - path: KhmerIMEKeyboard/Layout/KeyboardLayerVisibility.swift
       - path: KhmerIMEKeyboard/Layout/SwitchKeyVisibility.swift
       - path: KhmerIMEKeyboard/Layout/KeyboardLayoutMetrics.swift

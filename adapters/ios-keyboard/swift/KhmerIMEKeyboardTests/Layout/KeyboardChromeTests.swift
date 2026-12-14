@@ -7,17 +7,8 @@ import XCTest
 
 final class KeyboardChromeTests: XCTestCase {
 
-    func test_quickAccessSpec_ownsExactDigitsAndAppleShapedMarks() {
+    func test_quickAccessSpec_ownsExactDigits() {
         XCTAssertEqual(QuickAccessSpec.digits.map(\.commitText).joined(), "១២៣៤៥៦៧៨៩០")
-        XCTAssertEqual(
-            QuickAccessSpec.marks.map(\.commitText),
-            ["។", "៕", "៖", "ៈ", "ៗ", "៘", "៙", "៚", "៛", "៊", "័", "៌", "៍", "៏", "៎", "៑"]
-        )
-        XCTAssertEqual(
-            QuickAccessSpec.marks.map(\.displayText),
-            ["។", "៕", "៖", "ៈ", "ៗ", "៘", "៙", "៚", "៛", "៊", "័", "៌", "៍", "៏", "៎", "៑"],
-            "Apple's Khmer shaper supplies one placeholder circle for every isolated nonspacing mark"
-        )
     }
 
     // The 16 marks ride on the A..L, Z..N and M keys as long-press hints, in key order. A hint

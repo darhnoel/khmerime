@@ -37,22 +37,6 @@ enum QuickAccessSpec {
         QuickAccessItem("៑", accessibilityLabel: "Khmer sign viriam"),
         QuickAccessItem("៙", accessibilityLabel: "Khmer sign phnaek muan"),
     ]
-
-    static let marks = [
-        QuickAccessItem("។", accessibilityLabel: "Khmer full stop"),
-        QuickAccessItem("៕", accessibilityLabel: "Khmer final period"),
-        QuickAccessItem("៖", accessibilityLabel: "Khmer sign camnuc pii kuuh"),
-        QuickAccessItem("ៈ", accessibilityLabel: "Yukaleapintu"),
-        QuickAccessItem("ៗ", accessibilityLabel: "Khmer repetition sign"),
-        QuickAccessItem("៘"),
-        QuickAccessItem("៙"),
-        QuickAccessItem("៚"),
-        QuickAccessItem("៛", accessibilityLabel: "Khmer currency symbol riel"),
-        // Apple's Khmer shaper supplies the placeholder circle for isolated
-        // nonspacing marks. An explicit ◌ would render a second circle.
-        QuickAccessItem("៊"), QuickAccessItem("័"), QuickAccessItem("៌"), QuickAccessItem("៍"),
-        QuickAccessItem("៏"), QuickAccessItem("៎"), QuickAccessItem("៑"),
-    ]
 }
 
 // KeyboardChrome

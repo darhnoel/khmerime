@@ -2,23 +2,9 @@ import UIKit
 
 protocol KeyboardStripDisplaying: AnyObject {
     func render(_ state: IosRenderState, romanBuffer: String, cursor: Int?)
-    func showQuickAccess(_ items: [QuickAccessItem], onSelected: @escaping (QuickAccessItem) -> Void)
-    // The next-word row. `onLongPress` gets a learned item and its chip's frame in the strip's space.
-    func showIdleWords(
-        _ items: [IosNextWordItem],
-        onTap: @escaping (String) -> Void,
-        onLongPress: @escaping (IosNextWordItem, CGRect) -> Void
-    )
+    // The idle Khmer row 1: the pill of tools. `active` marks one segment; `onTap` gets the tool.
+    func showIdleTools(appearance: KeyboardAppearance, active: IdleTool?, onTap: @escaping (IdleTool) -> Void)
     func clear()
-}
-
-extension KeyboardStripDisplaying {
-    func showQuickAccess(_ items: [QuickAccessItem], onSelected: @escaping (QuickAccessItem) -> Void) {}
-    func showIdleWords(
-        _ items: [IosNextWordItem],
-        onTap: @escaping (String) -> Void,
-        onLongPress: @escaping (IosNextWordItem, CGRect) -> Void
-    ) {}
 }
 
 // NOTE: input-click feedback is NOT wired here. KeyboardRootView is a plain UIView
@@ -42,9 +28,6 @@ final class KeyboardRootView: UIView {
     private var keyPreviewPopup: KeyPreviewPopupView?
     private weak var keyPreviewSourceKey: UIView?
 
-    // A long-press on a learned word in the next-word row: the item and its chip's frame in
-    // this view's space.
-    var onForgetRequest: ((IosNextWordItem, CGRect) -> Void)?
     // A long-press on a ★ chip in the candidate row: the saved word and the chip's frame in this
     // view's space.
     var onSavedForgetRequest: ((PersonalWord, CGRect) -> Void)?
@@ -199,29 +182,35 @@ final class KeyboardRootView: UIView {
         candidateRowDisplay.render(state, presentation: presentation)
     }
 
-    // The idle Khmer chrome: the strip shows `content` (the next-word row's words, or the
-    // digits) unless CharPick owns the keys; the candidate row shows the marks. A word tap goes
-    // to `onWordTapped`; a digit or mark tap goes to `onSelected`.
-    func showQuickAccess(
-        charPickOnly: Bool,
-        content: RowContent = .digits,
-        onWordTapped: @escaping (String) -> Void = { _ in },
-        onSelected: @escaping (QuickAccessItem) -> Void
+    // The idle Khmer chrome: row 1 (the strip) shows the tool pill, row 2 (the candidate row) the
+    // next words, or the digits when there are none. A word tap goes to `onWordTapped`; a
+    // long-press on a learned word goes to `onWordLongPress` with its chip's frame in this view's
+    // space, so Forget anchors to row 2.
+    func showIdleChrome(
+        content: RowContent,
+        appearance: KeyboardAppearance,
+        activeTool: IdleTool?,
+        onTool: @escaping (IdleTool) -> Void,
+        onWordTapped: @escaping (String) -> Void,
+        onWordLongPress: @escaping (IosNextWordItem, CGRect) -> Void,
+        onDigit: @escaping (QuickAccessItem) -> Void
     ) {
-        if charPickOnly {
-            stripDisplay.clear()
-        } else {
-            switch content {
-            case .digits:
-                stripDisplay.showQuickAccess(QuickAccessSpec.digits, onSelected: onSelected)
-            case .words(let items):
-                stripDisplay.showIdleWords(items, onTap: onWordTapped) { [weak self] item, chipFrame in
-                    guard let self else { return }
-                    self.onForgetRequest?(item, self.stripView.convert(chipFrame, to: self))
-                }
+        stripDisplay.showIdleTools(appearance: appearance, active: activeTool, onTap: onTool)
+        switch content {
+        case .digits:
+            candidateRowDisplay.showIdleDigits(onSelected: onDigit)
+        case .words(let items):
+            candidateRowDisplay.showIdleWords(items, onTap: onWordTapped) { [weak self] item, chipFrame in
+                guard let self else { return }
+                onWordLongPress(item, self.candidateRowView.convert(chipFrame, to: self))
             }
         }
-        candidateRowDisplay.showQuickAccess(QuickAccessSpec.marks, onSelected: onSelected)
+    }
+
+    // Suggest Character with no candidates: both rows stay empty at their usual height.
+    func showCharPickEmpty() {
+        stripDisplay.clear()
+        candidateRowDisplay.clear()
     }
 
     // English mode: word completions as plain text in the candidate row.
@@ -236,7 +225,7 @@ final class KeyboardRootView: UIView {
     }
 
     // Draws what ForgetFlow shows: the card under `anchor` (root space), or the notice over the
-    // row the word sat in (the strip for a learned word, the candidate row for a saved one).
+    // candidate row (row 2), where both a learned word and a saved one sit.
     func showForget(_ ui: ForgetUi, anchor: CGRect) {
         switch ui {
         case .hidden:
@@ -244,12 +233,7 @@ final class KeyboardRootView: UIView {
         case .card:
             forgetCardView.showCard(under: anchor)
         case .notice(let target):
-            let row: UIView
-            switch target {
-            case .learned: row = stripView
-            case .saved: row = candidateRowView
-            }
-            forgetCardView.showNotice(word: target.word, over: row)
+            forgetCardView.showNotice(word: target.word, over: candidateRowView)
         }
     }
 

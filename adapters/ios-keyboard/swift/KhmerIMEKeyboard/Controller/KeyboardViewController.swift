@@ -52,6 +52,8 @@ class KeyboardViewController: UIInputViewController {
     private var nextWordRow: IosNextWordRow?
     // The Settings switch for the next-word row (App Group), read each time the keyboard appears.
     private var nextWordEnabled = NextWordPreference().isEnabled
+    // The light/dark choice the ◐ icon shows, read each time the keyboard appears.
+    private var appearance = KeyboardAppearancePreference().appearance
     // The Forget card and its Undo notice; nil while the keyboard is torn down.
     private var forgetFlow: ForgetFlow?
     // The long-pressed word's frame in the root view, where the card goes.
@@ -128,7 +130,7 @@ class KeyboardViewController: UIInputViewController {
     // follows the phone; light and dark win over the phone and over the host field's request.
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        let appearance = KeyboardAppearancePreference().appearance
+        appearance = KeyboardAppearancePreference().appearance
         overrideUserInterfaceStyle = appearance.interfaceStyle
         view.backgroundColor = appearance.backdropColor ?? .clear
         nextWordEnabled = NextWordPreference().isEnabled
@@ -367,22 +369,26 @@ class KeyboardViewController: UIInputViewController {
         case .hidden:
             rootView?.clearStrip()
         case .quickAccess:
-            rootView?.showQuickAccess(
-                charPickOnly: false,
+            rootView?.showIdleChrome(
                 content: SuggestionRowSpec.content(row: nextWordRow, nextWordEnabled: nextWordEnabled),
+                appearance: appearance,
+                activeTool: nil,
+                onTool: { [weak self] tool in self?.idleToolTapped(tool) },
                 onWordTapped: { [weak self] word in
                     self?.endForget()
                     self?.handler?.acceptPrediction(word)
+                },
+                onWordLongPress: { [weak self] item, anchor in
+                    self?.forgetAnchor = anchor
+                    self?.forgetFlow?.longPress(item)
+                },
+                onDigit: { [weak self] item in
+                    self?.endForget()
+                    self?.handler?.insertQuickAccess(item.commitText)
                 }
-            ) { [weak self] item in
-                self?.endForget()
-                self?.handler?.insertQuickAccess(item.commitText)
-            }
+            )
         case .charPickQuickAccess:
-            rootView?.showQuickAccess(charPickOnly: true) { [weak self] item in
-                self?.endForget()
-                self?.handler?.insertQuickAccess(item.commitText)
-            }
+            rootView?.showCharPickEmpty()
         case .englishSuggestions:
             rootView?.showEnglishSuggestions(englishSuggestions) { [weak self] word in
                 self?.endForget()
@@ -392,6 +398,9 @@ class KeyboardViewController: UIInputViewController {
             rootView?.render(state, romanHint: romanHint, keyboardState: keyboardState, romanCursor: handler.romanCursor)
         }
     }
+
+    // ◐ appearance, ⚙ settings and ✎ saved words in the idle pill. Tasks 6 and 7 fill this in.
+    func idleToolTapped(_ tool: IdleTool) {}
 
     private static let emptyRenderState = IosRenderState(
         candidates: [], selectedIndex: nil, preedit: "", segments: [],
@@ -465,10 +474,6 @@ class KeyboardViewController: UIInputViewController {
                 self.rootView?.showForget(ui, anchor: self.forgetAnchor)
             }
         )
-        rootView.onForgetRequest = { [weak self] item, anchor in
-            self?.forgetAnchor = anchor
-            self?.forgetFlow?.longPress(item)
-        }
         rootView.onSavedForgetRequest = { [weak self] word, anchor in
             self?.forgetAnchor = anchor
             self?.forgetFlow?.longPressSaved(word)
@@ -551,6 +556,10 @@ class KeyboardViewController: UIInputViewController {
             phraseSelection: { [weak self] index in
                 self?.endForget()
                 self?.handler?.selectPhrase(at: index)
+            },
+            idleRowLongPress: { [weak self] in
+                self?.endForget()
+                self?.handler?.togglePanel()
             }
         )
 

@@ -26,6 +26,12 @@ final class CandidateSurfaceView: UIView, KeyboardCandidateRowDisplaying {
     // A long-press on a ★ chip in either child, with the chip's frame in this view's space.
     var onSavedWordLongPress: ((PersonalWord, CGRect) -> Void)?
 
+    // A long-press on the idle next-word row away from a learned word.
+    var onIdleRowLongPressed: (() -> Void)? {
+        get { candidateRow.onIdleRowLongPressed }
+        set { candidateRow.onIdleRowLongPressed = newValue }
+    }
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         for child in [wheel, candidateRow] as [UIView] {
@@ -73,6 +79,27 @@ final class CandidateSurfaceView: UIView, KeyboardCandidateRowDisplaying {
         wheel.isHidden = true
         candidateRow.isHidden = false
         candidateRow.showQuickAccess(items, onSelected: onSelected)
+    }
+
+    // The idle Khmer row shows in the candidate row. A learned word's long-press reports its chip's
+    // frame in this view's space.
+    func showIdleWords(
+        _ items: [IosNextWordItem],
+        onTap: @escaping (String) -> Void,
+        onLongPress: @escaping (IosNextWordItem, CGRect) -> Void
+    ) {
+        wheel.isHidden = true
+        candidateRow.isHidden = false
+        candidateRow.showIdleWords(items, onTap: onTap) { [weak self] item, chipFrame in
+            guard let self else { return }
+            onLongPress(item, self.candidateRow.convert(chipFrame, to: self))
+        }
+    }
+
+    func showIdleDigits(onSelected: @escaping (QuickAccessItem) -> Void) {
+        wheel.isHidden = true
+        candidateRow.isHidden = false
+        candidateRow.showIdleDigits(onSelected: onSelected)
     }
 
     func clear() {
