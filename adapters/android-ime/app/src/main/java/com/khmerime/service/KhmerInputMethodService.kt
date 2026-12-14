@@ -1,7 +1,7 @@
 package com.khmerime.service
 
 import com.khmerime.views.GlassColorSpec
-import android.app.Activity
+import android.app.TaskStackBuilder
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -42,11 +42,11 @@ import com.khmerime.layout.KeyViewFactory
 import com.khmerime.layout.KeyViewStyle
 import com.khmerime.layout.QwertyCharacterGridLayout
 import com.khmerime.layout.BottomInsetSpec
+import com.khmerime.layout.AppLaunchPlan
 import com.khmerime.layout.IdleTool
 import com.khmerime.layout.IdleToolAction
+import com.khmerime.layout.appLaunchPlan
 import com.khmerime.layout.idleToolAction
-import com.khmerime.dashboard.DashboardActivity
-import com.khmerime.dashboard.SavedWordsActivity
 import com.khmerime.layout.QuickAccessSpec
 import com.khmerime.layout.RowContent
 import com.khmerime.layout.SuggestionRowSpec
@@ -875,8 +875,7 @@ class KhmerInputMethodService : InputMethodService() {
     private fun onIdleTool(tool: IdleTool) {
         when (val action = idleToolAction(tool, KeyboardAppearancePreference.get(this))) {
             is IdleToolAction.SetAppearance -> applyAppearance(action.appearance)
-            IdleToolAction.OpenSettings -> openApp(DashboardActivity::class.java)
-            IdleToolAction.OpenSavedWords -> openApp(SavedWordsActivity::class.java)
+            IdleToolAction.OpenSettings, IdleToolAction.OpenSavedWords -> openApp(action)
         }
     }
 
@@ -889,8 +888,16 @@ class KhmerInputMethodService : InputMethodService() {
         renderIdleKhmerTray()
     }
 
-    private fun openApp(screen: Class<out Activity>) {
-        startActivity(Intent(this, screen).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    private fun openApp(action: IdleToolAction) {
+        when (val plan = appLaunchPlan(action)) {
+            is AppLaunchPlan.Fresh ->
+                startActivity(Intent(this, plan.screen).addFlags(plan.flags))
+            is AppLaunchPlan.WithParentStack ->
+                TaskStackBuilder.create(this)
+                    .addNextIntentWithParentStack(Intent(this, plan.screen))
+                    .startActivities()
+            null -> Unit
+        }
     }
 
     // The pooled chips for the candidate row. Each chip is as wide as its text, or an equal share
