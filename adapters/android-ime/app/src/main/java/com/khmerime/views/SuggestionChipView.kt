@@ -66,7 +66,7 @@ class SuggestionChipView(context: Context) : View(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val markerWidth = marker?.let { markerPaint.measureText(it.glyph) } ?: 0f
         val contentWidth = markerWidth + textPaint.measureText(text) + horizontalPadding * 2
-        val width = maxOf(minWidth.toFloat(), contentWidth).toInt()
+        val width = maxOf(tappableMinWidth.toFloat(), contentWidth).toInt()
         setMeasuredDimension(
             resolveSize(width, widthMeasureSpec),
             MeasureSpec.getSize(heightMeasureSpec),
@@ -83,17 +83,6 @@ class SuggestionChipView(context: Context) : View(context) {
         )
     private val tappableMinWidth: Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 44f, resources.displayMetrics).toInt()
-
-    // A chip that takes an equal share of its row (the idle digits) drops the 44 dp floor: ten of
-    // them would need 440 dp, wider than a phone, and the row's share is the width that counts.
-    private val minWidth: Int get() = if (equalShare) 0 else tappableMinWidth
-
-    var equalShare: Boolean = false
-        set(value) {
-            if (field == value) return
-            field = value
-            requestLayout()
-        }
 
     private val isDark: Boolean
         get() = (resources.configuration.uiMode and
@@ -179,13 +168,11 @@ class SuggestionChipView(context: Context) : View(context) {
     }
 
     companion object {
-        // The chip's place in the candidate row: as wide as its text, or (equalShare) a weighted
-        // share of the row. The row is a fill-viewport scroller, so shares add up to its exact width.
-        fun rowParams(equalShare: Boolean, verticalMarginPx: Int): LinearLayout.LayoutParams =
+        // The chip's place in the candidate row: as wide as its text.
+        fun rowParams(verticalMarginPx: Int): LinearLayout.LayoutParams =
             LinearLayout.LayoutParams(
-                if (equalShare) 0 else LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                if (equalShare) 1f else 0f,
             ).apply {
                 topMargin = verticalMarginPx
                 bottomMargin = verticalMarginPx

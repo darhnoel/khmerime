@@ -823,7 +823,8 @@ class KhmerInputMethodService : InputMethodService() {
         setCandidateInteractionEnabled(true)
     }
 
-    // Idle Khmer: row 1 holds the tool pill, row 2 the next words (or the digits).
+    // Idle Khmer: row 1 holds the tool pill, row 2 the next words (the starter words when none are
+    // predicted). Row 2 is empty while the row is not loaded yet; it redraws when the row arrives.
     private fun renderIdleKhmerTray() {
         showingIdleKhmerTray = true
         preeditStrip?.visibility = View.VISIBLE
@@ -846,17 +847,7 @@ class KhmerInputMethodService : InputMethodService() {
                     )
                 }
             }
-            RowContent.Digits -> {
-                // Ten digits share the row's exact width, so they all show without scrolling.
-                val chips = syncCandidateChips(QuickAccessSpec.digits.size, equalWidth = true)
-                QuickAccessSpec.digits.forEachIndexed { index, item ->
-                    chips[index].update(
-                        text = item.displayText,
-                        style = SuggestionStyle.Plain,
-                        onClick = { handler?.insertQuickAccess(item.commitText) },
-                    )
-                }
-            }
+            RowContent.Empty -> candidateChipPool.sync(0)
         }
         candidateScroll?.scrollTo(0, 0)
         setCandidateInteractionEnabled(true)
@@ -903,15 +894,10 @@ class KhmerInputMethodService : InputMethodService() {
         }
     }
 
-    // The pooled chips for the candidate row. Each chip is as wide as its text, or an equal share
-    // of the row when `equalWidth` (the digits), and the width is set on every sync because the
-    // pool is shared by every state.
-    private fun syncCandidateChips(count: Int, equalWidth: Boolean = false): List<SuggestionChipView> {
+    // The pooled chips for the candidate row. Each chip is as wide as its text.
+    private fun syncCandidateChips(count: Int): List<SuggestionChipView> {
         val chips = candidateChipPool.sync(count)
-        chips.forEach { chip ->
-            chip.equalShare = equalWidth
-            chip.layoutParams = SuggestionChipView.rowParams(equalWidth, 4.dp())
-        }
+        chips.forEach { chip -> chip.layoutParams = SuggestionChipView.rowParams(4.dp()) }
         return chips
     }
 

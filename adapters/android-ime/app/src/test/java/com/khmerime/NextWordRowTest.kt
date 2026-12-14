@@ -26,14 +26,6 @@ class NextWordRowTest {
     }
 
     @Test
-    fun parses_digits_row() {
-        val row = NextWordRow.parse("""{"kind":"digits","items":[]}""")
-
-        assertEquals(NextWordKind.Digits, row.kind)
-        assertEquals(emptyList<NextWordItem>(), row.items)
-    }
-
-    @Test
     fun parses_forgotten_pair_and_empty_means_nothing() {
         assertEquals(
             ForgottenPair("<s>", "ខ្ញុំ", 1),

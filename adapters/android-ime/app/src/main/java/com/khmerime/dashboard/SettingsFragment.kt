@@ -37,8 +37,8 @@ class SettingsFragment : Fragment() {
             toggle.setOnCheckedChangeListener { _, checked -> SmartModePreference.setEnabled(ctx, checked) }
         }
 
-        // Next-word predictions on the first row (default on). The keyboard reads it at its next
-        // render; off keeps the digits there.
+        // Next-word predictions on the word row (default on). The keyboard reads it at its next
+        // render; off leaves the row empty.
         view.findViewById<Switch>(R.id.settingsNextWordSwitch)?.let { toggle ->
             val ctx = view.context
             toggle.isChecked = NextWordPreference.isEnabled(ctx)

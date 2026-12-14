@@ -12,26 +12,26 @@ class SuggestionRowSpecTest {
     private val words = listOf("ខ្ញុំ", "សួស្តី", "អរគុណ", "ទៅ", "មក", "បាន", "មាន", "ជា").map { NextWordItem(it) }
 
     @Test
-    fun digitsKind_showsDigits() {
-        val row = NextWordRow(NextWordKind.Digits, emptyList())
-        assertEquals(RowContent.Digits, SuggestionRowSpec.content(row, nextWordEnabled = true))
-    }
-
-    @Test
-    fun nullRow_showsDigits() {
-        assertEquals(RowContent.Digits, SuggestionRowSpec.content(null, nextWordEnabled = true))
-    }
-
-    @Test
-    fun emptyStartOrNextRow_showsDigits() {
-        assertEquals(RowContent.Digits, SuggestionRowSpec.content(NextWordRow(NextWordKind.Start, emptyList()), nextWordEnabled = true))
-        assertEquals(RowContent.Digits, SuggestionRowSpec.content(NextWordRow(NextWordKind.Next, emptyList()), nextWordEnabled = true))
-    }
-
-    @Test
-    fun disabled_showsDigits() {
+    fun content_withNoPrediction_isTheStarterRow() {
         val row = NextWordRow(NextWordKind.Start, words)
-        assertEquals(RowContent.Digits, SuggestionRowSpec.content(row, nextWordEnabled = false))
+        assertEquals(RowContent.Words(words), SuggestionRowSpec.content(row, nextWordEnabled = true))
+    }
+
+    @Test
+    fun content_whenDisabled_isEmpty() {
+        val row = NextWordRow(NextWordKind.Start, words)
+        assertEquals(RowContent.Empty, SuggestionRowSpec.content(row, nextWordEnabled = false))
+    }
+
+    @Test
+    fun content_whenNotLoaded_isEmpty() {
+        assertEquals(RowContent.Empty, SuggestionRowSpec.content(null, nextWordEnabled = true))
+    }
+
+    @Test
+    fun emptyStartOrNextRow_isEmpty() {
+        assertEquals(RowContent.Empty, SuggestionRowSpec.content(NextWordRow(NextWordKind.Start, emptyList()), nextWordEnabled = true))
+        assertEquals(RowContent.Empty, SuggestionRowSpec.content(NextWordRow(NextWordKind.Next, emptyList()), nextWordEnabled = true))
     }
 
     @Test
