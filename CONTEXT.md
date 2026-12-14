@@ -226,7 +226,7 @@ A mobile on-screen **Single Keycap** whose visible label is its exact **Commit T
 _Avoid_: passthrough key, raw symbol
 
 **Khmer Input Chrome**:
-The two fixed rows above the mobile key grid, the same height whether idle or composing. Row 1 holds the **Idle Tools** while idle and the **Strip** during a **Composition**. Row 2 holds the next words (or the Khmer digits when the session has none) while idle and the candidate surface during a **Composition**. **CharPick Mode** has one row for its **Candidate List**, empty while idle, and **English Mode** has none. Switching among the QWERTY, `123`, and `#+=` visual layers does not change the row count. Row count changes only on an explicit input-mode transition, never because composition content appears or disappears.
+The two fixed rows above the mobile key grid, the same height whether idle or composing. Row 1 holds the **Idle Tools** while idle and the **Strip** during a **Composition**. Row 2 holds the next words (or the starter words when the session has none) while idle and the candidate surface during a **Composition**. **CharPick Mode** has one row for its **Candidate List**, empty while idle, and **English Mode** has none. Switching among the QWERTY, `123`, and `#+=` visual layers does not change the row count. Row count changes only on an explicit input-mode transition, never because composition content appears or disappears.
 _Avoid_: suggestion rows (too narrow), blank rows, header
 
 **Idle Tools**:

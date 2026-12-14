@@ -70,7 +70,7 @@ Row 1 is "idle" whenever no composition is active: a blank field, after Space or
 
 ### Row 2 when idle
 
-Row 2 shows the next-word row that row 1 shows today: ways to start, next words, or the digit fallback when the session has no words. Its look and behavior carry over unchanged: scrolling, chips sized to their word, up to 8 words, and long-press Forget on ★.
+Row 2 shows the next-word row that row 1 shows today: ways to start, or next words after a word. When the session has no next words for the text before the caret (a cleared context, an unknown previous word, English text, or text ending in digits), row 2 shows the starter words, the same row as a sentence start. With next-word prediction off, or before the session has built its first row, row 2 is empty at its usual height, and it fills when the row arrives. Its look and behavior carry over unchanged: scrolling, chips sized to their word, up to 8 words, and long-press Forget on ★.
 
 ### Other states (builder check; my calls)
 
