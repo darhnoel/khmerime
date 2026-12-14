@@ -51,6 +51,8 @@ class PreeditStripView @JvmOverloads constructor(
     private val toolPill = LinearLayout(context)
     private val toolButtons = mutableListOf<ImageView>()
     private val toolDividers = mutableListOf<View>()
+    private var toolAppearance: KeyboardAppearance? = null
+    private var onToolTap: (IdleTool) -> Unit = {}
 
     var onSegmentFocused: ((Int) -> Unit)? = null
 
@@ -141,15 +143,31 @@ class PreeditStripView @JvmOverloads constructor(
 
     // Row 1 while idle: the tools as one pill. `appearance` picks the ◐ tool's icon. Each segment
     // is its own touch target with the keyboard's tap haptic and press tint; `onTap` gets the tool.
+    // The next-word row calls this on every update, so a pill that is already built keeps its
+    // views (a finger down on a tool keeps its touch and press animation) and only follows the
+    // new appearance and tap handler.
     fun showIdleTools(appearance: KeyboardAppearance, onTap: (IdleTool) -> Unit) {
         setPencilVisible(false)
         romanRow.visibility = GONE
         khmerRowPool.sync(0)
         khmerRow.visibility = GONE
         toolPill.visibility = VISIBLE
+        onToolTap = onTap
+        if (toolButtons.size == IdleToolSpec.tools.size) {
+            if (appearance != toolAppearance) {
+                IdleToolSpec.tools.forEachIndexed { index, tool ->
+                    if (tool == IdleTool.Appearance) {
+                        toolButtons[index].setImageResource(drawableFor(IdleToolSpec.icon(tool, appearance)))
+                    }
+                }
+                toolAppearance = appearance
+            }
+            return
+        }
         toolPill.removeAllViews()
         toolButtons.clear()
         toolDividers.clear()
+        toolAppearance = appearance
         IdleToolSpec.tools.forEachIndexed { index, tool ->
             if (index > 0) {
                 val divider = View(context)
@@ -161,7 +179,7 @@ class PreeditStripView @JvmOverloads constructor(
                 setImageResource(drawableFor(IdleToolSpec.icon(tool, appearance)))
                 contentDescription = context.getString(IdleToolSpec.label(tool))
                 isClickable = true
-                setOnClickListener { onTap(tool) }
+                setOnClickListener { onToolTap(tool) }
                 setOnTouchListener(::tapFeedback)
             }
             toolButtons.add(button)
