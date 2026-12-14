@@ -399,7 +399,7 @@ class KeyboardViewController: UIInputViewController {
         }
     }
 
-    // ◐ appearance, ⚙ settings and ✎ saved words in the idle pill. Task 7 fills in the last two.
+    // ◐ appearance, ⚙ settings and ✎ saved words in the idle pill. ⚙ and ✎ open the KhmerIME app.
     func idleToolTapped(_ tool: IdleTool) {
         switch tool {
         case .appearance:
@@ -408,8 +408,13 @@ class KeyboardViewController: UIInputViewController {
             appearancePreference.set(next)
             applyAppearance(next)
         case .settings, .savedWords:
-            break
+            if let link = AppLink(tool: tool) { openApp(link) }
         }
+    }
+
+    // Opens the KhmerIME app on `link`, through the responder chain (see ResponderChainOpener).
+    func openApp(_ link: AppLink) {
+        ResponderChainOpener.open(link.url, from: self)
     }
 
     // Switches the look in place: the style and backdrop change on the live views, so the keyboard

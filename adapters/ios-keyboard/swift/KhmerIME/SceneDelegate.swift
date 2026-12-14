@@ -17,6 +17,22 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.makeKeyAndVisible()
         self.window = window
         self.nav = nav
+        // Cold launch from the keyboard's ⚙ or ✎.
+        if let url = connectionOptions.urlContexts.first?.url { handle(url) }
+    }
+
+    // The app is already running.
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        if let url = URLContexts.first?.url { handle(url) }
+    }
+
+    // Links land on the Dashboard. While the Welcome or Setup Guide is showing there is no
+    // Dashboard yet, so the link is ignored and the intro flow runs as usual.
+    private func handle(_ url: URL) {
+        guard let link = AppLink(url: url),
+              let dashboard = nav?.viewControllers.first as? DashboardTabController
+        else { return }
+        dashboard.show(link)
     }
 
     // Intro-flow state machine (docs/mobile-app-intro-flow.md):

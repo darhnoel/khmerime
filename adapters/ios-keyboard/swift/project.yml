@@ -116,6 +116,8 @@ targets:
       - path: KhmerIMEKeyboard
         excludes:
           - "**/.gitkeep"
+      # Shared with the app: the keyboard's ⚙ and ✎ build their khmerime:// links from it.
+      - path: KhmerIME/AppLink.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.khmerime.KhmerIME.Keyboard
@@ -161,6 +163,10 @@ targets:
       - path: KhmerIMEKeyboard/Layout/KeyAreaView.swift
       - path: KhmerIMEKeyboard/Layout/HintFit.swift
       - path: KhmerIMEKeyboard/Layout/IdleToolSpec.swift
+      - path: KhmerIMEKeyboard/Layout/AppLink+IdleTool.swift
+      - path: KhmerIMEKeyboard/Controller/ResponderChainOpener.swift
+      # The app's khmerime:// links (compiled into the app, the keyboard and this target).
+      - path: KhmerIME/AppLink.swift
       - path: KhmerIMEKeyboard/Layout/KeyboardLayerVisibility.swift
       - path: KhmerIMEKeyboard/Layout/SwitchKeyVisibility.swift
       - path: KhmerIMEKeyboard/Layout/KeyboardLayoutMetrics.swift
