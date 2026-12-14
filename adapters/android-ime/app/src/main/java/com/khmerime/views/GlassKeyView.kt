@@ -91,7 +91,10 @@ open class GlassKeyView(
 
     // What a hint long-press inserts: the bare mark when the hint is drawn on a dotted circle.
     private val hintInsert: String? get() = key.hintInput ?: key.hint
+    // True once another key's touch-down sent this held key's letter, so its release sends nothing.
+    private var tapSentEarly = false
     private val longPressRunnable = Runnable {
+        pendingHints.release(this)
         longPressFired = true
         val hint = hintInsert
         if (hint != null && onHintLongPress != null) {
@@ -281,14 +284,23 @@ open class GlassKeyView(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                supersedePendingHint()
                 capturePressedBounds(event)
                 slideTracker.down(event.x)
                 performKeyPressHaptic()
                 isHeld = true
                 animator.press()
                 longPressFired = false
+                tapSentEarly = false
                 onPreviewShow?.invoke(this)
                 val hinted = key.hint != null && onHintLongPress != null
+                if (hinted) {
+                    pendingHints.hold(this) {
+                        longPressHandler.removeCallbacks(longPressRunnable)
+                        tapSentEarly = true
+                        onClick()
+                    }
+                }
                 if (hinted || onLongPress != null) {
                     longPressHandler.postDelayed(
                         longPressRunnable,
@@ -299,6 +311,7 @@ open class GlassKeyView(
             }
             MotionEvent.ACTION_UP -> {
                 longPressHandler.removeCallbacks(longPressRunnable)
+                pendingHints.release(this)
                 isHeld = false
                 animator.release()
                 onPreviewHide?.invoke()
@@ -306,7 +319,7 @@ open class GlassKeyView(
                 clearPressedBounds()
                 val slid = endSlide()
                 // A fired long-press or a slide consumes the gesture — no tap on release.
-                if (accepted && !longPressFired && !slid) {
+                if (accepted && !longPressFired && !slid && !tapSentEarly) {
                     onClick()
                 }
                 return true
@@ -319,6 +332,7 @@ open class GlassKeyView(
             }
             MotionEvent.ACTION_CANCEL -> {
                 longPressHandler.removeCallbacks(longPressRunnable)
+                pendingHints.release(this)
                 clearPressedBounds()
                 endSlide()
                 isHeld = false
@@ -330,7 +344,12 @@ open class GlassKeyView(
         return super.onTouchEvent(event)
     }
 
+    // A key that goes down sends the pending hinted key's letter first, so fast typing across
+    // A–M keeps the letters in the order they were pressed (iOS does the same).
+    protected fun supersedePendingHint() = pendingHints.supersede()
+
     private companion object {
+        val pendingHints = PendingHintHold()
         const val LONG_PRESS_MS = 500L // match iOS GlobeKeyButton.longPressDuration
         const val HINT_LONG_PRESS_MS = 350L // a hinted letter key inserts its hint sooner than the globe's picker
         const val HINT_MARGIN_DP = 4f
