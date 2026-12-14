@@ -545,7 +545,7 @@ class KhmerInputMethodService : InputMethodService() {
                 getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
             }
         }
-        // Long-press a hinted top-row key inserts its digit, committing any word in progress first (the first row shows next-word picks now).
+        // Long-press a hinted letter key inserts its hint (a digit or a Khmer mark), committing any word in progress first.
         if (view is GlassKeyView && key.action == KeyboardKeyAction.Insert) {
             view.onHintLongPress = { hint -> handler?.sendLiteralKeycap(hint) }
         }

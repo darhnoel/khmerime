@@ -7,6 +7,7 @@ import com.khmerime.layout.KeyboardLayer
 import com.khmerime.layout.KeyboardLayerSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KeyboardLayerSpecTest {
@@ -171,9 +172,17 @@ class KeyboardLayerSpecTest {
     }
 
     @Test
-    fun secondRow_hasNoHints() {
-        val second = KeyboardLayerSpec.rows(KeyboardLayer.Qwerty)[1]
-        assertEquals(emptyList<String?>(), second.mapNotNull { it.hint })
+    fun khmerMiddleAndBottomRows_carryMarkHints() {
+        val rows = KeyboardLayerSpec.rows(KeyboardLayer.Qwerty)
+        assertEquals(listOf("។", "៕", "៖", "ៈ", "ៗ", "៘", "៚", "៛", "◌៊"), rows[1].map { it.hint })
+        assertEquals(listOf(null, "◌័", "◌៌", "◌៍", "◌៏", "◌៎", "◌៑", "៙", null), rows[2].map { it.hint })
+        assertEquals("៊", rows[1][8].hintInput)
+    }
+
+    @Test
+    fun englishRows_haveNoMarkHints() {
+        val rows = KeyboardLayerSpec.rows(KeyboardLayer.Qwerty, ShiftState.Off)
+        assertTrue((rows[1] + rows[2]).all { it.hint == null })
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.khmerime.views
 
+import com.khmerime.layout.HintFit
 import com.khmerime.layout.KeyboardKey
 import android.content.Context
 import android.graphics.Canvas
@@ -8,12 +9,15 @@ import android.graphics.PorterDuff
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
+import android.os.Bundle
 import android.util.TypedValue
 import androidx.core.content.ContextCompat
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityNodeInfo
+import com.khmerime.R
 
 open class GlassKeyView(
     context: Context,
@@ -38,6 +42,7 @@ open class GlassKeyView(
     private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
 
     private val rect = RectF()
+    private val hintBounds = Rect()
     private val visualInset = (2 * resources.displayMetrics.density).toInt()
     private val cornerRadius get() = GlassColorSpec.keyCornerRadius((height - visualInset * 2).coerceAtLeast(0).toFloat())
 
@@ -85,7 +90,7 @@ open class GlassKeyView(
     private var longPressFired = false
     private val longPressRunnable = Runnable {
         longPressFired = true
-        val hint = key.hint
+        val hint = key.hintInput ?: key.hint
         if (hint != null && onHintLongPress != null) {
             onPreviewShow?.invoke(this)
             onHintLongPress?.invoke(hint)
@@ -128,6 +133,26 @@ open class GlassKeyView(
         keyBeforeSlide?.let { relabel(it, isActive) }
         keyBeforeSlide = null
         return wasSliding
+    }
+
+    // TalkBack cannot long-press at the hint's 350 ms, so a key with a hint label
+    // offers the same insert as a custom accessibility action.
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        val label = key.hintLabel
+        if (label != null && onHintLongPress != null) {
+            info.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.key_hint_action, label))
+        }
+    }
+
+    override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
+        val hint = key.hintInput ?: key.hint
+        val callback = onHintLongPress
+        if (action == R.id.key_hint_action && hint != null && callback != null) {
+            callback(hint)
+            return true
+        }
+        return super.performAccessibilityAction(action, arguments)
     }
 
     // While a hint long-press is active the preview shows the hint, else the label.
@@ -207,13 +232,23 @@ open class GlassKeyView(
         canvas.restoreToCount(save)
     }
 
-    // Small muted glyph in the key's top-right corner.
+    // Small muted glyph in the key's top-right corner. It keeps the standard hint
+    // size when it fits the hint box and shrinks until it does, so it never crosses
+    // the key's edge.
     private fun drawHint(canvas: Canvas, hint: String, dark: Boolean) {
         hintPaint.color = GlassColorSpec.keyHintTextColor(dark)
-        hintPaint.textSize = TypedValue.applyDimension(
+        val baseSize = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_SP, GlassColorSpec.keyHintSizeSp(), resources.displayMetrics,
         )
+        hintPaint.textSize = baseSize
+        hintPaint.getTextBounds(hint, 0, hint.length, hintBounds)
+        val glyphWidth = maxOf(hintBounds.width().toFloat(), hintPaint.measureText(hint))
         val margin = HINT_MARGIN_DP * density
+        val (boxWidth, boxHeight) = HintFit.box(
+            keyWidth = width - visualInset * 2 - margin * 2,
+            keyHeight = height - visualInset * 2 - margin * 2,
+        )
+        hintPaint.textSize = baseSize * HintFit.scale(glyphWidth, hintBounds.height().toFloat(), boxWidth, boxHeight)
         canvas.drawText(
             hint,
             width - visualInset - margin,
