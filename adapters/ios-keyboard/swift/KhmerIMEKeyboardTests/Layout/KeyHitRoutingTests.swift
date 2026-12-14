@@ -77,6 +77,72 @@ final class KeyAreaViewTests: XCTestCase {
         XCTAssertEqual(label(at: CGPoint(x: 195, y: 59)), "G")
     }
 
+    private var area: KeyAreaView { layer as! KeyAreaView }
+
+    private func button(titled title: String) -> GlassKeyButton {
+        layer.allDescendants(ofType: GlassKeyButton.self).first { $0.title(for: .normal) == title }!
+    }
+
+    private func smartKeyPoint(xFraction: CGFloat = 0.5, yFraction: CGFloat) -> CGPoint {
+        let smart = button(titled: "✦")
+        let frame = smart.convert(smart.bounds, to: layer)
+        return CGPoint(x: frame.minX + frame.width * xFraction, y: frame.minY + frame.height * yFraction)
+    }
+
+    func test_whileComposing_topHalfOfSmartKey_typesA() {
+        area.setSmartKey(composing: true, state: .qwerty)
+        let point = smartKeyPoint(yFraction: 0.2)
+        XCTAssertEqual(label(at: point), "A")
+        let a = button(titled: "A")
+        XCTAssertTrue(a.point(inside: layer.convert(point, to: a), with: nil), "touchUpInside must fire on A")
+    }
+
+    func test_whileComposing_bottomHalfOfSmartKey_typesZ() {
+        area.setSmartKey(composing: true, state: .qwerty)
+        let point = smartKeyPoint(yFraction: 0.8)
+        XCTAssertEqual(label(at: point), "Z")
+        let z = button(titled: "Z")
+        XCTAssertTrue(z.point(inside: layer.convert(point, to: z), with: nil), "touchUpInside must fire on Z")
+    }
+
+    func test_whileComposing_gapBetweenSmartKeyAndZ_typesZ() {
+        area.setSmartKey(composing: true, state: .qwerty)
+        let smart = button(titled: "✦").convert(button(titled: "✦").bounds, to: layer)
+        let z = button(titled: "Z").convert(button(titled: "Z").bounds, to: layer)
+        XCTAssertEqual(label(at: CGPoint(x: (smart.maxX + z.minX) / 2, y: smart.minY + smart.height * 0.2)), "Z")
+    }
+
+    func test_whileComposing_smartKeyNeverFires() {
+        area.setSmartKey(composing: true, state: .qwerty)
+        for yFraction in stride(from: CGFloat(0.05), to: 1, by: 0.1) {
+            XCTAssertNotEqual(label(at: smartKeyPoint(yFraction: yFraction)), "✦")
+        }
+    }
+
+    func test_idle_smartKeyFiresAcrossItsWholeArea() {
+        area.setSmartKey(composing: false, state: .qwerty)
+        for yFraction in [CGFloat(0.1), 0.4, 0.6, 0.9] {
+            XCTAssertEqual(label(at: smartKeyPoint(yFraction: yFraction)), "✦")
+        }
+    }
+
+    func test_charPick_smartKeyStaysActive() {
+        area.setSmartKey(composing: true, state: .charPick)
+        for yFraction in [CGFloat(0.1), 0.4, 0.6, 0.9] {
+            XCTAssertEqual(label(at: smartKeyPoint(yFraction: yFraction)), "✦")
+        }
+        XCTAssertFalse(button(titled: "✦").isResting)
+    }
+
+    func test_smartKeyDims_whenAWordStartsAndLightsWhenItEnds() {
+        let smart = button(titled: "✦")
+        XCTAssertFalse(smart.isResting)
+        area.setSmartKey(composing: true, state: .qwerty)
+        XCTAssertTrue(smart.isResting)
+        area.setSmartKey(composing: false, state: .qwerty)
+        XCTAssertFalse(smart.isResting)
+    }
+
     // UIControl decides touchUpInside with the key's own point(inside:), so a key
     // that receives a gap touch must also accept it, or 123 / space / ⏎ would drop it.
     func test_routedKey_acceptsTheTouchItself() {

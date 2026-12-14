@@ -58,7 +58,6 @@ enum KeyboardResourceTeardown {
         }
 
         if let root = view as? KeyboardRootView {
-            root.onForgetRequest = nil
             root.onSavedForgetRequest = nil
         }
 
@@ -70,11 +69,13 @@ enum KeyboardResourceTeardown {
 
         if let surface = view as? CandidateSurfaceView {
             surface.onSavedWordLongPress = nil
+            surface.onIdleRowLongPressed = nil
         }
 
         if let candidateRow = view as? CandidateRowView {
             candidateRow.onCandidateSelected = nil
             candidateRow.onSavedWordLongPress = nil
+            candidateRow.onIdleRowLongPressed = nil
         }
 
         if let wheel = view as? PhraseWheelView {

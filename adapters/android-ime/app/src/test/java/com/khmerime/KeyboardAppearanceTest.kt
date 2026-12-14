@@ -1,6 +1,7 @@
 package com.khmerime
 
 import com.khmerime.input.KeyboardAppearance
+import com.khmerime.input.next
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -31,5 +32,12 @@ class KeyboardAppearanceTest {
     fun lightAndDarkIgnoreThePhone() {
         assertFalse(KeyboardAppearance.Light.isDark(systemDark = true))
         assertTrue(KeyboardAppearance.Dark.isDark(systemDark = false))
+    }
+
+    @Test
+    fun next_cyclesSystemLightDark() {
+        assertEquals(KeyboardAppearance.Light, KeyboardAppearance.System.next())
+        assertEquals(KeyboardAppearance.Dark, KeyboardAppearance.Light.next())
+        assertEquals(KeyboardAppearance.System, KeyboardAppearance.Dark.next())
     }
 }

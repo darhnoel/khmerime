@@ -25,9 +25,23 @@ enum KeyHitRouting {
 /// The container of one key layer (QWERTY, 123, #+=).
 final class KeyAreaView: UIView {
 
+    // A word is being typed in Khmer mode: the ✦ key rests (dimmed) and its area types A and Z.
+    private var smartKeyComposing = false
+    private var smartKeyState: KeyboardState = .qwerty
+
+    func setSmartKey(composing: Bool, state: KeyboardState) {
+        smartKeyComposing = composing
+        smartKeyState = state
+        smartKey?.isResting = composing && state == .qwerty
+    }
+
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
-        if hit == nil || hit is GlassKeyButton || hit?.superview is GlassKeyButton { return hit }
+        if let key = (hit as? GlassKeyButton) ?? (hit?.superview as? GlassKeyButton) {
+            let routed = smartKeyRouted(key, at: point)
+            return routed === key ? hit : routed
+        }
+        if hit == nil { return hit }
         // The touch fell between keys: hand it to the nearest one.
         return nearestKey(to: point) ?? hit
     }
@@ -36,7 +50,27 @@ final class KeyAreaView: UIView {
     func nearestKey(to point: CGPoint) -> GlassKeyButton? {
         let keys = allDescendants(ofType: GlassKeyButton.self).filter { isShown($0) }
         let frames = keys.map { $0.convert($0.bounds, to: self) }
-        return KeyHitRouting.nearestIndex(to: point, in: frames).map { keys[$0] }
+        guard let nearest = KeyHitRouting.nearestIndex(to: point, in: frames).map({ keys[$0] }) else { return nil }
+        return smartKeyRouted(nearest, at: point)
+    }
+
+    private var smartKey: GlassKeyButton? {
+        allDescendants(tag: SmartKeyTags.shiftSlot)
+            .compactMap { $0 as? GlassKeyButton }
+            .first { $0.title(for: .normal) == "✦" }
+    }
+
+    // While a word is typed the ✦ key's area belongs to A (top half) or Z (bottom half).
+    private func smartKeyRouted(_ key: GlassKeyButton, at point: CGPoint) -> GlassKeyButton {
+        guard smartKeyComposing, key === smartKey else { return key }
+        let frame = key.convert(key.bounds, to: self)
+        let target = SmartKeyTouchRule.target(
+            composing: smartKeyComposing, keyboardState: smartKeyState, point: point, in: frame
+        )
+        guard case .letter(let letter) = target else { return key }
+        return allDescendants(tag: SmartKeyTags.letter)
+            .compactMap { $0 as? GlassKeyButton }
+            .first { isShown($0) && $0.title(for: .normal)?.lowercased() == letter } ?? key
     }
 
     private func isShown(_ view: UIView) -> Bool {

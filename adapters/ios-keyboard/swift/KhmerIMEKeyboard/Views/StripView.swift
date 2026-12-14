@@ -10,18 +10,10 @@ final class StripView: UIView, KeyboardStripDisplaying {
     let spellButton = UIButton(type: .system)
     private let segmentPool = StripLabelPool()
     private var tappableSegmentLabels: [UILabel] = []
-    private var quickAccessItems: [QuickAccessItem] = []
-    private var onQuickAccessSelected: ((QuickAccessItem) -> Void)?
 
-    // The next-word row: chips sized to their words in a row that scrolls sideways. Shown in
-    // place of the Khmer row while the idle words are up.
-    let idleWordScroll = UIScrollView()
-    private let idleWordContent = UIView()
-    private let idleWordRow = UIStackView()
-    private var idleWordPool: [WordChipLabel] = []
-    private var idleWords: [IosNextWordItem] = []
-    private var onIdleWordTap: ((String) -> Void)?
-    private var onIdleWordLongPress: ((IosNextWordItem, CGRect) -> Void)?
+    // The idle tools: one pill of three icon segments, shown in place of the Khmer row while the
+    // keyboard is idle. Built once; a later showIdleTools updates it in place.
+    let idleToolPill = IdleToolPillView()
 
     var onKhmerRowTapped: (() -> Void)?
     var onKhmerRowLongPressed: (() -> Void)?
@@ -30,9 +22,6 @@ final class StripView: UIView, KeyboardStripDisplaying {
 
     // Width kept clear at both ends for ✎, so the word stays centred.
     static let spellButtonWidth: CGFloat = 44
-    // Room either side of a next-word chip's word, and between chips (Android parity).
-    static let wordChipPadding: CGFloat = 14
-    static let wordChipGap: CGFloat = 6
 
     // Pure hit-test: which label (if any) contains `point`. A single tap
     // recognizer on the whole row delegates to this instead of racing two
@@ -51,12 +40,8 @@ final class StripView: UIView, KeyboardStripDisplaying {
     // MARK: - Public API
 
     func render(_ state: IosRenderState, romanBuffer: String, cursor: Int? = nil) {
-        hideIdleWords()
+        hideIdleTools()
         romanRow.isHidden = false
-        quickAccessItems = []
-        onQuickAccessSelected = nil
-        segmentPool.setQuickAccessFeedbackEnabled(false, for: [])
-        khmerRow.distribution = .equalSpacing
         romanRow.attributedText = StripPresentationSpec.romanRowAttributed(
             text: StripPresentationSpec.romanRowText(state: state, romanBuffer: romanBuffer),
             caretOffset: StripPresentationSpec.romanRowCaretOffset(state: state, romanBuffer: romanBuffer, cursor: cursor),
@@ -67,78 +52,27 @@ final class StripView: UIView, KeyboardStripDisplaying {
         spellButton.isHidden = romanBuffer.isEmpty && state.preedit.isEmpty
     }
 
-    func showQuickAccess(_ items: [QuickAccessItem], onSelected: @escaping (QuickAccessItem) -> Void) {
-        hideIdleWords()
-        spellButton.isHidden = true
-        romanRow.isHidden = true
-        quickAccessItems = items
-        onQuickAccessSelected = onSelected
-        khmerRow.distribution = .fillEqually
-        let visible = segmentPool.sync(count: items.count, in: khmerRow)
-        for (index, label) in visible.enumerated() {
-            let item = items[index]
-            label.attributedText = nil
-            label.text = item.displayText
-            label.font = .systemFont(ofSize: 20, weight: .regular)
-            label.textColor = .label
-            label.textAlignment = .center
-            label.accessibilityLabel = item.accessibilityLabel ?? item.displayText
-        }
-        tappableSegmentLabels = visible
-        segmentPool.setQuickAccessFeedbackEnabled(true, for: visible)
-    }
-
-    // The next-word row: one chip per word, each as wide as its word, in a row that scrolls
-    // sideways and starts at its first word. A tap sends the word; a long-press on a learned
-    // word sends the item and the chip's frame in this strip's space. A long-press elsewhere on
-    // the row keeps the CharPick toggle.
-    func showIdleWords(
-        _ items: [IosNextWordItem],
-        onTap: @escaping (String) -> Void,
-        onLongPress: @escaping (IosNextWordItem, CGRect) -> Void
-    ) {
+    // The idle tools: one centred pill of three icon segments (◐ ⚙ ✎). While the pill is already
+    // up this updates the appearance icon, the active segment and the callback in place and keeps
+    // the buttons, so a touch that is mid-press survives a next-word update.
+    func showIdleTools(appearance: KeyboardAppearance, active: IdleTool?, onTap: @escaping (IdleTool) -> Void) {
         spellButton.isHidden = true
         romanRow.isHidden = true
         khmerRow.isHidden = true
-        quickAccessItems = []
-        onQuickAccessSelected = nil
-        segmentPool.setQuickAccessFeedbackEnabled(false, for: [])
         segmentPool.sync(count: 0, in: khmerRow)
         tappableSegmentLabels = []
-
-        idleWords = items
-        onIdleWordTap = onTap
-        onIdleWordLongPress = onLongPress
-        while idleWordPool.count < items.count {
-            let chip = WordChipLabel()
-            idleWordRow.addArrangedSubview(chip)
-            idleWordPool.append(chip)
-        }
-        for (index, chip) in idleWordPool.enumerated() {
-            guard index < items.count else {
-                chip.isHidden = true
-                continue
-            }
-            chip.isHidden = false
-            chip.text = items[index].text
-            chip.accessibilityLabel = items[index].text
-        }
-        idleWordScroll.isHidden = false
-        idleWordScroll.contentOffset = .zero
+        idleToolPill.update(appearance: appearance, active: active, onTap: onTap)
+        idleToolPill.isHidden = false
     }
 
-    // The visible next-word chips, in row order.
-    var idleWordChips: [UILabel] {
-        Array(idleWordPool.prefix(idleWords.count))
-    }
+    var idleToolButtons: [UIButton] { idleToolPill.buttons }
+    var idleToolDividers: [UIView] { idleToolPill.dividers }
+    var idleToolSymbolNames: [String] { idleToolPill.symbolNames }
 
     func clear() {
-        hideIdleWords()
+        hideIdleTools()
         spellButton.isHidden = true
         romanRow.isHidden = false
-        quickAccessItems = []
-        onQuickAccessSelected = nil
-        segmentPool.setQuickAccessFeedbackEnabled(false, for: [])
         romanRow.attributedText = nil
         romanRow.text = ""
         segmentPool.sync(count: 0, in: khmerRow)
@@ -171,6 +105,10 @@ final class StripView: UIView, KeyboardStripDisplaying {
         spellButton.addTarget(self, action: #selector(spellTapped), for: .touchUpInside)
         addSubview(spellButton)
 
+        idleToolPill.isHidden = true
+        idleToolPill.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(idleToolPill)
+
         let separator = UIView()
         separator.backgroundColor = UIColor.separator
         separator.translatesAutoresizingMaskIntoConstraints = false
@@ -197,110 +135,24 @@ final class StripView: UIView, KeyboardStripDisplaying {
             spellButton.bottomAnchor.constraint(equalTo: bottomAnchor),
             spellButton.widthAnchor.constraint(equalToConstant: Self.spellButtonWidth),
 
+            // Centred in the strip above its bottom hairline.
+            idleToolPill.centerXAnchor.constraint(equalTo: centerXAnchor),
+            idleToolPill.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -0.25),
+
             separator.leadingAnchor.constraint(equalTo: leadingAnchor),
             separator.trailingAnchor.constraint(equalTo: trailingAnchor),
             separator.bottomAnchor.constraint(equalTo: bottomAnchor),
             separator.heightAnchor.constraint(equalToConstant: 0.5),
         ])
 
-        setupIdleWordRow()
         addKhmerRowTapGesture()
     }
 
-    private func setupIdleWordRow() {
-        idleWordScroll.showsHorizontalScrollIndicator = false
-        idleWordScroll.showsVerticalScrollIndicator = false
-        idleWordScroll.bounces = false
-        idleWordScroll.alwaysBounceVertical = false
-        idleWordScroll.isHidden = true
-        idleWordScroll.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(idleWordScroll)
-
-        idleWordContent.translatesAutoresizingMaskIntoConstraints = false
-        idleWordScroll.addSubview(idleWordContent)
-
-        idleWordRow.axis = .horizontal
-        idleWordRow.spacing = Self.wordChipGap
-        idleWordRow.alignment = .fill
-        idleWordRow.distribution = .fill
-        idleWordRow.translatesAutoresizingMaskIntoConstraints = false
-        idleWordContent.addSubview(idleWordRow)
-
-        // The content is as wide as the chips, and at least as wide as the strip, so a short
-        // row sits centred and a long one scrolls.
-        let content = idleWordScroll.contentLayoutGuide
-        let frame = idleWordScroll.frameLayoutGuide
-        let fitWidth = idleWordContent.widthAnchor.constraint(equalToConstant: 0)
-        fitWidth.priority = .fittingSizeLevel
-        NSLayoutConstraint.activate([
-            idleWordScroll.topAnchor.constraint(equalTo: topAnchor),
-            idleWordScroll.leadingAnchor.constraint(equalTo: leadingAnchor),
-            idleWordScroll.trailingAnchor.constraint(equalTo: trailingAnchor),
-            idleWordScroll.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -0.5),
-
-            idleWordContent.topAnchor.constraint(equalTo: content.topAnchor),
-            idleWordContent.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-            idleWordContent.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            idleWordContent.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            idleWordContent.heightAnchor.constraint(equalTo: frame.heightAnchor),
-            idleWordContent.widthAnchor.constraint(greaterThanOrEqualTo: frame.widthAnchor),
-            fitWidth,
-
-            idleWordRow.topAnchor.constraint(equalTo: idleWordContent.topAnchor),
-            idleWordRow.bottomAnchor.constraint(equalTo: idleWordContent.bottomAnchor),
-            idleWordRow.centerXAnchor.constraint(equalTo: idleWordContent.centerXAnchor),
-            idleWordRow.leadingAnchor.constraint(greaterThanOrEqualTo: idleWordContent.leadingAnchor, constant: 4),
-            idleWordRow.trailingAnchor.constraint(lessThanOrEqualTo: idleWordContent.trailingAnchor, constant: -4),
-        ])
-
-        // A drag scrolls the row: the tap and the long-press both fail once the finger moves.
-        let tap = UITapGestureRecognizer(target: self, action: #selector(idleWordTapGesture(_:)))
-        idleWordScroll.addGestureRecognizer(tap)
-        let longPress = UILongPressGestureRecognizer(target: self, action: #selector(idleWordLongPressGesture(_:)))
-        longPress.minimumPressDuration = 0.4
-        idleWordScroll.addGestureRecognizer(longPress)
-    }
-
-    // Every composing render passes here, so a row that is already hidden costs nothing.
-    private func hideIdleWords() {
-        guard !idleWordScroll.isHidden else { return }
-        idleWordScroll.isHidden = true
+    // Every composing render passes here, so a pill that is already hidden costs nothing.
+    private func hideIdleTools() {
+        guard !idleToolPill.isHidden else { return }
+        idleToolPill.isHidden = true
         khmerRow.isHidden = false
-        idleWords = []
-        onIdleWordTap = nil
-        onIdleWordLongPress = nil
-        idleWordPool.forEach { $0.isHidden = true }
-    }
-
-    // MARK: - Next-word row taps
-
-    // The chip under `point` (in this strip's space), if any.
-    private func idleWordIndex(at point: CGPoint) -> Int? {
-        let frames = idleWordChips.map { $0.convert($0.bounds, to: self) }
-        return Self.segmentIndex(at: point, labelFrames: frames)
-    }
-
-    func idleWordTapped(at point: CGPoint) {
-        guard let index = idleWordIndex(at: point) else { return }
-        onIdleWordTap?(idleWords[index].text)
-    }
-
-    func idleWordLongPressed(at point: CGPoint) {
-        if let index = idleWordIndex(at: point), idleWords[index].learned {
-            let chip = idleWordChips[index]
-            onIdleWordLongPress?(idleWords[index], chip.convert(chip.bounds, to: self))
-        } else {
-            onKhmerRowLongPressed?()
-        }
-    }
-
-    @objc private func idleWordTapGesture(_ gr: UITapGestureRecognizer) {
-        idleWordTapped(at: gr.location(in: self))
-    }
-
-    @objc private func idleWordLongPressGesture(_ gr: UILongPressGestureRecognizer) {
-        guard gr.state == .began else { return }
-        idleWordLongPressed(at: gr.location(in: self))
     }
 
     // MARK: - Khmer row chips
@@ -407,15 +259,9 @@ final class StripView: UIView, KeyboardStripDisplaying {
         let point = gr.location(in: khmerRow)
         let frames = tappableSegmentLabels.map { $0.frame }
         if let index = StripView.segmentIndex(at: point, labelFrames: frames) {
-            if quickAccessItems.indices.contains(index) {
-                onQuickAccessSelected?(quickAccessItems[index])
-            } else {
-                onSegmentFocused?(index)
-            }
-        } else if quickAccessItems.isEmpty {
-            onKhmerRowTapped?()
+            onSegmentFocused?(index)
         } else {
-            return
+            onKhmerRowTapped?()
         }
     }
 
@@ -429,53 +275,139 @@ final class StripView: UIView, KeyboardStripDisplaying {
     }
 }
 
-// A next-word chip: the word alone, as wide as the word plus padding, never truncated. A touch
-// on it clicks and dims it briefly; the scroll view holds touches back while a drag may start,
-// so a drag gives no feedback.
-private final class WordChipLabel: UILabel {
-    private static let haptic = UIImpactFeedbackGenerator(style: .light)
-    private static let minimumWidth: CGFloat = 48
+// The pill on row 1 of the idle Khmer keyboard: the key glass and border, a radius of half its
+// height, and three icon segments split by thin dividers. Each segment is its own touch target.
+final class IdleToolPillView: UIView {
+
+    static let height: CGFloat = 44
+    static let segmentWidth: CGFloat = 52
+    private static let dividerHeight: CGFloat = 20
+
+    private let blurView = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
+    private let stack = UIStackView()
+    private(set) var buttons: [IdleToolButton] = []
+    private(set) var dividers: [UIView] = []
+    private var onTap: ((IdleTool) -> Void)?
+
+    var symbolNames: [String] { buttons.map(\.symbolName) }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        font = .systemFont(ofSize: 20, weight: .regular)
-        textColor = .label
-        textAlignment = .center
-        numberOfLines = 1
-        lineBreakMode = .byClipping
-        isUserInteractionEnabled = true
-        isAccessibilityElement = true
-        accessibilityTraits = .button
-        setContentCompressionResistancePriority(.required, for: .horizontal)
-        setContentHuggingPriority(.required, for: .horizontal)
+        layer.borderWidth = 1
+        clipsToBounds = true
+        blurView.isUserInteractionEnabled = false
+        blurView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(blurView)
+
+        stack.axis = .horizontal
+        stack.alignment = .center
+        stack.distribution = .fill
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+
+        for (index, tool) in IdleToolSpec.tools.enumerated() {
+            if index > 0 {
+                let divider = UIView()
+                divider.translatesAutoresizingMaskIntoConstraints = false
+                divider.widthAnchor.constraint(equalToConstant: 1 / UIScreen.main.scale).isActive = true
+                divider.heightAnchor.constraint(equalToConstant: Self.dividerHeight).isActive = true
+                dividers.append(divider)
+                stack.addArrangedSubview(divider)
+            }
+            let button = IdleToolButton(tool: tool)
+            button.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                button.widthAnchor.constraint(equalToConstant: Self.segmentWidth),
+                button.heightAnchor.constraint(equalToConstant: Self.height),
+            ])
+            button.addAction(UIAction { [weak self] _ in self?.onTap?(tool) }, for: .touchUpInside)
+            buttons.append(button)
+            stack.addArrangedSubview(button)
+        }
+
+        NSLayoutConstraint.activate([
+            blurView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            blurView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            blurView.topAnchor.constraint(equalTo: topAnchor),
+            blurView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            stack.topAnchor.constraint(equalTo: topAnchor),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+        updateColors()
     }
 
     required init?(coder: NSCoder) { fatalError("use init(frame:)") }
 
-    override var intrinsicContentSize: CGSize {
-        let size = super.intrinsicContentSize
-        return CGSize(width: max(size.width + 2 * StripView.wordChipPadding, Self.minimumWidth), height: size.height)
+    // Swaps the appearance icon, the active segment and the callback. The buttons stay.
+    func update(appearance: KeyboardAppearance, active: IdleTool?, onTap: @escaping (IdleTool) -> Void) {
+        self.onTap = onTap
+        for button in buttons {
+            button.setSymbol(IdleToolSpec.symbolName(button.tool, appearance: appearance))
+            button.isSelected = button.tool == active
+        }
+        updateColors()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        layer.cornerRadius = bounds.height / 2
+        updateColors()
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        updateColors()
+    }
+
+    private func updateColors() {
+        let isDark = traitCollection.userInterfaceStyle == .dark
+        layer.borderColor = GlassColorSpec.borderColor(isDark: isDark).cgColor
+        let divider = GlassColorSpec.borderColor(isDark: isDark)
+        dividers.forEach { $0.backgroundColor = divider }
+        buttons.forEach { $0.backgroundColor = $0.isSelected ? GlassColorSpec.selectedCandidateBackground(isDark: isDark) : .clear }
+    }
+}
+
+// One segment of the pill: an SF Symbol. A touch on it gives the next-word chip's press feedback.
+final class IdleToolButton: UIButton {
+    private static let symbolConfiguration = UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)
+
+    let tool: IdleTool
+    private(set) var symbolName = ""
+
+    init(tool: IdleTool) {
+        self.tool = tool
+        super.init(frame: .zero)
+        tintColor = .label
+        // The press dim comes from ChipPressFeedback alone, as on a word chip; UIKit's own image
+        // highlight would darken the symbol a second time.
+        adjustsImageWhenHighlighted = false
+        accessibilityLabel = IdleToolSpec.accessibilityLabel(tool)
+        accessibilityTraits = .button
+    }
+
+    required init?(coder: NSCoder) { fatalError("use init(tool:)") }
+
+    func setSymbol(_ name: String) {
+        guard name != symbolName else { return }
+        symbolName = name
+        setImage(UIImage(systemName: name, withConfiguration: Self.symbolConfiguration), for: .normal)
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        UIDevice.current.playInputClick()
-        Self.haptic.impactOccurred(intensity: 0.5)
-        Self.haptic.prepare()
-        UIView.animate(withDuration: 0.08) { self.alpha = 0.65 }
+        ChipPressFeedback.began(self)
         super.touchesBegan(touches, with: event)
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        restore()
+        ChipPressFeedback.ended(self)
         super.touchesEnded(touches, with: event)
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        restore()
+        ChipPressFeedback.ended(self)
         super.touchesCancelled(touches, with: event)
-    }
-
-    private func restore() {
-        UIView.animate(withDuration: 0.22) { self.alpha = 1 }
     }
 }

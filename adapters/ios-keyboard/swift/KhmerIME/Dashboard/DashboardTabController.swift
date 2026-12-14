@@ -5,9 +5,23 @@ import UIKit
 // in Silk Veil (ink bar, amber selection).
 final class DashboardTabController: UITabBarController {
 
+    // Shows where `link` points: the Settings tab, with the saved words list on top for ✎. The
+    // stack is cleared first, so opening the same link again never stacks screens.
+    func show(_ link: AppLink) {
+        let route = link.route
+        presentedViewController?.dismiss(animated: false)
+        navigationController?.popToRootViewController(animated: false)
+        selectedIndex = route.tab.rawValue
+        guard route.pushesSavedWords else { return }
+        // The back button shows the arrow only (the dashboard has no title to show).
+        navigationItem.backButtonDisplayMode = .minimal
+        navigationController?.pushViewController(SavedWordsViewController(), animated: true)
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = Brand.ink
+        // The order is DashboardTab's.
         viewControllers = [
             tab(SettingsViewController(), title: String(localized: "dashboard.tab.settings"), symbol: "gearshape"),
             tab(TipsViewController(), title: String(localized: "dashboard.tab.tips"), symbol: "lightbulb"),

@@ -6,13 +6,11 @@ import com.google.gson.annotations.SerializedName
 // NextWordRow
 // ===========
 // The next-word row the Rust session builds, parsed from its JSON:
-// `{"kind":"start"|"next"|"digits","items":[{"text":"…","learned":true}]}`. `items` is empty
-// exactly when the kind is Digits.
+// `{"kind":"start"|"next","items":[{"text":"…","learned":true}]}`. Start is the starter row.
 
 enum class NextWordKind {
     @SerializedName("start") Start,
     @SerializedName("next") Next,
-    @SerializedName("digits") Digits,
 }
 
 // One word in the row. `learned` is true when it comes from the person's own pairs.
@@ -22,7 +20,7 @@ data class NextWordItem(
 )
 
 data class NextWordRow(
-    val kind: NextWordKind = NextWordKind.Digits,
+    val kind: NextWordKind = NextWordKind.Start,
     val items: List<NextWordItem> = emptyList(),
 ) {
     companion object {

@@ -79,6 +79,9 @@ targets:
       # The spelling keyboard, reused by the saved-words list to edit a word's Khmer.
       - path: KhmerIMEKeyboard/Input/SpellCopy.swift
       - path: KhmerIMEKeyboard/Layout/KeyAreaView.swift
+      - path: KhmerIMEKeyboard/Layout/SmartKeyTouchRule.swift
+      - path: KhmerIMEKeyboard/Input/KeyboardState.swift
+      - path: KhmerIMEKeyboard/Layout/HintFit.swift
       - path: KhmerIMEKeyboard/Layout/UIView+Descendants.swift
       - path: KhmerIMEKeyboard/Layout/KeyboardLayoutMetrics.swift
       - path: KhmerIMEKeyboard/Layout/SpellKeyRowSpec.swift
@@ -115,6 +118,8 @@ targets:
       - path: KhmerIMEKeyboard
         excludes:
           - "**/.gitkeep"
+      # Shared with the app: the keyboard's ⚙ and ✎ build their khmerime:// links from it.
+      - path: KhmerIME/AppLink.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.khmerime.KhmerIME.Keyboard
@@ -152,10 +157,19 @@ targets:
       - path: KhmerIMEKeyboard/Input/SpellCopy.swift
       - path: KhmerIMEKeyboard/Input/TextProxy.swift
       - path: KhmerIMEKeyboard/Controller/KeyboardResourceTeardown.swift
+      - path: KhmerIMEKeyboard/Controller/KeyboardViewController.swift
+      - path: KhmerIMEKeyboard/Input/AiModelArming.swift
       - path: KhmerIMEKeyboard/Layout/KeyboardChrome.swift
       - path: KhmerIMEKeyboard/Layout/KeyboardHostLayout.swift
       - path: KhmerIMEKeyboard/Layout/KeyboardLayerFactory.swift
       - path: KhmerIMEKeyboard/Layout/KeyAreaView.swift
+      - path: KhmerIMEKeyboard/Layout/SmartKeyTouchRule.swift
+      - path: KhmerIMEKeyboard/Layout/HintFit.swift
+      - path: KhmerIMEKeyboard/Layout/IdleToolSpec.swift
+      - path: KhmerIMEKeyboard/Layout/AppLink+IdleTool.swift
+      - path: KhmerIMEKeyboard/Controller/ResponderChainOpener.swift
+      # The app's khmerime:// links (compiled into the app, the keyboard and this target).
+      - path: KhmerIME/AppLink.swift
       - path: KhmerIMEKeyboard/Layout/KeyboardLayerVisibility.swift
       - path: KhmerIMEKeyboard/Layout/SwitchKeyVisibility.swift
       - path: KhmerIMEKeyboard/Layout/KeyboardLayoutMetrics.swift
@@ -167,6 +181,7 @@ targets:
       - path: KhmerIMEKeyboard/Views/CandidateRowLayout.swift
       - path: KhmerIMEKeyboard/Views/CandidateRowView.swift
       - path: KhmerIMEKeyboard/Views/CandidateMarker.swift
+      - path: KhmerIMEKeyboard/Views/ChipPressFeedback.swift
       - path: KhmerIMEKeyboard/Views/CandidateSurfaceView.swift
       - path: KhmerIMEKeyboard/Views/ForgetCardView.swift
       - path: KhmerIMEKeyboard/Views/PhraseWheelLayout.swift

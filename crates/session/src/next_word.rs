@@ -36,8 +36,6 @@ pub enum NextWordRowKind {
     Start,
     /// Words that follow the previous word.
     Next,
-    /// No words: the row shows digits.
-    Digits,
 }
 
 /// One word in a next-word row. `learned` is true when it comes from the person's own pairs.
@@ -47,7 +45,7 @@ pub struct NextWordItem {
     pub learned: bool,
 }
 
-/// A next-word row. `items` is empty exactly when `kind` is [`NextWordRowKind::Digits`].
+/// A next-word row: the words that follow the previous word, or the ways to start a sentence.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NextWordRow {
     pub kind: NextWordRowKind,
@@ -61,15 +59,6 @@ pub struct ForgottenPair {
     pub previous: String,
     pub word: String,
     pub count: u32,
-}
-
-impl NextWordRow {
-    fn digits() -> Self {
-        Self {
-            kind: NextWordRowKind::Digits,
-            items: Vec::new(),
-        }
-    }
 }
 
 impl ImeSession {
@@ -151,24 +140,33 @@ impl ImeSession {
         self.learning_enabled
     }
 
-    /// The next-word row for the stored context.
+    /// The next-word row for the stored context. A cleared context or a previous word with no
+    /// predictions gives the starter row.
     pub fn next_word_row(&self) -> NextWordRow {
+        self.row_and_previous().0
+    }
+
+    /// The next-word row and the previous word whose learned pairs it shows: the stored context,
+    /// or `<s>` when the row is the starter row.
+    fn row_and_previous(&self) -> (NextWordRow, String) {
         match self.next_word_context.as_deref() {
-            None => NextWordRow::digits(),
-            Some(SENTENCE_START) => {
-                let builtin = WAYS_TO_START.iter().map(|word| (*word).to_owned());
-                self.build_row(NextWordRowKind::Start, SENTENCE_START, builtin)
-            }
+            None | Some(SENTENCE_START) => (self.starter_row(), SENTENCE_START.to_owned()),
             Some(previous) => {
                 let builtin = self.transliterator.next_word_predictions(previous);
                 let row = self.build_row(NextWordRowKind::Next, previous, builtin);
                 if row.items.is_empty() {
-                    NextWordRow::digits()
+                    (self.starter_row(), SENTENCE_START.to_owned())
                 } else {
-                    row
+                    (row, previous.to_owned())
                 }
             }
         }
+    }
+
+    /// The ways to start a sentence plus the person's learned openers.
+    fn starter_row(&self) -> NextWordRow {
+        let builtin = WAYS_TO_START.iter().map(|word| (*word).to_owned());
+        self.build_row(NextWordRowKind::Start, SENTENCE_START, builtin)
     }
 
     /// Resolve the context from the text before the caret, store it, and return its row.
@@ -192,10 +190,11 @@ impl ImeSession {
         self.next_word_row()
     }
 
-    /// Remove the learned pair from the stored context to `word`. `None` when the context has
-    /// no learned pair for `word`, such as a built-in prediction.
+    /// Remove the learned pair behind `word` in the current row: from the stored context, or from
+    /// `<s>` when the row is the starter row. `None` when the row has no learned pair for `word`,
+    /// such as a built-in prediction.
     pub fn forget_learned(&mut self, word: &str) -> Option<ForgottenPair> {
-        let previous = self.next_word_context.clone()?;
+        let previous = self.row_and_previous().1;
         let words = self.learned_pairs.get_mut(&previous)?;
         let count = words.remove(word)?;
         if words.is_empty() {
@@ -481,11 +480,65 @@ mod tests {
     }
 
     #[test]
-    fn unknown_previous_word_shows_digits() {
+    fn unknown_previous_word_shows_the_starter_row() {
         let mut session = next_word_session();
         let row = session.next_word_row_for_text("អាប៊ិច");
-        assert_eq!(row.kind, NextWordRowKind::Digits);
-        assert!(row.items.is_empty());
+        assert_eq!(row.kind, NextWordRowKind::Start);
+        assert!(!row.items.is_empty());
+        assert_eq!(row, session.next_word_row_for_text(""));
+    }
+
+    const OPENER: &str = "p\t<s>\tខ្ញុំ\t3\n";
+
+    #[test]
+    fn forget_removes_a_learned_opener_shown_in_the_fallback_starter_row() {
+        for text in ["អាប៊ិច", "hello", "២០២៤"] {
+            let mut session = next_word_session();
+            session.set_learned_words(OPENER);
+            let row = session.next_word_row_for_text(text);
+            assert_eq!(row.kind, NextWordRowKind::Start, "text {text:?}");
+            assert!(row.items[0].learned, "text {text:?}: the opener shows as learned");
+
+            let pair = session.forget_learned("ខ្ញុំ").expect("the opener is forgotten");
+            assert_eq!(pair.previous, "<s>");
+            assert_eq!((pair.word.as_str(), pair.count), ("ខ្ញុំ", 3));
+            assert_eq!(session.learned_words_tsv(), "");
+            assert!(session.next_word_row().items.iter().all(|item| !item.learned));
+
+            session.restore_learned(pair);
+            assert_eq!(session.learned_words_tsv(), OPENER);
+            assert!(
+                session.next_word_row().items[0].learned,
+                "text {text:?}: Undo restores it"
+            );
+        }
+    }
+
+    #[test]
+    fn forget_after_a_raw_commit_removes_the_learned_opener() {
+        let mut session = next_word_session();
+        session.set_learned_words(OPENER);
+        commit(&mut session, "tov");
+        assert_eq!(commit(&mut session, "zzz").as_deref(), Some("zzz"));
+        let row = session.next_word_row();
+        assert_eq!(row.kind, NextWordRowKind::Start);
+        assert!(row.items[0].learned);
+
+        let pair = session.forget_learned("ខ្ញុំ").expect("the opener is forgotten");
+        assert!(!session.learned_words_tsv().contains("p\t<s>\tខ្ញុំ\t"));
+        session.restore_learned(pair);
+        assert!(session.learned_words_tsv().contains("p\t<s>\tខ្ញុំ\t3\n"));
+        assert!(session.next_word_row().items[0].learned);
+    }
+
+    #[test]
+    fn accepting_a_starter_word_mid_sentence_learns_no_opener() {
+        let mut session = next_word_session();
+        session.next_word_row_for_text("អាប៊ិច");
+        session.accept_prediction("ខ្ញុំ");
+        let tsv = session.learned_words_tsv();
+        assert!(tsv.contains("h\tខ្ញុំ\t"), "the word is learned in history: {tsv:?}");
+        assert!(!tsv.contains("p\t<s>\t"), "no opener is learned mid-sentence: {tsv:?}");
     }
 
     #[test]
@@ -519,7 +572,7 @@ mod tests {
         let mut session = next_word_session();
         commit(&mut session, "tov");
         assert_eq!(commit(&mut session, "zzz").as_deref(), Some("zzz"));
-        assert_eq!(session.next_word_row().kind, NextWordRowKind::Digits);
+        assert_eq!(session.next_word_row().kind, NextWordRowKind::Start);
     }
 
     #[test]
@@ -687,10 +740,17 @@ mod tests {
     }
 
     #[test]
-    fn latin_text_shows_digits() {
+    fn latin_text_shows_the_starter_row() {
         let mut session = session_with_marker_rows();
-        assert_eq!(session.next_word_row_for_text("hello").kind, NextWordRowKind::Digits);
-        assert_eq!(session.next_word_row_for_text("២០២៤").kind, NextWordRowKind::Digits);
+        assert_eq!(session.next_word_row_for_text("hello").kind, NextWordRowKind::Start);
+    }
+
+    #[test]
+    fn text_ending_in_digits_shows_the_starter_row() {
+        let mut session = next_word_session();
+        let row = session.next_word_row_for_text("២០២៤");
+        assert_eq!(row.kind, NextWordRowKind::Start);
+        assert!(!row.items.is_empty());
     }
 
     fn khmer_letters(count: u32) -> Vec<String> {
@@ -779,6 +839,6 @@ mod tests {
         let result = session.finish_spell(&target, "ផ្សារ");
         assert_eq!(result.commit_text.as_deref(), Some("ផ្សារ"));
         assert!(session.learned_words_tsv().contains("p\tខ្ញុំ\tផ្សារ\t1\n"));
-        assert_eq!(session.next_word_row().kind, NextWordRowKind::Digits);
+        assert_eq!(session.next_word_row().kind, NextWordRowKind::Start);
     }
 }

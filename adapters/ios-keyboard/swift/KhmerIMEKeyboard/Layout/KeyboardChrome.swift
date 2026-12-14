@@ -15,20 +15,27 @@ struct QuickAccessItem: Equatable {
 enum QuickAccessSpec {
     static let digits = "១២៣៤៥៦៧៨៩០".map { QuickAccessItem(String($0)) }
 
-    static let marks = [
+    // The 16 marks carried as long-press hints on the A..L, Z..N and M keys, in key order.
+    // `displayText` is the hint glyph and `commitText` the mark a long-press inserts: both are
+    // the bare mark, because Apple's Khmer shaper draws the dotted circle under a combining
+    // mark. The labels are the Unicode character names, the same as Android's.
+    static let keyMarks = [
         QuickAccessItem("។", accessibilityLabel: "Khmer full stop"),
         QuickAccessItem("៕", accessibilityLabel: "Khmer final period"),
         QuickAccessItem("៖", accessibilityLabel: "Khmer sign camnuc pii kuuh"),
         QuickAccessItem("ៈ", accessibilityLabel: "Yukaleapintu"),
         QuickAccessItem("ៗ", accessibilityLabel: "Khmer repetition sign"),
-        QuickAccessItem("៘"),
-        QuickAccessItem("៙"),
-        QuickAccessItem("៚"),
+        QuickAccessItem("៘", accessibilityLabel: "Khmer sign beyyal"),
+        QuickAccessItem("៚", accessibilityLabel: "Khmer sign koomuut"),
         QuickAccessItem("៛", accessibilityLabel: "Khmer currency symbol riel"),
-        // Apple's Khmer shaper supplies the placeholder circle for isolated
-        // nonspacing marks. An explicit ◌ would render a second circle.
-        QuickAccessItem("៊"), QuickAccessItem("័"), QuickAccessItem("៌"), QuickAccessItem("៍"),
-        QuickAccessItem("៏"), QuickAccessItem("៎"), QuickAccessItem("៑"),
+        QuickAccessItem("៊", accessibilityLabel: "Khmer sign triisap"),
+        QuickAccessItem("័", accessibilityLabel: "Khmer sign samyok sannya"),
+        QuickAccessItem("៌", accessibilityLabel: "Khmer sign robat"),
+        QuickAccessItem("៍", accessibilityLabel: "Khmer sign toandakhiat"),
+        QuickAccessItem("៏", accessibilityLabel: "Khmer sign ahsda"),
+        QuickAccessItem("៎", accessibilityLabel: "Khmer sign kakabat"),
+        QuickAccessItem("៑", accessibilityLabel: "Khmer sign viriam"),
+        QuickAccessItem("៙", accessibilityLabel: "Khmer sign phnaek muan"),
     ]
 }
 
@@ -94,4 +101,11 @@ enum KeyboardChrome {
         case stripAndCandidate
     }
 
+}
+
+extension SmartKeyTouchRule {
+    /// True when the ✦ key shows its resting (dimmed) look: a Composition is active.
+    static func rests(_ presentation: KeyboardChrome.Presentation) -> Bool {
+        presentation == .composition
+    }
 }

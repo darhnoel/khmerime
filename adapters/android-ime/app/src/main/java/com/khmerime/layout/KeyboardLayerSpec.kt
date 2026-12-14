@@ -35,6 +35,11 @@ data class KeyboardKey(
     // Secondary glyph drawn small in the key's top-right corner. A long-press
     // inserts it in place of `input` (the Khmer top row carries digits).
     val hint: String? = null,
+    // What a long-press inserts when it differs from the drawn `hint` (a combining
+    // mark is drawn on a dotted circle but inserted bare). Null inserts `hint`.
+    val hintInput: String? = null,
+    // The key's accessibility action label for the hint long-press.
+    val hintLabel: String? = null,
 )
 
 object KeyboardLayerSpec {
@@ -44,9 +49,12 @@ object KeyboardLayerSpec {
     fun rows(layer: KeyboardLayer, shift: ShiftState? = null): List<List<KeyboardKey>> = when (layer) {
         KeyboardLayer.Qwerty -> listOf(
             letters("qwertyuiop", shift, hints = if (shift == null) KHMER_DIGITS else null),
-            letters("asdfghjkl", shift),
+            letters("asdfghjkl", shift, marks = if (shift == null) QuickAccessSpec.keyMarks.subList(0, 9) else null),
             listOf(sparkleOrShift(shift)) +
-                letters("zxcvbnm", shift) +
+                letters(
+                    "zxcvbnm", shift,
+                    marks = if (shift == null) QuickAccessSpec.keyMarks.subList(9, 16) else null,
+                ) +
                 special("⌫", KeyboardKeyAction.Backspace),
             listOf(
                 // globe stays in the standard left position; En moves to the old
@@ -92,10 +100,21 @@ object KeyboardLayerSpec {
 
     private val KHMER_DIGITS = listOf("១", "២", "៣", "៤", "៥", "៦", "៧", "៨", "៩", "០")
 
-    private fun letters(keys: String, shift: ShiftState?, hints: List<String>? = null): List<KeyboardKey> =
+    private fun letters(
+        keys: String,
+        shift: ShiftState?,
+        hints: List<String>? = null,
+        marks: List<QuickAccessItem>? = null,
+    ): List<KeyboardKey> =
         keys.mapIndexed { index, it ->
             val label = if (shift == ShiftState.Off) it.toString() else it.uppercase()
-            KeyboardKey(label, KeyboardKeyAction.Insert, it.toString(), hint = hints?.get(index))
+            val mark = marks?.get(index)
+            KeyboardKey(
+                label, KeyboardKeyAction.Insert, it.toString(),
+                hint = hints?.get(index) ?: mark?.displayText,
+                hintInput = mark?.commitText,
+                hintLabel = mark?.accessibilityLabel,
+            )
         }
 
     private fun sparkleOrShift(shift: ShiftState?): KeyboardKey = when (shift) {

@@ -83,15 +83,12 @@ final class KeyboardLayerFactoryTests: XCTestCase {
         XCTAssertEqual(actionNames(of: buttonsByTitle(in: rows[3])["123"]!), ["numericTapped"])
     }
 
-    // The Khmer top row carries the digits as hints (long-press inserts them); the other rows
-    // carry none.
+    // The Khmer top row carries the digits as hints (long-press inserts them).
     func test_khmerTopRow_hasDigitHints() {
         let rows = standardRows(in: factory.buildQwertyView())
 
         XCTAssertEqual(hints(in: rows[0]), QuickAccessSpec.digits.map { Optional($0.commitText) })
         XCTAssertEqual(hints(in: rows[0]).compactMap { $0 }.joined(), "១២៣៤៥៦៧៨៩០")
-        XCTAssertTrue(hints(in: rows[1]).allSatisfy { $0 == nil })
-        XCTAssertTrue(hints(in: rows[2]).allSatisfy { $0 == nil })
     }
 
     func test_englishTopRow_hasNoHints_andKhmerRestoresThem() {
@@ -105,6 +102,80 @@ final class KeyboardLayerFactoryTests: XCTestCase {
 
         factory.applyEnglishShift(nil, to: layer)
         XCTAssertEqual(hints(in: standardRows(in: layer)[0]), QuickAccessSpec.digits.map { Optional($0.commitText) })
+    }
+
+    // The Khmer middle and bottom rows carry the 16 marks: A..L the first nine, Z..N the next
+    // six, and M the last.
+    func test_khmerMiddleAndBottomRows_haveMarkHints() {
+        let rows = standardRows(in: factory.buildQwertyView())
+        let marks = QuickAccessSpec.keyMarks.map(\.commitText)
+
+        XCTAssertEqual(hints(in: rows[1]), marks[0..<9].map { Optional($0) })
+        XCTAssertEqual(KeyboardLayerFactory.middleRowHints, Array(marks[0..<9]))
+        XCTAssertEqual(KeyboardLayerFactory.bottomRowHints, Array(marks[9..<16]))
+        // ✦ and ⌫ are not letter keys, so the row reads Z X C V B N M.
+        XCTAssertEqual(hints(in: rows[2]), marks[9..<16].map { Optional($0) })
+        XCTAssertEqual(hints(in: rows[2]).last, "៙", "M carries ៙")
+        XCTAssertEqual(KeyboardLayerFactory.khmerHint(forLetter: "h"), "៘")
+        XCTAssertEqual(KeyboardLayerFactory.khmerHint(forLetter: "M"), "៙")
+        XCTAssertNil(KeyboardLayerFactory.khmerHint(forLetter: "1"))
+    }
+
+    func test_markHints_carryTheirAccessibilityLabels() {
+        let rows = standardRows(in: factory.buildQwertyView())
+        let keys = letterKeys(in: rows[1]) + letterKeys(in: rows[2])
+
+        XCTAssertEqual(keys.map(\.hintAccessibilityLabel), QuickAccessSpec.keyMarks.map(\.accessibilityLabel))
+        let h = keys[5]
+        XCTAssertEqual(h.hintAccessibilityLabel, "Khmer sign beyyal")
+        XCTAssertEqual(h.accessibilityCustomActions?.map(\.name), ["Khmer sign beyyal"])
+        var inserted: [String] = []
+        h.onHintLongPress = { inserted.append($0) }
+        _ = h.accessibilityCustomActions?.first?.actionHandler?(h.accessibilityCustomActions!.first!)
+        XCTAssertEqual(inserted, ["៘"], "the action inserts the bare mark")
+    }
+
+    func test_englishRows_haveNoMarkHints_andKhmerRestoresThem() {
+        let layer = factory.buildQwertyView()
+        let marks = QuickAccessSpec.keyMarks.map(\.commitText)
+
+        factory.applyEnglishShift(.off, to: layer)
+        XCTAssertTrue(hints(in: standardRows(in: layer)[1]).allSatisfy { $0 == nil })
+        XCTAssertTrue(hints(in: standardRows(in: layer)[2]).allSatisfy { $0 == nil })
+        XCTAssertTrue(letterKeys(in: standardRows(in: layer)[1]).allSatisfy { $0.accessibilityCustomActions == nil })
+
+        factory.applyEnglishShift(.once, to: layer)
+        XCTAssertTrue(hints(in: standardRows(in: layer)[1]).allSatisfy { $0 == nil })
+
+        factory.applyEnglishShift(nil, to: layer)
+        XCTAssertEqual(hints(in: standardRows(in: layer)[1]), marks[0..<9].map { Optional($0) })
+        XCTAssertEqual(hints(in: standardRows(in: layer)[2]), marks[9..<16].map { Optional($0) })
+        XCTAssertEqual(letterKeys(in: standardRows(in: layer)[1]).first?.hintAccessibilityLabel, "Khmer full stop")
+    }
+
+    // The owner's rule: the Khmer char is packed nicely inside the key's frame. On the narrowest
+    // phone (375 pt) every hint's ink, not only its label, lies inside its key.
+    func test_everyMarkHint_fitsInsideItsKey_onAnIPhoneSEWidth() {
+        let layer = factory.buildQwertyView()
+        layer.frame = CGRect(x: 0, y: 0, width: 375, height: factory.metrics.idleKeyboardHeight)
+        layer.layoutIfNeeded()
+        let rows = standardRows(in: layer)
+        let keys = letterKeys(in: rows[0]) + letterKeys(in: rows[1]) + letterKeys(in: rows[2])
+        XCTAssertEqual(keys.count, 26)
+
+        for key in keys {
+            key.layoutIfNeeded()
+            let hint = key.hint ?? "?"
+            XCTAssertGreaterThan(key.bounds.width, 20, "the key was laid out")
+            guard let ink = key.hintInkFrame else { XCTFail("\(hint) draws no hint"); continue }
+            XCTAssertTrue(key.bounds.contains(ink), "\(hint) ink \(ink) leaves its key \(key.bounds)")
+            XCTAssertTrue(
+                key.bounds.insetBy(dx: HintFit.margin - 0.01, dy: HintFit.margin - 0.01).contains(ink),
+                "\(hint) ink \(ink) crosses the key's \(HintFit.margin) pt margin in \(key.bounds)"
+            )
+            XCTAssertTrue(key.bounds.contains(key.hintFrame ?? .zero), "\(hint) label leaves its key")
+            XCTAssertLessThanOrEqual(key.hintFontSize ?? 99, GlassColorSpec.keyHintFontSize)
+        }
     }
 
     func test_numericAndSymbolsLayersBuildExpectedModeSwitchRows() {
@@ -249,6 +320,12 @@ final class KeyboardLayerFactoryTests: XCTestCase {
         if let key = view as? GlassKeyButton, key.tag == KeyboardLayerFactory.letterKeyTag { return [key.hint] }
         guard let stack = view as? UIStackView else { return view.subviews.flatMap(hints) }
         return stack.arrangedSubviews.flatMap(hints)
+    }
+
+    private func letterKeys(in view: UIView) -> [GlassKeyButton] {
+        if let key = view as? GlassKeyButton, key.tag == KeyboardLayerFactory.letterKeyTag { return [key] }
+        guard let stack = view as? UIStackView else { return view.subviews.flatMap(letterKeys) }
+        return stack.arrangedSubviews.flatMap(letterKeys)
     }
 
     private func firstButton(in row: UIView) -> UIButton {

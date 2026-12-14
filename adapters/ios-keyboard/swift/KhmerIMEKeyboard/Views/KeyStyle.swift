@@ -16,6 +16,11 @@ class GlassKeyButton: UIButton {
         didSet { updateGlassAppearance() }
     }
 
+    // The resting look: dimmed, while the key's area routes its touches elsewhere.
+    var isResting = false {
+        didSet { updateGlassAppearance() }
+    }
+
     // Fires on every touchesBegan (touch-up on a hinted key), bypassing UIControl's
     // single-touch tracking. Use this instead of addTarget(for: .touchDown) for keys that must
     // register every rapid tap even when two touches physically overlap.
@@ -23,13 +28,18 @@ class GlassKeyButton: UIButton {
     var previewLabel: String?
     var onPreviewChanged: ((GlassKeyButton, String?) -> Void)?
 
-    // A small glyph in the top-right corner (the Khmer top row's digits). A hinted key sends
+    // A small glyph in the top-right corner (the digits on Q-P, the marks on A-M). A hinted key sends
     // its tap on touch-up; a hold of `hintHoldDuration` hands the hint to `onHintLongPress`
     // instead, and the touch-up then sends nothing.
     var hint: String? {
         didSet { updateHintLabel() }
     }
     var onHintLongPress: ((String) -> Void)?
+    // VoiceOver reads the hint through a custom action named by this label (the marks carry
+    // their Unicode names); the action inserts the hint like a hold does.
+    var hintAccessibilityLabel: String? {
+        didSet { updateHintAccessibility() }
+    }
     static let hintHoldDuration: TimeInterval = 0.35
 
     // Schedules the hold and returns its cancel. Swappable for tests.
@@ -45,7 +55,9 @@ class GlassKeyButton: UIButton {
     private static weak var deferredTapKey: GlassKeyButton?
     private var hasDeferredTap = false
     private var cancelHold: (() -> Void)?
-    private var hintLabel: UILabel?
+    private var hintLabel: HintLabel?
+    private var hintFit: HintFit.Result?
+    private var hintFitKey: (hint: String, size: CGSize)?
 
     private var isPressed = false
     private var isPreviewVisible = false
@@ -150,6 +162,7 @@ class GlassKeyButton: UIButton {
     }
 
     private func updateHintLabel() {
+        updateHintAccessibility()
         guard let hint else {
             hintLabel?.isHidden = true
             return
@@ -160,9 +173,22 @@ class GlassKeyButton: UIButton {
         setNeedsLayout()
     }
 
-    private func makeHintLabel() -> UILabel {
-        let label = UILabel()
-        label.font = .systemFont(ofSize: GlassColorSpec.keyHintFontSize)
+    private func updateHintAccessibility() {
+        guard hint != nil, let name = hintAccessibilityLabel, !name.isEmpty else {
+            accessibilityCustomActions = nil
+            return
+        }
+        accessibilityCustomActions = [
+            UIAccessibilityCustomAction(name: name) { [weak self] _ in
+                guard let self, let hint = self.hint else { return false }
+                self.onHintLongPress?(hint)
+                return true
+            }
+        ]
+    }
+
+    private func makeHintLabel() -> HintLabel {
+        let label = HintLabel()
         label.isUserInteractionEnabled = false
         label.isAccessibilityElement = false
         addSubview(label)
@@ -171,14 +197,42 @@ class GlassKeyButton: UIButton {
         return label
     }
 
+    // The hint keeps the standard size when its ink fits the hint box and shrinks until it
+    // does. The label's frame is the ink, set flush under the key's top margin and inside its
+    // right margin, so nothing of the glyph reaches past the key's edge.
     private func layoutHintLabel() {
-        guard let hintLabel, !hintLabel.isHidden else { return }
-        let margin: CGFloat = 4
-        let size = hintLabel.sizeThatFits(bounds.size)
+        guard let hintLabel, !hintLabel.isHidden, let hint, bounds.width > 0, bounds.height > 0 else { return }
+        if hintFitKey?.hint != hint || hintFitKey?.size != bounds.size {
+            hintFit = HintFit.fit(text: hint, baseSize: GlassColorSpec.keyHintFontSize, keySize: bounds.size)
+            hintFitKey = (hint, bounds.size)
+        }
+        guard let fit = hintFit else { return }
+        hintLabel.show(hint, fit: fit)
         hintLabel.frame = CGRect(
-            x: bounds.width - margin - size.width, y: margin, width: size.width, height: size.height
+            x: bounds.width - HintFit.margin - fit.ink.width,
+            y: HintFit.margin,
+            width: fit.ink.width,
+            height: fit.ink.height
         )
         bringSubviewToFront(hintLabel)
+    }
+
+    // Where the hint's glyph is drawn, in the key's coordinates: nil with no hint shown.
+    var hintInkFrame: CGRect? {
+        guard let hintLabel, !hintLabel.isHidden else { return nil }
+        return CGRect(origin: hintLabel.frame.origin, size: hintLabel.ink.size)
+    }
+
+    // The hint label's frame, which holds exactly the ink.
+    var hintFrame: CGRect? {
+        guard let hintLabel, !hintLabel.isHidden else { return nil }
+        return hintLabel.frame
+    }
+
+    // The point size the hint is drawn at: the standard hint size, or less if it had to shrink.
+    var hintFontSize: CGFloat? {
+        guard let hintLabel, !hintLabel.isHidden else { return nil }
+        return hintLabel.font.pointSize
     }
 
     private func updateHintColor() {
@@ -276,11 +330,13 @@ class GlassKeyButton: UIButton {
     }
 
     private func updateGlassAppearance() {
-        KeyStyle.updateGlassAppearance(self, isActive: isGlassActive, isPressed: isPressed)
+        KeyStyle.updateGlassAppearance(self, isActive: isGlassActive, isPressed: isPressed, isResting: isResting)
     }
 }
 
 enum KeyStyle {
+    // A resting key (the ✦ key while a word is typed) keeps its fill and border; its glyph dims.
+    private static let restingAlpha: CGFloat = 0.35
 
     static func applyLetter(_ btn: UIButton, isIPad: Bool = false) {
         applyGlass(btn, isIPad: isIPad)
@@ -309,7 +365,7 @@ enum KeyStyle {
         btn.layer.masksToBounds = false
     }
 
-    fileprivate static func updateGlassAppearance(_ btn: UIButton, isActive: Bool, isPressed: Bool = false) {
+    fileprivate static func updateGlassAppearance(_ btn: UIButton, isActive: Bool, isPressed: Bool = false, isResting: Bool = false) {
         let isDark = btn.traitCollection.userInterfaceStyle == .dark
         // Pressed always wins while held, regardless of active/toggle state.
         // Active state uses flat opaque fill so EN/✦ buttons stand out clearly.
@@ -319,7 +375,8 @@ enum KeyStyle {
             : isActive
                 ? GlassColorSpec.toggleActiveBackground(isDark: isDark)
                 : .clear
-        btn.setTitleColor(isActive ? GlassColorSpec.toggleActiveTextColor() : .label, for: .normal)
+        let textColor = isActive ? GlassColorSpec.toggleActiveTextColor() : UIColor.label
+        btn.setTitleColor(isResting ? textColor.withAlphaComponent(restingAlpha) : textColor, for: .normal)
         btn.tintColor = isActive ? GlassColorSpec.toggleActiveTextColor() : .label  // SF Symbol keys (globe, shift)
         btn.layer.cornerRadius = GlassColorSpec.keyCornerRadius(height: btn.bounds.height)
         btn.layer.borderColor = GlassColorSpec.borderColor(isDark: isDark).cgColor

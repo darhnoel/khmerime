@@ -215,13 +215,11 @@ impl From<IosSpellTarget> for SpellTarget {
 
 // ── Next-word row and learned words ──────────────────────────────────────────
 
-/// What a next-word row offers: ways to start a sentence, words that follow the previous word,
-/// or digits (no words to offer).
+/// What a next-word row offers: ways to start a sentence, or words that follow the previous word.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum IosNextWordKind {
     Start,
     Next,
-    Digits,
 }
 
 /// One word in a next-word row. `learned` is true when it comes from the person's own pairs.
@@ -231,7 +229,7 @@ pub struct IosNextWordItem {
     pub learned: bool,
 }
 
-/// A next-word row. `items` is empty exactly when `kind` is `Digits`.
+/// A next-word row.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct IosNextWordRow {
     pub kind: IosNextWordKind,
@@ -244,7 +242,6 @@ impl From<NextWordRow> for IosNextWordRow {
             kind: match row.kind {
                 NextWordRowKind::Start => IosNextWordKind::Start,
                 NextWordRowKind::Next => IosNextWordKind::Next,
-                NextWordRowKind::Digits => IosNextWordKind::Digits,
             },
             items: row
                 .items
@@ -656,9 +653,9 @@ mod tests {
     fn ios_next_word_row_maps_kinds() {
         let s = new_session();
 
-        let digits = s.next_word_row();
-        assert_eq!(digits.kind, IosNextWordKind::Digits);
-        assert!(digits.items.is_empty());
+        let cleared = s.next_word_row();
+        assert_eq!(cleared.kind, IosNextWordKind::Start);
+        assert!(!cleared.items.is_empty());
 
         s.set_learned_words("p\t<s>\tខ្ញុំ\t2\n".to_string());
         let start = s.next_word_row_for_text(String::new());

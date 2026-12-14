@@ -4,18 +4,6 @@ import UIKit
 
 final class StripViewTests: XCTestCase {
 
-    func test_showQuickAccess_displaysAllKhmerDigitsWithUniformRegularTypography() {
-        let strip = StripView()
-
-        strip.showQuickAccess(QuickAccessSpec.digits) { _ in }
-
-        let digitLabels = visibleLabels(in: strip).filter { QuickAccessSpec.digits.map(\.displayText).contains($0.text ?? "") }
-        let regularFontName = UIFont.systemFont(ofSize: 20, weight: .regular).fontName
-        XCTAssertEqual(digitLabels.map(\.text), QuickAccessSpec.digits.map(\.displayText))
-        XCTAssertEqual(digitLabels.map { $0.font.fontName }, Array(repeating: regularFontName, count: 10))
-        XCTAssertEqual(digitLabels.map { $0.font.pointSize }, Array(repeating: 20, count: 10))
-    }
-
     // MARK: - segmentIndex(at:labelFrames:)
 
     func test_segmentIndex_pointInsideALabelFrame_returnsThatIndex() {
@@ -87,107 +75,101 @@ final class StripViewTests: XCTestCase {
 
     // MARK: - next-word row
 
-    private let nextWords = ["ខ្ញុំ", "សួស្តី", "អរគុណ", "ទៅ", "មក", "បាន", "មាន", "ជា"]
-
-    private func makeWordStrip(width: CGFloat = 320) -> StripView {
-        let strip = StripView(frame: CGRect(x: 0, y: 0, width: width, height: 56))
-        return strip
+    private func makeToolStrip(width: CGFloat = 390) -> StripView {
+        StripView(frame: CGRect(x: 0, y: 0, width: width, height: 56))
     }
 
-    private func items(learned: Set<Int> = []) -> [IosNextWordItem] {
-        nextWords.enumerated().map { IosNextWordItem(text: $0.element, learned: learned.contains($0.offset)) }
-    }
-
-    // Each chip holds its word alone and is as wide as the word needs; the row scrolls sideways
-    // when the chips overflow the strip.
-    func test_showIdleWords_chipsFitTheirWordsAndTheRowScrolls() {
-        let strip = makeWordStrip()
-        strip.showIdleWords(items(), onTap: { _ in }, onLongPress: { _, _ in })
+    // Row 1 of the idle Khmer keyboard: one centred pill, three icon segments split by thin
+    // dividers, each segment its own touch target of at least 44 pt.
+    func test_showIdleTools_drawsOneCenteredPillWithThreeSegments_andHidesTheSpellButton() {
+        let strip = makeToolStrip()
+        strip.showIdleTools(appearance: .system, active: nil) { _ in }
         strip.layoutIfNeeded()
 
-        let chips = strip.idleWordChips
-        XCTAssertEqual(chips.map(\.text), nextWords)
-        for chip in chips {
-            let textWidth = (chip.text! as NSString).size(withAttributes: [.font: chip.font!]).width
-            XCTAssertGreaterThanOrEqual(chip.bounds.width, textWidth + 2 * StripView.wordChipPadding - 0.5,
-                "\(chip.text!) must show in full with its padding")
+        let pill = strip.idleToolPill
+        XCTAssertFalse(pill.isHidden)
+        XCTAssertTrue(strip.spellButton.isHidden)
+        XCTAssertEqual(pill.frame.midX, strip.bounds.midX, accuracy: 0.5)
+        XCTAssertEqual(pill.layer.cornerRadius, pill.bounds.height / 2, accuracy: 0.5,
+            "the pill's radius is half its height")
+        XCTAssertEqual(strip.idleToolButtons.count, 3)
+        XCTAssertEqual(strip.idleToolDividers.count, 2)
+        for button in strip.idleToolButtons {
+            XCTAssertTrue(button.isDescendant(of: pill))
+            XCTAssertGreaterThanOrEqual(button.bounds.width, 44)
+            XCTAssertGreaterThanOrEqual(button.bounds.height, 44)
         }
-        let scroll = strip.idleWordScroll
-        XCTAssertFalse(scroll.isHidden)
-        XCTAssertFalse(scroll.showsHorizontalScrollIndicator)
-        XCTAssertGreaterThan(scroll.contentSize.width, scroll.bounds.width, "eight words overflow 320 pt")
+        XCTAssertEqual(strip.idleToolButtons.map(\.accessibilityLabel), ["រូបរាង", "ការកំណត់", "ពាក្យរក្សាទុក"])
+        XCTAssertEqual(strip.idleToolSymbolNames, ["circle.lefthalf.filled", "gearshape", "pencil"])
+        let frames = strip.idleToolButtons.map { $0.convert($0.bounds, to: strip) }
+        XCTAssertTrue(frames[0].maxX <= frames[1].minX && frames[1].maxX <= frames[2].minX,
+            "segments sit side by side without overlapping")
+        XCTAssertTrue(strip.idleToolButtons.allSatisfy { strip.bounds.contains($0.convert($0.bounds, to: strip)) })
     }
 
-    func test_showIdleWords_resetsScrollToTheStart() {
-        let strip = makeWordStrip()
-        strip.showIdleWords(items(), onTap: { _ in }, onLongPress: { _, _ in })
+    func test_idleToolTap_reportsTheTool() {
+        let strip = makeToolStrip()
+        var tapped: [IdleTool] = []
+        strip.showIdleTools(appearance: .light, active: nil) { tapped.append($0) }
+
+        strip.idleToolButtons.forEach { $0.sendActions(for: .touchUpInside) }
+
+        XCTAssertEqual(tapped, [.appearance, .settings, .savedWords])
+        XCTAssertEqual(strip.idleToolSymbolNames.first, "sun.max")
+    }
+
+    // Rebuilding the pill on every next-word update drops a touch that is mid-press (seen on
+    // Android). A second call keeps the buttons and only swaps the symbol and the callback.
+    func test_showIdleTools_whilePillShowing_updatesInPlaceAndKeepsTheButtons() {
+        let strip = makeToolStrip()
+        var first: [IdleTool] = []
+        var second: [IdleTool] = []
+        strip.showIdleTools(appearance: .system, active: nil) { first.append($0) }
         strip.layoutIfNeeded()
-        strip.idleWordScroll.contentOffset = CGPoint(x: 120, y: 0)
+        let pill = strip.idleToolPill
+        let buttons = strip.idleToolButtons
+        let dividers = strip.idleToolDividers
+        let subviewCount = pill.subviews.count
 
-        strip.showIdleWords(items(), onTap: { _ in }, onLongPress: { _, _ in })
-
-        XCTAssertEqual(strip.idleWordScroll.contentOffset.x, 0)
-    }
-
-    func test_idleWordTap_sendsTheWord() {
-        let strip = makeWordStrip()
-        var tapped: [String] = []
-        strip.showIdleWords(items(), onTap: { tapped.append($0) }, onLongPress: { _, _ in })
-        strip.layoutIfNeeded()
-
-        strip.idleWordTapped(at: center(of: strip.idleWordChips[1], in: strip))
-
-        XCTAssertEqual(tapped, [nextWords[1]])
-    }
-
-    // The frame is in the strip's space, so a scrolled row reports where the chip is on screen.
-    func test_longPressOnLearnedChip_requestsForgetWithItsFrame() {
-        let strip = makeWordStrip()
-        var requests: [(IosNextWordItem, CGRect)] = []
-        var charPickToggles = 0
-        strip.onKhmerRowLongPressed = { charPickToggles += 1 }
-        strip.showIdleWords(items(learned: [5]), onTap: { _ in }, onLongPress: { requests.append(($0, $1)) })
-        strip.layoutIfNeeded()
-        strip.idleWordScroll.contentOffset = CGPoint(x: 60, y: 0)
-        let chip = strip.idleWordChips[5]
-        let expected = chip.convert(chip.bounds, to: strip)
-
-        strip.idleWordLongPressed(at: center(of: chip, in: strip))
-
-        XCTAssertEqual(requests.map(\.0), [IosNextWordItem(text: nextWords[5], learned: true)])
-        XCTAssertEqual(requests.first?.1, expected)
-        XCTAssertEqual(charPickToggles, 0)
-    }
-
-    func test_longPressOnBuiltinChip_keepsTheCharPickToggle() {
-        let strip = makeWordStrip()
-        var requests = 0
-        var charPickToggles = 0
-        strip.onKhmerRowLongPressed = { charPickToggles += 1 }
-        strip.showIdleWords(items(learned: [5]), onTap: { _ in }, onLongPress: { _, _ in requests += 1 })
+        strip.showIdleTools(appearance: .dark, active: nil) { second.append($0) }
         strip.layoutIfNeeded()
 
-        strip.idleWordLongPressed(at: center(of: strip.idleWordChips[0], in: strip))
-
-        XCTAssertEqual(requests, 0)
-        XCTAssertEqual(charPickToggles, 1)
+        XCTAssertTrue(strip.idleToolPill === pill)
+        XCTAssertEqual(strip.idleToolButtons.map(ObjectIdentifier.init), buttons.map(ObjectIdentifier.init))
+        XCTAssertEqual(strip.idleToolDividers.map(ObjectIdentifier.init), dividers.map(ObjectIdentifier.init))
+        XCTAssertEqual(pill.subviews.count, subviewCount)
+        XCTAssertTrue(buttons.allSatisfy { $0.superview != nil && $0.isDescendant(of: pill) })
+        XCTAssertEqual(strip.idleToolSymbolNames, ["moon", "gearshape", "pencil"])
+        buttons[1].sendActions(for: .touchUpInside)
+        XCTAssertEqual(first, [])
+        XCTAssertEqual(second, [.settings])
     }
 
-    func test_digitsAndComposition_hideTheWordRow() {
-        let strip = makeWordStrip()
-        strip.showIdleWords(items(), onTap: { _ in }, onLongPress: { _, _ in })
+    func test_showIdleTools_marksTheActiveTool() {
+        let strip = makeToolStrip()
+        strip.showIdleTools(appearance: .system, active: .settings) { _ in }
+        XCTAssertEqual(strip.idleToolButtons.map(\.isSelected), [false, true, false])
 
-        strip.showQuickAccess(QuickAccessSpec.digits) { _ in }
-        XCTAssertTrue(strip.idleWordScroll.isHidden)
+        strip.showIdleTools(appearance: .system, active: nil) { _ in }
+        XCTAssertEqual(strip.idleToolButtons.map(\.isSelected), [false, false, false])
+    }
 
-        strip.showIdleWords(items(), onTap: { _ in }, onLongPress: { _, _ in })
+    func test_compositionAndClear_hideThePill() {
+        let strip = makeToolStrip()
+        strip.showIdleTools(appearance: .system, active: nil) { _ in }
+        XCTAssertFalse(strip.idleToolPill.isHidden)
+
+        strip.render(IosRenderState(
+            candidates: ["ខ្ញុំ"], selectedIndex: nil, preedit: "khnhom", segments: [],
+            focusedSegmentIndex: nil, commitText: nil, segmentEditActive: false,
+            segmentEditIndex: nil, phraseCandidates: [], selectedPhraseIndex: 0
+        ), romanBuffer: "khnhom")
+        XCTAssertTrue(strip.idleToolPill.isHidden)
+        XCTAssertFalse(strip.spellButton.isHidden, "typing shows ✎ at the end of the row as before")
+
+        strip.showIdleTools(appearance: .system, active: nil) { _ in }
         strip.clear()
-        XCTAssertTrue(strip.idleWordScroll.isHidden)
-    }
-
-    private func center(of view: UIView, in strip: StripView) -> CGPoint {
-        let frame = view.convert(view.bounds, to: strip)
-        return CGPoint(x: frame.midX, y: frame.midY)
+        XCTAssertTrue(strip.idleToolPill.isHidden)
     }
 
     private func visibleLabels(in view: UIView) -> [UILabel] {

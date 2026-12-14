@@ -2,4 +2,6 @@
 <resources>
     <!-- PreeditStripView: which theme color a label uses (primary/secondary). -->
     <item name="preedit_text_role" type="id" />
+    <!-- GlassKeyView: the accessibility action that inserts a key's long-press hint. -->
+    <item name="key_hint_action" type="id" />
 </resources>

@@ -1,17 +1,16 @@
 package com.khmerime.layout
 
 import com.khmerime.input.NextWordItem
-import com.khmerime.input.NextWordKind
 import com.khmerime.input.NextWordRow
 
 // SuggestionRowSpec
 // =================
-// What the first row of the idle Khmer keyboard shows: the next-word row's words, or the
-// digits when there is no row, the row is the digits row or has no words, or next-word is
+// What the second row of the idle Khmer keyboard shows: the next-word row's words (the starter
+// words when no word is predicted), or nothing while the row is not loaded yet or next-word is
 // turned off.
 
 sealed interface RowContent {
-    object Digits : RowContent
+    object Empty : RowContent
 
     data class Words(val items: List<NextWordItem>) : RowContent
 }
@@ -20,7 +19,7 @@ object SuggestionRowSpec {
     const val MAX_ITEMS = 8
 
     fun content(row: NextWordRow?, nextWordEnabled: Boolean, maxItems: Int = MAX_ITEMS): RowContent {
-        if (row == null || !nextWordEnabled || row.kind == NextWordKind.Digits || row.items.isEmpty()) return RowContent.Digits
+        if (row == null || !nextWordEnabled || row.items.isEmpty()) return RowContent.Empty
         return RowContent.Words(row.items.take(maxItems))
     }
 }

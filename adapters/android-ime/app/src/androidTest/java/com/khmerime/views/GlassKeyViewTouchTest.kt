@@ -147,3 +147,85 @@ class GlassKeyViewTouchTest {
         }
     }
 }
+
+// A held A–M key must type its letter, not its mark, when the other thumb keeps typing.
+@RunWith(AndroidJUnit4::class)
+class GlassKeyViewHintRolloverTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+
+    private fun hinted(letter: String, out: MutableList<String>, marks: MutableList<String>) =
+        GlassKeyView(
+            context = instrumentation.targetContext,
+            key = KeyboardKey(letter.uppercase(), KeyboardKeyAction.Insert, letter, hint = "៘"),
+            onClick = { out += letter },
+        ).apply {
+            onHintLongPress = { marks += it }
+            layout(0, 0, 100, 100)
+        }
+
+    private fun plain(letter: String, out: MutableList<String>) =
+        GlassKeyView(
+            context = instrumentation.targetContext,
+            key = KeyboardKey(letter.uppercase(), KeyboardKeyAction.Insert, letter),
+            onClick = { out += letter },
+        ).apply { layout(0, 0, 100, 100) }
+
+    private fun send(view: GlassKeyView, action: Int, downTime: Long) {
+        val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, 50f, 50f, 0)
+        try { view.onTouchEvent(event) } finally { event.recycle() }
+    }
+
+    @Test
+    fun heldHintedKey_typesItsLetterFirst_whenAnotherKeyGoesDown_andNeverTheMark() {
+        val typed = mutableListOf<String>()
+        val marks = mutableListOf<String>()
+        lateinit var h: GlassKeyView
+        lateinit var j: GlassKeyView
+        lateinit var k: GlassKeyView
+        val hDown = SystemClock.uptimeMillis()
+        instrumentation.runOnMainSync {
+            h = hinted("h", typed, marks); j = plain("j", typed); k = plain("k", typed)
+            send(h, MotionEvent.ACTION_DOWN, hDown)
+            val jDown = SystemClock.uptimeMillis()
+            send(j, MotionEvent.ACTION_DOWN, jDown); send(j, MotionEvent.ACTION_UP, jDown)
+            val kDown = SystemClock.uptimeMillis()
+            send(k, MotionEvent.ACTION_DOWN, kDown); send(k, MotionEvent.ACTION_UP, kDown)
+        }
+        Thread.sleep(600) // well past the 350 ms hint hold
+        instrumentation.runOnMainSync { send(h, MotionEvent.ACTION_UP, hDown) }
+        instrumentation.waitForIdleSync()
+        assertEquals(listOf("h", "j", "k"), typed)
+        assertEquals(emptyList<String>(), marks)
+    }
+
+    @Test
+    fun aLoneHeldHintedKey_stillTypesItsMark() {
+        val typed = mutableListOf<String>()
+        val marks = mutableListOf<String>()
+        lateinit var h: GlassKeyView
+        val hDown = SystemClock.uptimeMillis()
+        instrumentation.runOnMainSync {
+            h = hinted("h", typed, marks)
+            send(h, MotionEvent.ACTION_DOWN, hDown)
+        }
+        Thread.sleep(600)
+        instrumentation.runOnMainSync { send(h, MotionEvent.ACTION_UP, hDown) }
+        instrumentation.waitForIdleSync()
+        assertEquals(listOf("៘"), marks)
+        assertEquals(emptyList<String>(), typed)
+    }
+
+    @Test
+    fun aQuickTapOnAHintedKey_typesItsLetterOnce() {
+        val typed = mutableListOf<String>()
+        val marks = mutableListOf<String>()
+        lateinit var h: GlassKeyView
+        instrumentation.runOnMainSync {
+            h = hinted("h", typed, marks)
+            val t = SystemClock.uptimeMillis()
+            send(h, MotionEvent.ACTION_DOWN, t); send(h, MotionEvent.ACTION_UP, t)
+        }
+        assertEquals(listOf("h"), typed)
+        assertEquals(emptyList<String>(), marks)
+    }
+}

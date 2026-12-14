@@ -52,6 +52,11 @@ class KeyboardViewController: UIInputViewController {
     private var nextWordRow: IosNextWordRow?
     // The Settings switch for the next-word row (App Group), read each time the keyboard appears.
     private var nextWordEnabled = NextWordPreference().isEnabled
+    // The light/dark choice the ◐ icon shows, read each time the keyboard appears.
+    private var appearance = KeyboardAppearancePreference().appearance
+    // Where the choice is stored (App Group); the app's Settings reads the same key. Injectable
+    // for tests.
+    var appearancePreference = KeyboardAppearancePreference()
     // The Forget card and its Undo notice; nil while the keyboard is torn down.
     private var forgetFlow: ForgetFlow?
     // The long-pressed word's frame in the root view, where the card goes.
@@ -128,11 +133,8 @@ class KeyboardViewController: UIInputViewController {
     // follows the phone; light and dark win over the phone and over the host field's request.
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        let appearance = KeyboardAppearancePreference().appearance
-        overrideUserInterfaceStyle = appearance.interfaceStyle
-        view.backgroundColor = appearance.backdropColor ?? .clear
         nextWordEnabled = NextWordPreference().isEnabled
-        endForget()
+        applyAppearance(appearancePreference.appearance)
         // The app's saved-words list may have edited the file since the keyboard last looked.
         if let handler, let words = personalWords?.loadIfChanged() {
             handler.setPersonalWords(words)
@@ -361,28 +363,29 @@ class KeyboardViewController: UIInputViewController {
             state: state
         )
         setChromeRows(presentation.rows, animated: true)
+        rootView?.setSmartKey(composing: SmartKeyTouchRule.rests(presentation), state: keyboardState)
         switch presentation {
         case .spell:
             return
         case .hidden:
             rootView?.clearStrip()
         case .quickAccess:
-            rootView?.showQuickAccess(
-                charPickOnly: false,
+            rootView?.showIdleChrome(
                 content: SuggestionRowSpec.content(row: nextWordRow, nextWordEnabled: nextWordEnabled),
+                appearance: appearance,
+                activeTool: nil,
+                onTool: { [weak self] tool in self?.idleToolTapped(tool) },
                 onWordTapped: { [weak self] word in
                     self?.endForget()
                     self?.handler?.acceptPrediction(word)
+                },
+                onWordLongPress: { [weak self] item, anchor in
+                    self?.forgetAnchor = anchor
+                    self?.forgetFlow?.longPress(item)
                 }
-            ) { [weak self] item in
-                self?.endForget()
-                self?.handler?.insertQuickAccess(item.commitText)
-            }
+            )
         case .charPickQuickAccess:
-            rootView?.showQuickAccess(charPickOnly: true) { [weak self] item in
-                self?.endForget()
-                self?.handler?.insertQuickAccess(item.commitText)
-            }
+            rootView?.showCharPickEmpty()
         case .englishSuggestions:
             rootView?.showEnglishSuggestions(englishSuggestions) { [weak self] word in
                 self?.endForget()
@@ -392,6 +395,40 @@ class KeyboardViewController: UIInputViewController {
             rootView?.render(state, romanHint: romanHint, keyboardState: keyboardState, romanCursor: handler.romanCursor)
         }
     }
+
+    // ◐ appearance, ⚙ settings and ✎ saved words in the idle pill. ⚙ and ✎ open the KhmerIME app.
+    func idleToolTapped(_ tool: IdleTool) {
+        switch tool {
+        case .appearance:
+            // From the stored choice: Settings may have changed it since the keyboard last looked.
+            let next = appearancePreference.appearance.next
+            appearancePreference.set(next)
+            applyAppearance(next)
+        case .settings, .savedWords:
+            if let link = AppLink(tool: tool) { openApp(link) }
+        }
+    }
+
+    // Opens the KhmerIME app on `link`, through the responder chain (see ResponderChainOpener).
+    func openApp(_ link: AppLink) {
+        ResponderChainOpener.open(link.url, from: self)
+    }
+
+    // Switches the look in place: the style and backdrop change on the live views, so the keyboard
+    // keeps its height and rows. Closes any open Forget card, then redraws the chrome so the ◐
+    // icon shows the new choice.
+    func applyAppearance(_ appearance: KeyboardAppearance) {
+        self.appearance = appearance
+        overrideUserInterfaceStyle = appearance.interfaceStyle
+        view.backgroundColor = appearance.backdropColor ?? .clear
+        endForget()
+        // Before the first render there is no chrome to redraw; focusIn draws it with this look.
+        guard handler != nil, rootView != nil, chromeRows != .none else { return }
+        renderChrome(state: latestRenderState, romanHint: latestRomanHint)
+    }
+
+    // The host height constraint's constant, for tests that check the look switch keeps the height.
+    var keyboardHeightConstant: CGFloat? { heightConstraint?.constant }
 
     private static let emptyRenderState = IosRenderState(
         candidates: [], selectedIndex: nil, preedit: "", segments: [],
@@ -465,10 +502,6 @@ class KeyboardViewController: UIInputViewController {
                 self.rootView?.showForget(ui, anchor: self.forgetAnchor)
             }
         )
-        rootView.onForgetRequest = { [weak self] item, anchor in
-            self?.forgetAnchor = anchor
-            self?.forgetFlow?.longPress(item)
-        }
         rootView.onSavedForgetRequest = { [weak self] word, anchor in
             self?.forgetAnchor = anchor
             self?.forgetFlow?.longPressSaved(word)
@@ -551,6 +584,10 @@ class KeyboardViewController: UIInputViewController {
             phraseSelection: { [weak self] index in
                 self?.endForget()
                 self?.handler?.selectPhrase(at: index)
+            },
+            idleRowLongPress: { [weak self] in
+                self?.endForget()
+                self?.handler?.togglePanel()
             }
         )
 
@@ -595,15 +632,15 @@ class KeyboardViewController: UIInputViewController {
         spaceSlides.forEach { $0.setEnabled(enabled) }
     }
 
-    // A hold on a hinted top-row key inserts its digit through the keycap path, which commits a
-    // word in progress first.
+    // A hold on a hinted key (a digit on Q-P, a mark on A-M) inserts it through the keycap path,
+    // which commits a word in progress first and, in Suggest Character, inserts without committing.
     private func wireHintKeys() {
         rootView.allDescendants(tag: KeyboardLayerFactory.letterKeyTag)
             .compactMap { $0 as? GlassKeyButton }
             .forEach { key in
-                key.onHintLongPress = { [weak self] digit in
+                key.onHintLongPress = { [weak self] hint in
                     self?.endForget()
-                    self?.handler?.sendLiteralKeycap(digit)
+                    self?.handler?.sendLiteralKeycap(hint)
                 }
             }
     }

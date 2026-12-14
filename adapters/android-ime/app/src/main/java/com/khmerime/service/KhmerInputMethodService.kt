@@ -1,8 +1,9 @@
 package com.khmerime.service
 
-import com.khmerime.views.QuickAccessRowView
 import com.khmerime.views.GlassColorSpec
+import android.app.TaskStackBuilder
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import com.khmerime.input.ForgetFlow
 import com.khmerime.input.ForgetTarget
@@ -34,12 +35,20 @@ import com.khmerime.layout.KeyboardKey
 import com.khmerime.layout.KeyboardKeyAction
 import com.khmerime.layout.KeyboardLayer
 import com.khmerime.layout.KeyboardLayerSpec
+import com.khmerime.layout.SmartKeyTarget
+import com.khmerime.layout.SmartKeyTouchRule
 import com.khmerime.layout.KeyboardPresentationSpec
 import com.khmerime.layout.KhmerInputChrome
 import com.khmerime.layout.KhmerInputChromePresentation
 import com.khmerime.layout.KeyViewFactory
 import com.khmerime.layout.KeyViewStyle
 import com.khmerime.layout.QwertyCharacterGridLayout
+import com.khmerime.layout.BottomInsetSpec
+import com.khmerime.layout.AppLaunchPlan
+import com.khmerime.layout.IdleTool
+import com.khmerime.layout.IdleToolAction
+import com.khmerime.layout.appLaunchPlan
+import com.khmerime.layout.idleToolAction
 import com.khmerime.layout.QuickAccessSpec
 import com.khmerime.layout.RowContent
 import com.khmerime.layout.SuggestionRowSpec
@@ -55,6 +64,7 @@ import com.khmerime.views.SpellStripView
 import com.khmerime.views.SuggestionChipView
 import com.khmerime.views.SuggestionStyle
 import com.khmerime.views.TouchForwardingSpacer
+import com.khmerime.views.TouchRegionForwarder
 import com.khmerime.views.ViewPool
 import com.khmerime.R
 import android.graphics.Color
@@ -106,8 +116,14 @@ class KhmerInputMethodService : InputMethodService() {
     private var spellStrip: SpellStripView? = null
     private var systemBottomSpacer: View? = null
     private var candidateScroll: View? = null
-    private var quickAccessRow: QuickAccessRowView? = null
     private var showingIdleKhmerTray = false
+
+    // A word is being typed: the ✦ key rests (dimmed) and its area types A (top half) and Z
+    // (bottom half). The keys of the QWERTY layer that is showing.
+    private var smartKeyResting = false
+    private var smartKeyView: GlassKeyView? = null
+    private var rowTwoFirstKey: View? = null
+    private var rowThreeFirstLetterKey: View? = null
     private var currentLayer = KeyboardLayer.Qwerty
     // The light/dark mode the current input view was built in, and the context its views use.
     private var keyboardDark = false
@@ -251,7 +267,6 @@ class KhmerInputMethodService : InputMethodService() {
         }
         candidateStrip = root.findViewById(R.id.candidate_strip)
         candidateScroll = root.findViewById(R.id.candidate_scroll)
-        quickAccessRow = root.findViewById(R.id.quick_access_row)
         keyboardLayer = root.findViewById(R.id.keyboard_layer)
         keyPreviewPopup?.hideImmediately()
         keyPreviewPopup = KeyPreviewPopup(keyboardContext)
@@ -315,9 +330,9 @@ class KhmerInputMethodService : InputMethodService() {
         if (presentation == KhmerInputChromePresentation.QuickAccess) renderIdleKhmerTray()
     }
 
-    // Long-press on a learned word in the row: the Forget card opens under it.
+    // Long-press on a learned word in the candidate row: the Forget card opens under it.
     private fun onNextWordLongPress(item: NextWordItem, anchor: View) {
-        val row = preeditStrip ?: return
+        val row = candidateScroll ?: return
         forgetCard?.attachTo(anchor, row)
         forgetFlow.longPress(item)
     }
@@ -404,13 +419,17 @@ class KhmerInputMethodService : InputMethodService() {
         }
     }
 
+    // The bottom spacer height the current keyboard view last had, null before the first view. A
+    // rebuilt view starts at it, so it is laid out at its final height before its own insets arrive.
+    private var lastSpacerHeight: Int? = null
+
     private fun applySystemBottomSpacing(root: View) {
         val fallbackBottom = 12.dp()
         // Seed the spacer with the REAL bottom inset before first paint so the
         // keyboard doesn't render short and then jump up when the async inset
         // listener fires a frame later. Prefer the already-attached window insets;
         // fall back to the system navigation-bar height; then a small default.
-        val initialBottom = maxOf(fallbackBottom, currentBottomInset(root))
+        val initialBottom = BottomInsetSpec.spacerHeight(fallbackBottom, currentBottomInset(root), lastSpacerHeight)
         setSystemBottomSpacerHeight(initialBottom)
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val bottomInset = insets
@@ -438,6 +457,7 @@ class KhmerInputMethodService : InputMethodService() {
     }
 
     private fun setSystemBottomSpacerHeight(height: Int) {
+        lastSpacerHeight = height
         val spacer = systemBottomSpacer ?: return
         val params = spacer.layoutParams
         if (params.height != height) {
@@ -515,6 +535,7 @@ class KhmerInputMethodService : InputMethodService() {
             // The side margins hand their taps to A and L (no dead zone).
             val insetWeight = grid.row2SideInset / grid.characterKeyWidth
             val keyViews = keys.map { gridKeyView(factory, it, 1f) }
+            rowTwoFirstKey = keyViews.first()
             row.addView(forwardingSpacer(insetWeight) { keyViews.first() })
             keyViews.forEach { row.addView(it) }
             row.addView(forwardingSpacer(insetWeight) { keyViews.last() })
@@ -523,14 +544,40 @@ class KhmerInputMethodService : InputMethodService() {
         if (gridRow && letterCount == 7) {
             // Row 3: wide edge controls around 7 constant-width letters.
             val controlWeight = grid.row3ControlWidth / grid.characterKeyWidth
-            keys.forEach { key ->
+            val keyViews = keys.map { key ->
                 val weight = if (key.action == KeyboardKeyAction.Insert) 1f else controlWeight
-                row.addView(gridKeyView(factory, key, weight))
+                gridKeyView(factory, key, weight)
             }
+            keyViews.forEach { row.addView(it) }
+            rowThreeFirstLetterKey = keys.indexOfFirst { it.action == KeyboardKeyAction.Insert }
+                .takeIf { it >= 0 }?.let { keyViews[it] }
+            val smartIndex = keys.indexOfFirst { it.action == KeyboardKeyAction.TogglePanel }
+            (keyViews.getOrNull(smartIndex) as? GlassKeyView)?.let { attachSmartKeyRouting(it) }
             return
         }
         // Every other row: plain weighted fill.
         keys.forEach { row.addView(gridKeyView(factory, it, KeyViewStyle.weightFor(it))) }
+    }
+
+    // While a word is typed the ✦ key hands its touches to A (top half) or Z (bottom half);
+    // otherwise it answers as it always did.
+    private fun attachSmartKeyRouting(smart: GlassKeyView) {
+        smartKeyView = smart
+        smart.resting = smartKeyResting
+        smart.setOnTouchListener(
+            TouchRegionForwarder { host, x, y ->
+                val target = SmartKeyTouchRule.target(
+                    composing = smartKeyResting,
+                    state = handler?.keyboardState,
+                    x = x, y = y,
+                    width = host.width.toFloat(), height = host.height.toFloat(),
+                )
+                when (target) {
+                    SmartKeyTarget.SmartKey -> null
+                    is SmartKeyTarget.Letter -> if (target.input == "a") rowTwoFirstKey else rowThreeFirstLetterKey
+                }
+            },
+        )
     }
 
     private fun gridKeyView(factory: KeyViewFactory, key: KeyboardKey, weight: Float): View {
@@ -545,7 +592,7 @@ class KhmerInputMethodService : InputMethodService() {
                 getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
             }
         }
-        // Long-press a hinted top-row key inserts its digit, committing any word in progress first (the first row shows next-word picks now).
+        // Long-press a hinted letter key inserts its hint (a digit or a Khmer mark), committing any word in progress first.
         if (view is GlassKeyView && key.action == KeyboardKeyAction.Insert) {
             view.onHintLongPress = { hint -> handler?.sendLiteralKeycap(hint) }
         }
@@ -678,12 +725,14 @@ class KhmerInputMethodService : InputMethodService() {
         applyChrome(presentation)
         when (presentation) {
             KhmerInputChromePresentation.QuickAccess -> renderIdleKhmerTray()
-            KhmerInputChromePresentation.CharPickQuickAccess -> renderQuickAccessMarks()
+            KhmerInputChromePresentation.CharPickQuickAccess -> renderEmptyCandidateRow()
             else -> Unit
         }
     }
 
     private fun applyChrome(presentation: KhmerInputChromePresentation) {
+        smartKeyResting = SmartKeyTouchRule.rests(presentation)
+        smartKeyView?.resting = smartKeyResting
         preeditStrip?.visibility = when (presentation) {
             KhmerInputChromePresentation.QuickAccess,
             KhmerInputChromePresentation.Composition -> View.VISIBLE
@@ -693,13 +742,6 @@ class KhmerInputMethodService : InputMethodService() {
             KhmerInputChromePresentation.Hidden -> View.GONE
             else -> View.VISIBLE
         }
-        // Idle marks draw as plain text over the (empty) candidate row; while
-        // composing, the suggestion chips own it.
-        quickAccessRow?.visibility = when (presentation) {
-            KhmerInputChromePresentation.QuickAccess,
-            KhmerInputChromePresentation.CharPickQuickAccess -> View.VISIBLE
-            else -> View.GONE
-        }
     }
 
     private fun resetSuggestCharacterSuggestions() {
@@ -707,7 +749,7 @@ class KhmerInputMethodService : InputMethodService() {
         preeditStrip?.clear()
         candidateChipPool.sync(0)
         applyChrome(KhmerInputChromePresentation.CharPickQuickAccess)
-        renderQuickAccessMarks()
+        renderEmptyCandidateRow()
     }
 
     // ── Render ─────────────────────────────────────────────────────────────────
@@ -748,7 +790,7 @@ class KhmerInputMethodService : InputMethodService() {
             return
         }
         if (presentation == KhmerInputChromePresentation.CharPickQuickAccess) {
-            renderQuickAccessMarks()
+            renderEmptyCandidateRow()
             return
         }
         // English mode: the row belongs to English suggestions (renderEnglishSuggestions).
@@ -762,7 +804,7 @@ class KhmerInputMethodService : InputMethodService() {
         if (KeyboardPresentationSpec.showsPhraseWheel(keyboardState, state)) {
             // Phrase Wheel: whole-phrase alternatives; a tap selects (previews in strip).
             val alternatives = KeyboardPresentationSpec.phraseAlternatives(state)
-            val chips = candidateChipPool.sync(alternatives.size)
+            val chips = syncCandidateChips(alternatives.size)
             alternatives.forEachIndexed { chipIndex, alternative ->
                 val chip = chips[chipIndex]
                 chip.update(
@@ -784,7 +826,7 @@ class KhmerInputMethodService : InputMethodService() {
             // Word candidates (CharPick / Segment Edit): a tap selects that candidate.
             val selectedIndex = KeyboardPresentationSpec.selectedCandidateIndex(keyboardState, state)
             val candidates = KeyboardPresentationSpec.suggestionCandidates(state)
-            val chips = candidateChipPool.sync(candidates.size)
+            val chips = syncCandidateChips(candidates.size)
             candidates.forEachIndexed { index, candidate ->
                 val chip = chips[index]
                 val personal = KeyboardPresentationSpec.isPersonalCandidate(state, index)
@@ -809,7 +851,7 @@ class KhmerInputMethodService : InputMethodService() {
     // A tap replaces the word being typed and adds a space.
     private fun renderEnglishSuggestions(words: List<String>) {
         if (handler?.keyboardState != KeyboardState.English || spelling != null) return
-        val chips = candidateChipPool.sync(words.size)
+        val chips = syncCandidateChips(words.size)
         words.forEachIndexed { index, word ->
             chips[index].update(
                 text = word,
@@ -820,32 +862,82 @@ class KhmerInputMethodService : InputMethodService() {
         setCandidateInteractionEnabled(true)
     }
 
+    // Idle Khmer: row 1 holds the tool pill, row 2 the next words (the starter words when none are
+    // predicted). Row 2 is empty while the row is not loaded yet; it redraws when the row arrives.
     private fun renderIdleKhmerTray() {
         showingIdleKhmerTray = true
         preeditStrip?.visibility = View.VISIBLE
         candidateScroll?.visibility = View.VISIBLE
+        preeditStrip?.showIdleTools(KeyboardAppearancePreference.get(this), ::onIdleTool)
         when (val content = SuggestionRowSpec.content(nextWordRow, NextWordPreference.isEnabled(this))) {
-            is RowContent.Words -> preeditStrip?.showIdleWords(
-                content.items,
-                onTap = { word -> handler?.acceptPrediction(word) },
-                onLongPress = ::onNextWordLongPress,
-            )
-            RowContent.Digits -> preeditStrip?.showIdleShortcuts(QuickAccessSpec.digits) { item ->
-                handler?.insertQuickAccess(item.commitText)
+            is RowContent.Words -> {
+                val chips = syncCandidateChips(content.items.size)
+                content.items.forEachIndexed { index, item ->
+                    val chip = chips[index]
+                    chip.update(
+                        text = item.text,
+                        style = SuggestionStyle.Plain,
+                        onLongPress = if (item.learned) {
+                            { onNextWordLongPress(item, chip) }
+                        } else {
+                            null
+                        },
+                        onClick = { handler?.acceptPrediction(item.text) },
+                    )
+                }
             }
+            RowContent.Empty -> candidateChipPool.sync(0)
         }
-        renderQuickAccessMarks()
+        candidateScroll?.scrollTo(0, 0)
+        setCandidateInteractionEnabled(true)
     }
 
-    private fun renderQuickAccessMarks() {
+    // Row 2 with nothing in it: Suggest Character with no candidates. The row keeps its height.
+    private fun renderEmptyCandidateRow() {
         showingIdleKhmerTray = true
         candidateScroll?.visibility = View.VISIBLE
         candidateChipPool.sync(0)
-        quickAccessRow?.visibility = View.VISIBLE
-        quickAccessRow?.show(QuickAccessSpec.marks) { item ->
-            handler?.insertQuickAccess(item.commitText)
-        }
         setCandidateInteractionEnabled(true)
+    }
+
+    // Row 1 tools. ◐ cycles the look at once; ⚙ and ✎ open the KhmerIME app, since settings are
+    // never done inside the keyboard.
+    private fun onIdleTool(tool: IdleTool) {
+        when (val action = idleToolAction(tool, KeyboardAppearancePreference.get(this))) {
+            is IdleToolAction.SetAppearance -> applyAppearance(action.appearance)
+            IdleToolAction.OpenSettings, IdleToolAction.OpenSavedWords -> openApp(action)
+        }
+    }
+
+    // Saves the look and rebuilds the input view in it. The rebuilt view takes the same layout as
+    // today's (the same key and candidate row heights) on the same layer (letters, 123 or #+=);
+    // the rebuild also clears the Forget flow, and the idle tray is drawn again so the next-word
+    // row comes back.
+    private fun applyAppearance(appearance: KeyboardAppearance) {
+        KeyboardAppearancePreference.set(this, appearance)
+        val layer = currentLayer
+        setInputView(onCreateInputView())
+        renderKeyboardLayer(KeyboardPresentationSpec.layerAfterRebuild(layer, handler?.keyboardState))
+        renderIdleKhmerTray()
+    }
+
+    private fun openApp(action: IdleToolAction) {
+        when (val plan = appLaunchPlan(action)) {
+            is AppLaunchPlan.Fresh ->
+                startActivity(Intent(this, plan.screen).addFlags(plan.flags))
+            is AppLaunchPlan.WithParentStack ->
+                TaskStackBuilder.create(this)
+                    .addNextIntentWithParentStack(Intent(this, plan.screen))
+                    .startActivities()
+            null -> Unit
+        }
+    }
+
+    // The pooled chips for the candidate row. Each chip is as wide as its text.
+    private fun syncCandidateChips(count: Int): List<SuggestionChipView> {
+        val chips = candidateChipPool.sync(count)
+        chips.forEach { chip -> chip.layoutParams = SuggestionChipView.rowParams(4.dp()) }
+        return chips
     }
 
     // ── Spell mode (personal words) ───────────────────────────────────────────
@@ -874,7 +966,6 @@ class KhmerInputMethodService : InputMethodService() {
 
             preeditStrip?.visibility = View.GONE
             candidateScroll?.visibility = View.GONE
-            quickAccessRow?.visibility = View.GONE
             spellStrip?.visibility = View.VISIBLE
             layer.removeAllViews()
             setKeyboardLayerHeight(KEY_LAYER_DP + CANDIDATE_ROW_DP)

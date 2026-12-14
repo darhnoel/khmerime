@@ -9,11 +9,11 @@ final class CandidateRowViewTests: XCTestCase {
         row.frame = CGRect(x: 0, y: 0, width: 390, height: 44)
         var selected: String?
 
-        row.showQuickAccess(QuickAccessSpec.marks) { selected = $0.commitText }
+        row.showQuickAccess(QuickAccessSpec.keyMarks) { selected = $0.commitText }
         row.layoutIfNeeded()
 
-        XCTAssertEqual(visibleLabelTexts(in: row), QuickAccessSpec.marks.map(\.displayText))
-        let combiningLabel = visibleLabels(in: row)[9]
+        XCTAssertEqual(visibleLabelTexts(in: row), QuickAccessSpec.keyMarks.map(\.displayText))
+        let combiningLabel = visibleLabels(in: row)[8]
         row.handleTap(at: combiningLabel.frame.center, in: combiningLabel.superview!)
         XCTAssertEqual(selected, "៊", "Apple's placeholder circle is display-only")
     }
@@ -21,7 +21,7 @@ final class CandidateRowViewTests: XCTestCase {
     func test_quickAccessAndCandidatesUseReadableUnboxedLabelSpacing() {
         let row = CandidateRowView()
 
-        row.showQuickAccess(QuickAccessSpec.marks) { _ in }
+        row.showQuickAccess(QuickAccessSpec.keyMarks) { _ in }
         XCTAssertEqual(horizontalStack(in: row).spacing, 13)
 
         row.render(makeState(candidates: ["ខ្ញុំ", "ញុំ"], selectedIndex: 0))
@@ -30,7 +30,7 @@ final class CandidateRowViewTests: XCTestCase {
 
     func test_quickAccessTouch_usesTextKeyPressedAnimation() {
         let row = CandidateRowView()
-        row.showQuickAccess(QuickAccessSpec.marks) { _ in }
+        row.showQuickAccess(QuickAccessSpec.keyMarks) { _ in }
         let label = visibleLabels(in: row)[0]
         UIView.setAnimationsEnabled(false)
         defer { UIView.setAnimationsEnabled(true) }
@@ -39,6 +39,114 @@ final class CandidateRowViewTests: XCTestCase {
         XCTAssertEqual(label.transform.a, 0.92, accuracy: 0.01)
         label.touchesEnded(Set(), with: nil)
         XCTAssertEqual(label.transform.a, 1, accuracy: 0.01)
+    }
+
+    // MARK: - Idle words (row 2)
+
+    private let nextWords = ["ខ្ញុំ", "សួស្តី", "អរគុណ", "ទៅ", "មក", "បាន", "មាន", "ជា"]
+
+    private func makeIdleRow(width: CGFloat = 320) -> CandidateRowView {
+        CandidateRowView(frame: CGRect(x: 0, y: 0, width: width, height: 44))
+    }
+
+    private func items(learned: Set<Int> = []) -> [IosNextWordItem] {
+        nextWords.enumerated().map { IosNextWordItem(text: $0.element, learned: learned.contains($0.offset)) }
+    }
+
+    private func center(of view: UIView, in row: UIView) -> CGPoint {
+        let frame = view.convert(view.bounds, to: row)
+        return CGPoint(x: frame.midX, y: frame.midY)
+    }
+
+    // Each chip holds its word alone and is as wide as the word needs; the row scrolls sideways
+    // when the chips overflow.
+    func test_candidateRow_showIdleWords_chipsFitTheirWordsAndTheRowScrolls() {
+        let row = makeIdleRow()
+        row.showIdleWords(items(), onTap: { _ in }, onLongPress: { _, _ in })
+        row.layoutIfNeeded()
+
+        let chips = row.idleWordChips
+        XCTAssertEqual(chips.map(\.text), nextWords)
+        for chip in chips {
+            let textWidth = (chip.text! as NSString).size(withAttributes: [.font: chip.font!]).width
+            XCTAssertGreaterThanOrEqual(chip.bounds.width, textWidth + 2 * CandidateRowView.wordChipPadding - 0.5,
+                "\(chip.text!) must show in full with its padding")
+        }
+        let scroll = row.idleWordScroll
+        XCTAssertFalse(scroll.isHidden)
+        XCTAssertFalse(scroll.showsHorizontalScrollIndicator)
+        XCTAssertGreaterThan(scroll.contentSize.width, scroll.bounds.width, "eight words overflow 320 pt")
+    }
+
+    func test_showIdleWords_resetsScrollToTheStart() {
+        let row = makeIdleRow()
+        row.showIdleWords(items(), onTap: { _ in }, onLongPress: { _, _ in })
+        row.layoutIfNeeded()
+        row.idleWordScroll.contentOffset = CGPoint(x: 120, y: 0)
+
+        row.showIdleWords(items(), onTap: { _ in }, onLongPress: { _, _ in })
+
+        XCTAssertEqual(row.idleWordScroll.contentOffset.x, 0)
+    }
+
+    func test_idleWordTap_sendsTheWord() {
+        let row = makeIdleRow()
+        var tapped: [String] = []
+        row.showIdleWords(items(), onTap: { tapped.append($0) }, onLongPress: { _, _ in })
+        row.layoutIfNeeded()
+
+        row.idleWordTapped(at: center(of: row.idleWordChips[1], in: row))
+
+        XCTAssertEqual(tapped, [nextWords[1]])
+    }
+
+    // The frame is in the row's space, so a scrolled row reports where the chip is on screen.
+    func test_longPressOnLearnedChip_requestsForgetWithItsFrame() {
+        let row = makeIdleRow()
+        var requests: [(IosNextWordItem, CGRect)] = []
+        var charPickToggles = 0
+        row.onIdleRowLongPressed = { charPickToggles += 1 }
+        row.showIdleWords(items(learned: [5]), onTap: { _ in }, onLongPress: { requests.append(($0, $1)) })
+        row.layoutIfNeeded()
+        row.idleWordScroll.contentOffset = CGPoint(x: 60, y: 0)
+        let chip = row.idleWordChips[5]
+        let expected = chip.convert(chip.bounds, to: row)
+
+        row.idleWordLongPressed(at: center(of: chip, in: row))
+
+        XCTAssertEqual(requests.map(\.0), [IosNextWordItem(text: nextWords[5], learned: true)])
+        XCTAssertEqual(requests.first?.1, expected)
+        XCTAssertEqual(charPickToggles, 0)
+    }
+
+    func test_longPressOnBuiltinChip_keepsTheCharPickToggle() {
+        let row = makeIdleRow()
+        var requests = 0
+        var charPickToggles = 0
+        row.onIdleRowLongPressed = { charPickToggles += 1 }
+        row.showIdleWords(items(learned: [5]), onTap: { _ in }, onLongPress: { _, _ in requests += 1 })
+        row.layoutIfNeeded()
+
+        row.idleWordLongPressed(at: center(of: row.idleWordChips[0], in: row))
+
+        XCTAssertEqual(requests, 0)
+        XCTAssertEqual(charPickToggles, 1)
+    }
+
+    func test_otherContent_hidesTheIdleWords() {
+        let row = makeIdleRow()
+        row.showIdleWords(items(), onTap: { _ in }, onLongPress: { _, _ in })
+        row.showQuickAccess(QuickAccessSpec.keyMarks) { _ in }
+        XCTAssertTrue(row.idleWordScroll.isHidden)
+
+        row.render(makeState(candidates: ["ក"], selectedIndex: 0))
+        XCTAssertTrue(row.idleWordScroll.isHidden)
+        XCTAssertEqual(visibleLabelTexts(in: row), ["ក"])
+
+        row.showIdleWords(items(), onTap: { _ in }, onLongPress: { _, _ in })
+        row.clear()
+        XCTAssertTrue(row.idleWordScroll.isHidden)
+        XCTAssertEqual(visibleLabelTexts(in: row), [])
     }
 
     func test_render_showsOneLabelPerCandidateInOrder() {
@@ -165,8 +273,10 @@ final class CandidateRowViewTests: XCTestCase {
         XCTAssertTrue(row.savedWordLongPressBegins(at: labels[0].frame.center, in: labels[0].superview!))
         XCTAssertFalse(row.savedWordLongPressBegins(at: labels[1].frame.center, in: labels[1].superview!))
         XCTAssertFalse(row.savedWordLongPressBegins(at: CGPoint(x: 299, y: 22), in: row))
-        XCTAssertTrue(longPresses(in: row).allSatisfy { $0.delegate != nil }, "the gate decides where it begins")
-        XCTAssertFalse(longPresses(in: row).isEmpty)
+        // The idle word row has its own long-press (a learned word, or the Suggest Character toggle).
+        let chipRowPresses = longPresses(in: row).filter { $0.view?.isDescendant(of: row.idleWordScroll) == false }
+        XCTAssertTrue(chipRowPresses.allSatisfy { $0.delegate != nil }, "the gate decides where it begins")
+        XCTAssertFalse(chipRowPresses.isEmpty)
     }
 
     private func longPresses(in view: UIView) -> [UILongPressGestureRecognizer] {

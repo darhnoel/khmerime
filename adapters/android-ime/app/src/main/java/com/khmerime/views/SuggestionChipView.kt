@@ -9,6 +9,7 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.widget.LinearLayout
 
 class SuggestionChipView(context: Context) : View(context) {
 
@@ -65,7 +66,7 @@ class SuggestionChipView(context: Context) : View(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val markerWidth = marker?.let { markerPaint.measureText(it.glyph) } ?: 0f
         val contentWidth = markerWidth + textPaint.measureText(text) + horizontalPadding * 2
-        val width = maxOf(minWidth.toFloat(), contentWidth).toInt()
+        val width = maxOf(tappableMinWidth.toFloat(), contentWidth).toInt()
         setMeasuredDimension(
             resolveSize(width, widthMeasureSpec),
             MeasureSpec.getSize(heightMeasureSpec),
@@ -80,7 +81,7 @@ class SuggestionChipView(context: Context) : View(context) {
             if (style == SuggestionStyle.Phrase) 8f else 6.5f,
             resources.displayMetrics,
         )
-    private val minWidth: Int =
+    private val tappableMinWidth: Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 44f, resources.displayMetrics).toInt()
 
     private val isDark: Boolean
@@ -164,5 +165,17 @@ class SuggestionChipView(context: Context) : View(context) {
             }
         }
         return super.onTouchEvent(event)
+    }
+
+    companion object {
+        // The chip's place in the candidate row: as wide as its text.
+        fun rowParams(verticalMarginPx: Int): LinearLayout.LayoutParams =
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.MATCH_PARENT,
+            ).apply {
+                topMargin = verticalMarginPx
+                bottomMargin = verticalMarginPx
+            }
     }
 }

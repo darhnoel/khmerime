@@ -4,7 +4,7 @@ import android.content.Context
 
 // NextWordPreference
 // ==================
-// Persists whether the first row offers next words (default on). Off keeps the digits there.
+// Persists whether the word row (row 2) offers next words (default on). Off leaves the row empty.
 
 object NextWordPreference {
 

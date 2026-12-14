@@ -132,6 +132,11 @@ object KeyboardPresentationSpec {
         KeyboardState.Panel -> KeyboardLayer.Qwerty
     }
 
+    // The layer a rebuilt input view shows. The Khmer idle state keeps the layer the person was
+    // typing on (123 or #+=); other states take their own layer.
+    fun layerAfterRebuild(previous: KeyboardLayer, keyboardState: KeyboardState?): KeyboardLayer =
+        if (keyboardState == KeyboardState.Qwerty) previous else keyboardLayerForState(keyboardState)
+
     // Display-only: a candidate beginning with the Khmer coeng sign (U+17D2) is
     // an invisible subscript joiner, so prefix a dotted circle (U+25CC) to make
     // the Coeng Form legible on the chip. Insertion still uses the raw candidate

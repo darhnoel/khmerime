@@ -51,6 +51,46 @@ final class CandidateSurfaceViewTests: XCTestCase {
         XCTAssertFalse(surface.candidateRow.isHidden, "the focused segment's word candidates show during edit")
     }
 
+    func test_idleWordsShowTheCandidateRowAndHideTheWheel() {
+        let surface = CandidateSurfaceView()
+
+        surface.showIdleWords([IosNextWordItem(text: "ទៅ", learned: false)], onTap: { _ in }, onLongPress: { _, _ in })
+        XCTAssertTrue(surface.wheel.isHidden)
+        XCTAssertFalse(surface.candidateRow.isHidden)
+        XCTAssertFalse(surface.candidateRow.idleWordScroll.isHidden)
+    }
+
+    // The chip frame leaves the surface in the surface's own space.
+    func test_idleWordLongPress_reportsTheChipFrameInSurfaceSpace() {
+        let surface = CandidateSurfaceView(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
+        var reported: [(IosNextWordItem, CGRect)] = []
+        let item = IosNextWordItem(text: "ទៅ", learned: true)
+        surface.showIdleWords([item], onTap: { _ in }, onLongPress: { reported.append(($0, $1)) })
+        surface.layoutIfNeeded()
+        let chip = surface.candidateRow.idleWordChips[0]
+        let center = chip.convert(CGPoint(x: chip.bounds.midX, y: chip.bounds.midY), to: surface.candidateRow)
+
+        surface.candidateRow.idleWordLongPressed(at: center)
+
+        XCTAssertEqual(reported.map(\.0), [item])
+        XCTAssertEqual(reported.first?.1, chip.convert(chip.bounds, to: surface))
+    }
+
+    func test_idleRowLongPress_forwardsFromTheCandidateRow() {
+        let surface = CandidateSurfaceView(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
+        var toggles = 0
+        surface.onIdleRowLongPressed = { toggles += 1 }
+        surface.showIdleWords([IosNextWordItem(text: "ទៅ", learned: false)], onTap: { _ in }, onLongPress: { _, _ in })
+        surface.layoutIfNeeded()
+        let chip = surface.candidateRow.idleWordChips[0]
+
+        surface.candidateRow.idleWordLongPressed(
+            at: chip.convert(CGPoint(x: chip.bounds.midX, y: chip.bounds.midY), to: surface.candidateRow)
+        )
+
+        XCTAssertEqual(toggles, 1)
+    }
+
     private func makeState(phrases: [String], candidates: [String], segmentEditActive: Bool = false) -> IosRenderState {
         IosRenderState(
             candidates: candidates, selectedIndex: nil, preedit: "", segments: [],

@@ -1,5 +1,6 @@
 package com.khmerime.views
 
+import com.khmerime.layout.HintFit
 import com.khmerime.layout.KeyboardKey
 import android.content.Context
 import android.graphics.Canvas
@@ -8,12 +9,15 @@ import android.graphics.PorterDuff
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
+import android.os.Bundle
 import android.util.TypedValue
 import androidx.core.content.ContextCompat
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityNodeInfo
+import com.khmerime.R
 
 open class GlassKeyView(
     context: Context,
@@ -31,13 +35,20 @@ open class GlassKeyView(
     // the current text color each draw so it tracks light/dark + active state.
     private var iconDrawable: Drawable? = null
 
+    // The resting look: dimmed, while the key's area routes its touches elsewhere.
+    var resting = false
+        set(value) {
+            if (field != value) { field = value; invalidate() }
+        }
+
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1f }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
 
-    private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
+    private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private val rect = RectF()
+    private val hintBounds = Rect()
     private val visualInset = (2 * resources.displayMetrics.density).toInt()
     private val cornerRadius get() = GlassColorSpec.keyCornerRadius((height - visualInset * 2).coerceAtLeast(0).toFloat())
 
@@ -83,9 +94,15 @@ open class GlassKeyView(
     var onHintLongPress: ((String) -> Unit)? = null
     private val longPressHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var longPressFired = false
+
+    // What a hint long-press inserts: the bare mark when the hint is drawn on a dotted circle.
+    private val hintInsert: String? get() = key.hintInput ?: key.hint
+    // True once another key's touch-down sent this held key's letter, so its release sends nothing.
+    private var tapSentEarly = false
     private val longPressRunnable = Runnable {
+        pendingHints.release(this)
         longPressFired = true
-        val hint = key.hint
+        val hint = hintInsert
         if (hint != null && onHintLongPress != null) {
             onPreviewShow?.invoke(this)
             onHintLongPress?.invoke(hint)
@@ -128,6 +145,26 @@ open class GlassKeyView(
         keyBeforeSlide?.let { relabel(it, isActive) }
         keyBeforeSlide = null
         return wasSliding
+    }
+
+    // TalkBack cannot long-press at the hint's 350 ms, so a key with a hint label
+    // offers the same insert as a custom accessibility action.
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        val label = key.hintLabel
+        if (label != null && onHintLongPress != null) {
+            info.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.key_hint_action, label))
+        }
+    }
+
+    override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
+        val hint = hintInsert
+        val callback = onHintLongPress
+        if (action == R.id.key_hint_action && hint != null && callback != null) {
+            callback(hint)
+            return true
+        }
+        return super.performAccessibilityAction(action, arguments)
     }
 
     // While a hint long-press is active the preview shows the hint, else the label.
@@ -182,6 +219,7 @@ open class GlassKeyView(
         borderPaint.color = GlassColorSpec.borderColor(dark)
         textPaint.color = if (isActive) GlassColorSpec.toggleActiveTextColor()
                           else GlassColorSpec.keyTextColor(dark)
+        if (resting) textPaint.alpha = (textPaint.alpha * RESTING_ALPHA).toInt()
         val spSize = GlassColorSpec.keyLabelSizeSp(key.label)
         textPaint.textSize = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_SP, spSize, resources.displayMetrics,
@@ -207,19 +245,33 @@ open class GlassKeyView(
         canvas.restoreToCount(save)
     }
 
-    // Small muted glyph in the key's top-right corner.
+    // Small muted glyph in the key's top-right corner. It keeps the standard hint
+    // size when it fits the hint box and shrinks until it does, so it never crosses
+    // the key's edge.
     private fun drawHint(canvas: Canvas, hint: String, dark: Boolean) {
         hintPaint.color = GlassColorSpec.keyHintTextColor(dark)
-        hintPaint.textSize = TypedValue.applyDimension(
+        val baseSize = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_SP, GlassColorSpec.keyHintSizeSp(), resources.displayMetrics,
         )
+        hintPaint.textSize = baseSize
+        hintPaint.getTextBounds(hint, 0, hint.length, hintBounds)
         val margin = HINT_MARGIN_DP * density
-        canvas.drawText(
-            hint,
-            width - visualInset - margin,
-            visualInset + margin - hintPaint.ascent(),
-            hintPaint,
+        val (boxWidth, boxHeight) = HintFit.box(
+            keyWidth = width - visualInset * 2 - margin * 2,
+            keyHeight = height - visualInset * 2 - margin * 2,
         )
+        val scale = HintFit.scale(hintBounds.width().toFloat(), hintBounds.height().toFloat(), boxWidth, boxHeight)
+        hintPaint.textSize = baseSize * scale
+        // Place by the measured ink, not the font ascent, so a mark that rises above
+        // the ascent line still sits inside the key.
+        val (x, y) = HintFit.origin(
+            inkTop = hintBounds.top.toFloat(),
+            inkRight = hintBounds.right.toFloat(),
+            boxRight = width - visualInset - margin,
+            boxTop = visualInset + margin,
+            scale = scale,
+        )
+        canvas.drawText(hint, x, y, hintPaint)
     }
 
     // Draw an icon key: the drawable centered at ~50% of the key height, tinted
@@ -239,14 +291,23 @@ open class GlassKeyView(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                supersedePendingHint()
                 capturePressedBounds(event)
                 slideTracker.down(event.x)
                 performKeyPressHaptic()
                 isHeld = true
                 animator.press()
                 longPressFired = false
+                tapSentEarly = false
                 onPreviewShow?.invoke(this)
                 val hinted = key.hint != null && onHintLongPress != null
+                if (hinted) {
+                    pendingHints.hold(this) {
+                        longPressHandler.removeCallbacks(longPressRunnable)
+                        tapSentEarly = true
+                        onClick()
+                    }
+                }
                 if (hinted || onLongPress != null) {
                     longPressHandler.postDelayed(
                         longPressRunnable,
@@ -257,6 +318,7 @@ open class GlassKeyView(
             }
             MotionEvent.ACTION_UP -> {
                 longPressHandler.removeCallbacks(longPressRunnable)
+                pendingHints.release(this)
                 isHeld = false
                 animator.release()
                 onPreviewHide?.invoke()
@@ -264,7 +326,7 @@ open class GlassKeyView(
                 clearPressedBounds()
                 val slid = endSlide()
                 // A fired long-press or a slide consumes the gesture — no tap on release.
-                if (accepted && !longPressFired && !slid) {
+                if (accepted && !longPressFired && !slid && !tapSentEarly) {
                     onClick()
                 }
                 return true
@@ -277,6 +339,7 @@ open class GlassKeyView(
             }
             MotionEvent.ACTION_CANCEL -> {
                 longPressHandler.removeCallbacks(longPressRunnable)
+                pendingHints.release(this)
                 clearPressedBounds()
                 endSlide()
                 isHeld = false
@@ -288,9 +351,15 @@ open class GlassKeyView(
         return super.onTouchEvent(event)
     }
 
+    // A key that goes down sends the pending hinted key's letter first, so fast typing across
+    // A–M keeps the letters in the order they were pressed (iOS does the same).
+    protected fun supersedePendingHint() = pendingHints.supersede()
+
     private companion object {
+        val pendingHints = PendingHintHold()
         const val LONG_PRESS_MS = 500L // match iOS GlobeKeyButton.longPressDuration
         const val HINT_LONG_PRESS_MS = 350L // a hinted letter key inserts its hint sooner than the globe's picker
+        const val RESTING_ALPHA = 0.35f
         const val HINT_MARGIN_DP = 4f
         const val SLIDE_DEAD_ZONE_DP = 12f
         const val SLIDE_STEP_DP = 10f
