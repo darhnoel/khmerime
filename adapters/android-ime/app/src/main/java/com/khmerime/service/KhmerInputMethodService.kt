@@ -409,9 +409,9 @@ class KhmerInputMethodService : InputMethodService() {
         }
     }
 
-    // The largest bottom inset a keyboard view has received. A rebuilt view starts at it, so it is
-    // laid out at its final height before its own insets arrive.
-    private var lastBottomInset = 0
+    // The bottom spacer height the current keyboard view last had, null before the first view. A
+    // rebuilt view starts at it, so it is laid out at its final height before its own insets arrive.
+    private var lastSpacerHeight: Int? = null
 
     private fun applySystemBottomSpacing(root: View) {
         val fallbackBottom = 12.dp()
@@ -419,13 +419,12 @@ class KhmerInputMethodService : InputMethodService() {
         // keyboard doesn't render short and then jump up when the async inset
         // listener fires a frame later. Prefer the already-attached window insets;
         // fall back to the system navigation-bar height; then a small default.
-        val initialBottom = BottomInsetSpec.spacerHeight(fallbackBottom, currentBottomInset(root), lastBottomInset)
+        val initialBottom = BottomInsetSpec.spacerHeight(fallbackBottom, currentBottomInset(root), lastSpacerHeight)
         setSystemBottomSpacerHeight(initialBottom)
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val bottomInset = insets
                 .getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
                 .bottom
-            lastBottomInset = maxOf(lastBottomInset, bottomInset)
             setSystemBottomSpacerHeight(maxOf(fallbackBottom, bottomInset))
             insets
         }
@@ -448,6 +447,7 @@ class KhmerInputMethodService : InputMethodService() {
     }
 
     private fun setSystemBottomSpacerHeight(height: Int) {
+        lastSpacerHeight = height
         val spacer = systemBottomSpacer ?: return
         val params = spacer.layoutParams
         if (params.height != height) {
