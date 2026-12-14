@@ -80,7 +80,7 @@ Row 2 shows the next-word row that row 1 shows today: ways to start, next words,
 - **◐ on Android:**
   - Applies the new look by rebuilding the input view at the same height. This only happens when idle, so no composition is lost, and the next-word row is sent again.
   - Settings and the keyboard read the same preference each time, so they stay in sync.
-- **⚙ and ✎ on Android:** launch `DashboardActivity` (Settings shows first) and `SavedWordsActivity` with `FLAG_ACTIVITY_NEW_TASK`.
+- **⚙ and ✎ on Android:** start a cleared task rooted at `DashboardActivity` (Settings shows first), and `SavedWordsActivity` on its parent stack so Back reaches the Dashboard; repeated taps never stack a second copy.
 - **⚙ and ✎ on iOS:** open `khmerime://settings` and `khmerime://saved-words`. The app's scene delegate routes each link to its screen, both on a cold launch and when the app is already running.
 - **Accessibility labels:**
   - The tool buttons use the existing strings រូបរាង, ការកំណត់ and ពាក្យរក្សាទុក.

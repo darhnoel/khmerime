@@ -65,7 +65,7 @@ A transient visual above a pressed character-producing on-screen key that mirror
 _Avoid_: candidate popup, suggestion popup, key tap animation
 
 **Punctuation Suggestions**:
-A shared-engine and desktop behavior that produces `។`, `៕`, `.`, `?`, `!`, and `…` when a period enters transliteration. Mobile keyboards do not invoke it from their visible `.` key: mobile punctuation keys are **Literal Keycap**s, while Khmer punctuation is directly available from the **Quick Access Tray**.
+A shared-engine and desktop behavior that produces `។`, `៕`, `.`, `?`, `!`, and `…` when a period enters transliteration. Mobile keyboards do not invoke it from their visible `.` key: mobile punctuation keys are **Literal Keycap**s, while Khmer punctuation is typed by long-pressing a **Key Mark** on the letter keys.
 _Avoid_: period popup, punctuation key preview
 
 **QWERTY Character Grid**:
@@ -222,19 +222,23 @@ A typed character that does not compose into a **Composition** — a digit, punc
 _Avoid_: symbol key, special key (those name the keyboard key; this names the input behavior)
 
 **Literal Keycap**:
-A mobile on-screen **Single Keycap** whose visible label is its exact **Commit Text**. Every mobile digit, punctuation, and symbol key is a Literal Keycap; none silently substitutes a Khmer digit or legacy Khmer mapping, because those characters belong in the **Quick Access Tray** instead. During a **Composition**, a Literal Keycap first commits the visible Khmer composition and then inserts its own label, rather than joining the roman buffer. This is a mobile adapter contract; shared-engine mappings remain available to desktop and physical-keyboard adapters.
+A mobile on-screen **Single Keycap** whose visible label is its exact **Commit Text**. Every mobile digit, punctuation, and symbol key is a Literal Keycap; none silently substitutes a Khmer digit or legacy Khmer mapping, because those characters are typed from the Q–P digit hints and the **Key Marks** instead. During a **Composition**, a Literal Keycap first commits the visible Khmer composition and then inserts its own label, rather than joining the roman buffer. This is a mobile adapter contract; shared-engine mappings remain available to desktop and physical-keyboard adapters.
 _Avoid_: passthrough key, raw symbol
 
 **Khmer Input Chrome**:
-The stable rows above the mobile key grid: romanization mode has two for the **Strip** and candidate surface (or the **Quick Access Tray** while idle), **CharPick Mode** has one for its **Candidate List**, and **English Mode** has none. Switching among the QWERTY, `123`, and `#+=` visual layers does not change the row count. Row count changes only on an explicit input-mode transition, never because composition content appears or disappears.
+The two fixed rows above the mobile key grid, the same height whether idle or composing. Row 1 holds the **Idle Tools** while idle and the **Strip** during a **Composition**. Row 2 holds the next words (or the Khmer digits when the session has none) while idle and the candidate surface during a **Composition**. **CharPick Mode** has one row for its **Candidate List**, empty while idle, and **English Mode** has none. Switching among the QWERTY, `123`, and `#+=` visual layers does not change the row count. Row count changes only on an explicit input-mode transition, never because composition content appears or disappears.
 _Avoid_: suggestion rows (too narrow), blank rows, header
 
-**Quick Access Tray**:
-The idle state of the mobile **Khmer Input Chrome**, offering directly insertable Khmer digits and marks that would otherwise be difficult or surprising to reach from visibly literal symbol keys. A tray tap inserts that exact Unicode character at the selection with no automatic spacing, **Composition**, or candidates, and leaves the tray available for repeated taps. Romanization mode shows its digit and mark rows, then yields both to the **Strip** and candidate surface when a **Composition** begins. Idle **CharPick Mode** reuses only the mark row, which a Roman key replaces with the CharPick **Candidate List**.
-_Avoid_: default suggestions, filler row, symbol keyboard
+**Idle Tools**:
+Row 1 of the idle Khmer romanization keyboard: one centered pill holding three icon buttons in this order. ◐ cycles the keyboard look (follow phone, light, dark) and applies it at once. ⚙ opens the KhmerIME app on its Settings screen. ✎ opens the app's Saved words screen. Settings never happen inside the keyboard; ⚙ and ✎ always open the app, replacing any screens it already shows, so Saved words sits directly over the Dashboard. The pill hides while a **Composition** is active, in spelling mode, Segment Edit, **CharPick Mode**, and **English Mode**.
+_Avoid_: quick access tray, toolbar
+
+**Key Mark**:
+One of 16 Khmer marks typed by long-pressing a letter key on the unshifted Khmer letter layer. A–L carry ។ ៕ ៖ ៈ ៗ ៘ ៚ ៛ ៊, Z–N carry ័ ៌ ៍ ៏ ៎ ៑, and M carries ៙. Each key shows its mark as a small orange hint in its top-right corner, sized to fit inside the key, and a long-press (350 ms) inserts the bare mark at the selection: mid-word the **Composition** commits first, and in **CharPick Mode** nothing commits. A tap on the key types its letter. While another key goes down during a hold, the held key types its letter at once, in the order the keys were pressed. Every mark carries an accessibility label (its Unicode character name in English) offered as the key's long-press action.
+_Avoid_: mark row, quick access mark
 
 **Yukaleapintu (យុគលពិន្ទុ)**:
-The Khmer mark `ៈ`, used for example at the end of `វចនៈ`. It is directly available from the **Quick Access Tray** and is distinct from both the literal Latin colon `:` and the Khmer mark `៖`.
+The Khmer mark `ៈ`, used for example at the end of `វចនៈ`. It is typed by long-pressing F (a **Key Mark**) and is distinct from both the literal Latin colon `:` and the Khmer mark `៖`.
 _Avoid_: សញ្ញាធ្មេញកណ្ដុរ, colon
 
 **Optimistic Insert**:
