@@ -44,6 +44,14 @@ final class ChipPressFeedbackTests: XCTestCase {
         }
     }
 
+    // UIKit's own highlight darkens a button's image. On a tool it would stack on the shared dim,
+    // so a pressed tool icon would dim twice where a word chip dims once.
+    func test_toolButton_leavesTheUIKitImageHighlightOff() {
+        let button = toolButton() as? IdleToolButton
+        XCTAssertNotNil(button)
+        XCTAssertFalse(button?.adjustsImageWhenHighlighted ?? true)
+    }
+
     func test_pressedAlpha_isTheChipDim() {
         XCTAssertEqual(ChipPressFeedback.pressedAlpha, 0.65)
     }

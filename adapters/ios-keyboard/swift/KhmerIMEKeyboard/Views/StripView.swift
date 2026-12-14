@@ -381,6 +381,9 @@ final class IdleToolButton: UIButton {
         self.tool = tool
         super.init(frame: .zero)
         tintColor = .label
+        // The press dim comes from ChipPressFeedback alone, as on a word chip; UIKit's own image
+        // highlight would darken the symbol a second time.
+        adjustsImageWhenHighlighted = false
         accessibilityLabel = IdleToolSpec.accessibilityLabel(tool)
         accessibilityTraits = .button
     }
