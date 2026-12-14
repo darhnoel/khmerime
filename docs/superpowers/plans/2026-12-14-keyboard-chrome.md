@@ -7,8 +7,7 @@
 **Architecture:**
 - Each platform gets a pure spec for the hint marks and the tools: `QuickAccessSpec.keyMarks`, `IdleToolSpec` and `HintFit`.
 - The views draw those specs. The idle next-word row moves from the strip (row 1) to the candidate row (row 2), and the marks row is deleted.
-- Android opens its existing app screens.
-- On iOS, an in-keyboard panel swaps in for the key area, the way spell mode's key area does, and reuses the app's stores and preferences.
+- ⚙ and ✎ open the KhmerIME app's Settings and Saved words screens. Android starts its activities. iOS opens a `khmerime://` link through the responder chain, and the app routes it. The keyboard holds no settings screens (owner's decision).
 
 **Tech Stack:** Kotlin (Android IME, JVM unit tests), Swift/UIKit (iOS keyboard extension, XCTest). No Rust changes.
 
@@ -31,18 +30,7 @@
 - Tools show only in Khmer mode when idle (no composition). Spelling mode, Segment Edit, Suggest Character and English mode keep today's rows. Suggest Character with no candidates leaves row 2 empty at the same height.
 - Tool order: ◐ appearance, ⚙ settings, ✎ saved words. They sit as a centered group of round buttons, using the same press tint, haptic and glass styling as the next-word chips.
 - ◐ glyphs: ◐ follow phone, ☀ light, ☾ dark. A tap cycles follow phone → light → dark → follow phone, saves the preference, and applies it at once.
-- Khmer copy is used verbatim from the shipped app strings:
-  - រូបរាង, តាមទូរស័ព្ទ, ភ្លឺ, ងងឹត
-  - ការកំណត់
-  - ពាក្យរក្សាទុក
-  - បញ្ញាសិប្បនិម្មិត
-  - ការទស្សន៍ទាយពាក្យបន្ទាប់
-  - សម្អាតប្រវត្តិពាក្យ
-  - សម្អាតប្រវត្តិពាក្យ? / ពាក្យដែលក្ដារចុចបានរៀនទាំងអស់នឹងត្រូវលុប។ ពាក្យរក្សាទុកនៅដដែល។ / សម្អាត / បោះបង់
-  - ពេលវាយ ចុច ✎ ដើម្បីរក្សាទុកពាក្យដែលក្ដារចុចសរសេរខុស
-  - លុប
-
-  The one new line, approved by the owner, is សូមបើក Full Access ដើម្បីប្តូរការកំណត់.
+- Khmer copy is used verbatim from the shipped app strings. No new Khmer copy is added.
 - Accessibility labels:
   - tools: រូបរាង, ការកំណត់, ពាក្យរក្សាទុក;
   - all 16 marks carry a label. The 5 existing English labels stay; the other 11 use their Unicode character names in English, for example "Khmer sign bathamasat" for ៘.
@@ -53,7 +41,7 @@
 1. **A slow tap on A–M while typing fast:** a tap under 350 ms types the letter, in keystroke order, never the mark. Owned by Tasks 1 and 4. The existing deferred-tap tests extend to an A–M key.
 2. **Learned (★) next words in row 2:** a long-press still opens Forget, now anchored to row 2. The Undo notice draws over row 2. Owned by Tasks 2 and 5.
 3. **◐ while the keyboard is open:** the height stays the same, the next-word row comes back, and the forget card or notice is closed. Owned by Tasks 3 and 6.
-4. **iOS panel with Full Access off:** the controls are disabled and the note shows. Nothing writes. Owned by Task 7.
+4. **⚙ or ✎ tapped on iPhone while the app is already open on another screen:** the app comes forward on the right screen, and a second tap never stacks a second Saved words screen. Owned by Task 7 (`DashboardTabController.show` pops to root first). Checked on the device in Task 8.
 5. **The widest mark (៘ on H) on the narrowest phone:** it fits inside H. Owned by Tasks 1 (pure fit) and 4 (real font on a 375 pt layout).
 
 ---
@@ -270,7 +258,7 @@ func test_markKey_slowTapUnder350ms_typesTheLetter() { /* GlassKeyButtonTests pa
 ### Task 5: iOS — idle tools in row 1, next words in row 2, marks row removed
 
 **Files:**
-- Create: `KhmerIMEKeyboard/Layout/IdleToolSpec.swift`, `KhmerIMEKeyboard/Input/ChromeCopy.swift`
+- Create: `KhmerIMEKeyboard/Layout/IdleToolSpec.swift`
 - Modify:
   - `Views/KeyboardRootView.swift`: the `KeyboardStripDisplaying` protocol and `showQuickAccess`;
   - `Views/StripView.swift`: drop the idle word row, add the tools;
@@ -286,13 +274,12 @@ func test_markKey_slowTapUnder350ms_typesTheLetter() { /* GlassKeyButtonTests pa
     - `static let tools: [IdleTool]`;
     - `static func glyph(_ tool: IdleTool, appearance: KeyboardAppearance) -> String`;
     - `static func accessibilityLabel(_ tool: IdleTool) -> String` (រូបរាង / ការកំណត់ / ពាក្យរក្សាទុក).
-  - `enum ChromeCopy`: every Khmer string from Global Constraints that the keyboard target needs.
   - `KeyboardStripDisplaying.showIdleTools(appearance: KeyboardAppearance, active: IdleTool?, onTap: @escaping (IdleTool) -> Void)`
   - `KeyboardCandidateRowDisplaying.showIdleWords(_ items: [IosNextWordItem], onTap: @escaping (String) -> Void, onLongPress: @escaping (IosNextWordItem, CGRect) -> Void)`, with the same look as kb/next's StripView row, moved into the candidate row.
   - `KeyboardCandidateRowDisplaying.showIdleDigits(onSelected: @escaping (QuickAccessItem) -> Void)`
   - `KeyboardRootView.showIdleChrome(content: RowContent, appearance: KeyboardAppearance, activeTool: IdleTool?, onTool: @escaping (IdleTool) -> Void, onWordTapped: @escaping (String) -> Void, onWordLongPress: @escaping (IosNextWordItem, CGRect) -> Void, onDigit: @escaping (QuickAccessItem) -> Void)`
   - `KeyboardRootView.showCharPickEmpty()`
-  - `KeyboardViewController.idleToolTapped(_ tool: IdleTool)`: an empty hook here, filled in by Tasks 6–8.
+  - `KeyboardViewController.idleToolTapped(_ tool: IdleTool)`: an empty hook here, filled in by Tasks 6–7.
 
 - [ ] **Step 1: Write the failing tests.**
   - The IdleToolSpec order and glyphs, as in Task 2.
@@ -332,89 +319,50 @@ func test_markKey_slowTapUnder350ms_typesTheLetter() { /* GlassKeyButtonTests pa
 - [ ] **Step 4: Run** the iOS build and tests. Expected: only the 2 baseline failures.
 - [ ] **Step 5: Commit** `feat(ios): ◐ cycles the keyboard look live`
 
-### Task 7: iOS — in-keyboard Settings panel
+### Task 7: iOS — ⚙ and ✎ open the KhmerIME app
 
 **Files:**
-- Create:
-  - `KhmerIMEKeyboard/Layout/SettingsPanelModel.swift` (pure);
-  - `KhmerIMEKeyboard/Views/ChromePanelView.swift`: hosts the pages, takes the key-area height, and scrolls inside;
-  - `KhmerIMEKeyboard/Views/SettingsPanelPage.swift`.
-- Modify: `Views/KeyboardRootView.swift` (add `chromePanelView` as a hidden sibling pinned like `spellKeyAreaView`, and `showPanel(_:)`), `Controller/KeyboardViewController.swift`
-- Test: new `SettingsPanelModelTests`, `KeyboardRootViewTests`
+- Create: `adapters/ios-keyboard/swift/KhmerIME/AppLink.swift` (compiled into both the app and the keyboard targets via `swift/project.yml`)
+- Modify: `swift/project.yml` (KhmerIME `info` properties: `CFBundleURLTypes` with scheme `khmerime`), `KhmerIME/SceneDelegate.swift`, `KhmerIME/Dashboard/DashboardTabController.swift`, `KhmerIMEKeyboard/Controller/KeyboardViewController.swift`
+- Test: new `KhmerIMEKeyboardTests/Layout/AppLinkTests.swift`; any app-target test file that already exists for the Dashboard (otherwise keep routing logic in `AppLink` so the keyboard test target covers it)
 
 **Interfaces:**
-- Consumes: `idleToolTapped`, `applyAppearance`, `ChromeCopy`, `SmartModePreference`, `NextWordPreference`, `LearnedWordsStore.appGroup()?.clear()`, `hasFullAccess`.
+- Consumes: `idleToolTapped` (Task 5).
 - Produces:
-  - `enum PanelPage { case settings, savedWords }`
-  - `KeyboardRootView.showPanel(_ page: PanelPage?)`. With nil, the keys show. Otherwise the panel covers the key area at `metrics.idleKeyboardHeight`, and rows 1 and 2 stay.
-  - `KeyboardViewController.activePanel: PanelPage?`. A tap on ⚙ toggles `.settings`. Starting to compose, or any key path that leaves idle, closes the panel.
-  - `struct SettingsPanelModel`:
-    - `init(smartAvailable: Bool, fullAccess: Bool, smart: Bool, appearance: KeyboardAppearance, nextWord: Bool)`;
-    - `var rows: [SettingsPanelRow]`;
-    - `var note: String?` (the Full Access line when `!fullAccess`);
-    - `var controlsEnabled: Bool`.
-  - `enum SettingsPanelRow: Equatable { case smartMode(Bool), appearance(KeyboardAppearance), nextWord(Bool), clearHistory }`
-  - `KeyboardViewController.smartModeAvailable: Bool`, captured from `AiModelArming.armIfNeeded()`.
+  - `enum AppLink: Equatable { case settings, savedWords; var url: URL; init?(url: URL) }` — `khmerime://settings`, `khmerime://saved-words`; any other host or scheme → nil.
+  - `KeyboardViewController.openApp(_ link: AppLink)`: opens `link.url` by walking the responder chain to the first object that responds to `openURL:` (the `UIApplication` instance) and calling `open(_:options:completionHandler:)` on it.
+  - `DashboardTabController.show(_ link: AppLink)`: selects the Settings tab; for `.savedWords` also pushes `SavedWordsViewController` onto the Settings tab's navigation stack (pop to root first so repeated opens never stack).
+  - `SceneDelegate` handles `connectionOptions.urlContexts` (cold launch) and `scene(_:openURLContexts:)` (running). With the Dashboard not yet shown (Welcome or Setup Guide), the link is ignored and the intro flow runs as today.
 
 - [ ] **Step 1: Write the failing tests**
 
 ```swift
-func test_rows_includeSmartModeOnlyWhenAvailable() {
-    XCTAssertEqual(SettingsPanelModel(smartAvailable: false, fullAccess: true, smart: false, appearance: .system, nextWord: true).rows,
-                   [.appearance(.system), .nextWord(true), .clearHistory])
-    XCTAssertEqual(SettingsPanelModel(smartAvailable: true, fullAccess: true, smart: true, appearance: .dark, nextWord: false).rows.first,
-                   .smartMode(true))
+func test_appLink_urls() {
+    XCTAssertEqual(AppLink.settings.url.absoluteString, "khmerime://settings")
+    XCTAssertEqual(AppLink.savedWords.url.absoluteString, "khmerime://saved-words")
 }
-func test_withoutFullAccess_controlsAreDisabled_andTheNoteShows() {
-    let m = SettingsPanelModel(smartAvailable: true, fullAccess: false, smart: false, appearance: .system, nextWord: true)
-    XCTAssertFalse(m.controlsEnabled)
-    XCTAssertEqual(m.note, "សូមបើក Full Access ដើម្បីប្តូរការកំណត់")
+func test_appLink_parsesItsOwnURLsOnly() {
+    XCTAssertEqual(AppLink(url: URL(string: "khmerime://saved-words")!), .savedWords)
+    XCTAssertNil(AppLink(url: URL(string: "khmerime://other")!))
+    XCTAssertNil(AppLink(url: URL(string: "https://settings")!))
 }
-func test_showPanel_coversTheKeyArea_atTheSameHeight() { /* KeyboardRootView: panel frame == qwerty frame; qwerty hidden */ }
+func test_settingsAndSavedWordsTools_mapToTheirLinks() {
+    // a pure helper the controller uses: IdleTool → AppLink?
+    XCTAssertEqual(AppLink(tool: .settings), .settings)
+    XCTAssertEqual(AppLink(tool: .savedWords), .savedWords)
+    XCTAssertNil(AppLink(tool: .appearance))
+}
 ```
 
-- [ ] **Step 2: Run and verify they fail.**
+- [ ] **Step 2: Run and verify they fail.** Run `cd adapters/ios-keyboard/swift && xcodegen generate` (new file), then `make platform-build-ios && make platform-test-ios`. Expected: compile failures in the new tests.
 
-- [ ] **Step 3: Implement the page.**
-  - **Smart mode:** a switch. It calls `SmartModePreference().setEnabled` and `session.setModelMode`.
-  - **Appearance:** a three-way segment. It saves the choice and calls `applyAppearance`.
-  - **Next-word learning:** a switch. It calls `NextWordPreference().setEnabled` and refreshes the idle row.
-  - **Clear history:** opens an in-panel confirm (title, message, សម្អាត / បោះបង់; no UIAlertController). Clearing runs on a background queue, then the handler adopts an empty learned file through its existing learned-words adoption path, and the idle row refreshes.
-  - **Close:** ✕, or a second tap on ⚙.
-  - **Toggled state:** ⚙ shows active while the panel is open (`activeTool`).
+- [ ] **Step 3: Implement** `AppLink` (with `init?(tool: IdleTool)`), the URL scheme, the scene routing, `DashboardTabController.show`, and `idleToolTapped` for `.settings` / `.savedWords` calling `openApp`.
 
 - [ ] **Step 4: Run** the iOS build and tests. Expected: only the 2 baseline failures.
 
-- [ ] **Step 5: Commit** `feat(ios): ⚙ opens a settings panel inside the keyboard`
+- [ ] **Step 5: Commit** `feat(ios): ⚙ and ✎ open the KhmerIME app`
 
-### Task 8: iOS — in-keyboard Saved words page
-
-**Files:**
-- Create: `KhmerIMEKeyboard/Views/SavedWordsPanelPage.swift`, `KhmerIMEKeyboard/Layout/SavedWordsPanelModel.swift` (pure)
-- Modify: `Views/ChromePanelView.swift`, `Controller/KeyboardViewController.swift`
-- Test: new `SavedWordsPanelModelTests`
-
-**Interfaces:**
-- Consumes: `PanelPage.savedWords`, `showPanel`, `PersonalWordsStore.appGroup()` (`load()`, `remove(_:)`), `hasFullAccess`.
-- Produces:
-  - `struct SavedWordsPanelModel { init(words: [PersonalWord], fullAccess: Bool); var lines: [PersonalWord]; var emptyText: String?; var canRemove: Bool }`
-  - The lines are newest first, matching the app's `SavedWordsViewController`, so `load()` is reversed.
-  - `emptyText` is the app's `savedWords.empty` line.
-
-- [ ] **Step 1: Write the failing tests:**
-  - `test_lines_areNewestFirst`;
-  - `test_empty_showsTheAppsEmptyLine` (`"ពេលវាយ ចុច ✎ ដើម្បីរក្សាទុកពាក្យដែលក្ដារចុចសរសេរខុស"`);
-  - `test_withoutFullAccess_nothingCanBeRemoved`.
-- [ ] **Step 2: Run and verify they fail.**
-- [ ] **Step 3: Implement.**
-  - The idle ✎ toggles `.savedWords`.
-  - Each line shows the Khmer and the roman, with ⊘ labelled លុប.
-  - Removing runs on the existing personal-words queue. The keyboard's personal words then reload through the existing `loadIfChanged` path.
-  - Without Full Access, the page shows the Full Access note.
-- [ ] **Step 4: Run** the iOS build and tests. Expected: only the 2 baseline failures.
-- [ ] **Step 5: Commit** `feat(ios): ✎ opens the saved words inside the keyboard`
-
-### Task 9: Whole-suite and device check
+### Task 8: Whole-suite and device check
 
 - [ ] **Step 1: Run** `cargo fmt --all --check && cargo test`. Expected: 0 failed.
 - [ ] **Step 2: Run** `make platform-test-android`. Expected: 0 failures.
@@ -427,4 +375,4 @@ func test_showPanel_coversTheKeyArea_atTheSameHeight() { /* KeyboardRootView: pa
   - ◐ cycles at the same height;
   - ⚙ and ✎ open the right place;
   - Forget from row 2;
-  - on iOS, the panel with Full Access on and off.
+  - ⚙ and ✎ open the right app screen, from a cold start and with the app already running.

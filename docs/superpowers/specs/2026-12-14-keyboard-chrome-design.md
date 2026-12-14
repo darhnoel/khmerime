@@ -55,18 +55,11 @@ Row 1 is "idle" whenever no composition is active: a blank field, after Space or
   - Each tap cycles the existing appearance setting: follow phone → light → dark → follow phone. Android uses `KeyboardAppearancePreference`, iOS `KeyboardAppearancePreference`.
   - The new look applies at once, with no reopen needed.
   - The icon shows the current choice: ◐ follow phone, a sun for light, a moon for dark.
-- **⚙ settings.**
-  - **Android:** opens the app's Settings screen.
-  - **iOS:** Apple keeps a keyboard from opening its own app, so ⚙ swaps the key area for a settings panel inside the keyboard. The panel has:
-    - Smart mode, shown only in builds that have it;
-    - appearance (follow phone / light / dark);
-    - next-word learning on/off;
-    - clear word history, with a confirm.
-
-    ✕ or a second tap on ⚙ closes the panel. The panel uses the strings the app's Settings already uses: បញ្ញាសិប្បនិម្មិត, រូបរាង (តាមទូរស័ព្ទ / ភ្លឺ / ងងឹត), ការទស្សន៍ទាយពាក្យបន្ទាប់, សម្អាតប្រវត្តិពាក្យ.
-- **✎ saved words.**
-  - **Android:** opens the app's Saved words screen (`SavedWordsActivity`).
-  - **iOS:** opens a Saved words page inside the same in-keyboard panel. The page lists the saved words, each with ⊘ to remove it. Words are still added through ✎ while composing, as today. The page title is ពាក្យរក្សាទុក.
+- **⚙ settings:** opens the KhmerIME app's Settings, on both platforms. Settings stay in the app; the keyboard holds no settings screens (owner's decision).
+- **✎ saved words:** opens the app's Saved words screen, on both platforms. Words are still added through ✎ while composing, as today.
+- **How the iPhone opens the app:**
+  - iOS gives a keyboard no official way to open its app, so the keyboard opens a `khmerime://` link through the responder chain, the workaround many keyboards use. The owner accepted the App Review risk.
+  - The app registers the `khmerime` URL scheme. `khmerime://settings` shows the Settings tab, and `khmerime://saved-words` shows Saved words.
 
 ### Marks on A–M
 
@@ -88,11 +81,7 @@ Row 2 shows the next-word row that row 1 shows today: ways to start, next words,
   - Applies the new look by rebuilding the input view at the same height. This only happens when idle, so no composition is lost, and the next-word row is sent again.
   - Settings and the keyboard read the same preference each time, so they stay in sync.
 - **⚙ and ✎ on Android:** launch `DashboardActivity` (Settings shows first) and `SavedWordsActivity` with `FLAG_ACTIVITY_NEW_TASK`.
-- **iOS panel layout:**
-  - It takes exactly the key area's height and scrolls inside.
-  - Row 1 stays, with ⚙ or ✎ shown as active. Row 2 stays.
-  - Smart mode shows when a model provider is registered.
-- **iOS Full Access:** the panel's controls write to the shared App Group, which needs Full Access. With Full Access off, the panel shows the one-line note សូមបើក Full Access ដើម្បីប្តូរការកំណត់ (approved by the owner) and the controls are disabled.
+- **⚙ and ✎ on iOS:** open `khmerime://settings` and `khmerime://saved-words`. The app's scene delegate routes each link to its screen, both on a cold launch and when the app is already running.
 - **Accessibility labels:**
   - The tool buttons use the existing strings រូបរាង, ការកំណត់ and ពាក្យរក្សាទុក.
   - The 11 marks without a label get their Unicode character names in English, matching the 5 existing labels.
@@ -106,14 +95,13 @@ Row 2 shows the next-word row that row 1 shows today: ways to start, next words,
 ## Constraints
 
 - The Khmer labels above are the strings the app already ships. Any new Khmer label needs the owner's confirmation before it ships.
-- Both platforms behave the same, except for where ⚙ and ✎ open on iOS.
+- Both platforms behave the same.
 - AI builds install on devices only with the owner's OK.
 
 ## Left to the builder
 
 - Icon drawing, button size, and spacing within the centered group. Reference: the approved mockup, three ~84 px round buttons about 170 px apart on a 1080 px-wide screen.
 - The hint corner box and the smallest size a hint may shrink to. Reference: in the approved mockup, the box is half the key width and a third of the key height, inset about 3 dp.
-- The layout of the iOS in-keyboard panel.
 
 ## Testing
 
@@ -121,4 +109,4 @@ Row 2 shows the next-word row that row 1 shows today: ways to start, next words,
 - **Long-press:** each A–M key types its mark; a short tap types the letter; mid-word commits first.
 - **Tool row:** shows when idle and hides while composing, with the height unchanged.
 - **◐ cycle:** the order, persistence, and the icon for each state.
-- **Device check on both phones:** the look in light and dark, hint fit, ⚙ and ✎ on each platform, and the iOS panel.
+- **Device check on both phones:** the look in light and dark, hint fit, and ⚙ and ✎ opening the right app screen on each platform, from a cold start and with the app already running.
