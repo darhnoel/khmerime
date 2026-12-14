@@ -835,7 +835,7 @@ class KhmerInputMethodService : InputMethodService() {
                 }
             }
             RowContent.Digits -> {
-                // Ten digits share the row's width, so they all show without scrolling.
+                // Ten digits share the row's exact width, so they all show without scrolling.
                 val chips = syncCandidateChips(QuickAccessSpec.digits.size, equalWidth = true)
                 QuickAccessSpec.digits.forEachIndexed { index, item ->
                     chips[index].update(
@@ -867,14 +867,8 @@ class KhmerInputMethodService : InputMethodService() {
     private fun syncCandidateChips(count: Int, equalWidth: Boolean = false): List<SuggestionChipView> {
         val chips = candidateChipPool.sync(count)
         chips.forEach { chip ->
-            chip.layoutParams = LinearLayout.LayoutParams(
-                if (equalWidth) 0 else LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                if (equalWidth) 1f else 0f,
-            ).apply {
-                topMargin = 4.dp()
-                bottomMargin = 4.dp()
-            }
+            chip.equalShare = equalWidth
+            chip.layoutParams = SuggestionChipView.rowParams(equalWidth, 4.dp())
         }
         return chips
     }
