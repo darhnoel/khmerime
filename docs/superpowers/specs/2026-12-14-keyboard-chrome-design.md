@@ -100,7 +100,7 @@ Row 2 shows the next-word row that row 1 shows today: ways to start, next words,
 
 ## Left to the builder
 
-- Icon drawing and pill size. Reference: the approved mockup, a ~480 × 100 px pill (radius = half its height) on a 1080 px-wide screen, with ~46 px vector icons about 160 px apart, the key fill and border, and the same press tint per icon segment. The rest of this line used to describe round buttons, about 170 px apart on a 1080 px-wide screen.
+- Icon drawing and pill size. Reference: the approved mockup, a ~480 × 100 px pill (radius = half its height) on a 1080 px-wide screen, with ~46 px vector icons about 160 px apart, the key fill and border, and the same press tint per icon segment.
 - The hint corner box and the smallest size a hint may shrink to. Reference: in the approved mockup, the box is half the key width and a third of the key height, inset about 3 dp.
 
 ## Testing
