@@ -183,7 +183,8 @@ final class KeyboardRootView: UIView {
     }
 
     // The idle Khmer chrome: row 1 (the strip) shows the tool pill, row 2 (the candidate row) the
-    // next words, or the digits when there are none. A word tap goes to `onWordTapped`; a
+    // next words (the starter words when none are predicted), empty while the row is not loaded or
+    // next-word is off. A word tap goes to `onWordTapped`; a
     // long-press on a learned word goes to `onWordLongPress` with its chip's frame in this view's
     // space, so Forget anchors to row 2.
     func showIdleChrome(
@@ -192,13 +193,12 @@ final class KeyboardRootView: UIView {
         activeTool: IdleTool?,
         onTool: @escaping (IdleTool) -> Void,
         onWordTapped: @escaping (String) -> Void,
-        onWordLongPress: @escaping (IosNextWordItem, CGRect) -> Void,
-        onDigit: @escaping (QuickAccessItem) -> Void
+        onWordLongPress: @escaping (IosNextWordItem, CGRect) -> Void
     ) {
         stripDisplay.showIdleTools(appearance: appearance, active: activeTool, onTap: onTool)
         switch content {
-        case .digits:
-            candidateRowDisplay.showIdleDigits(onSelected: onDigit)
+        case .empty:
+            candidateRowDisplay.clear()
         case .words(let items):
             candidateRowDisplay.showIdleWords(items, onTap: onWordTapped) { [weak self] item, chipFrame in
                 guard let self else { return }

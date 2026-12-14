@@ -51,18 +51,13 @@ final class CandidateSurfaceViewTests: XCTestCase {
         XCTAssertFalse(surface.candidateRow.isHidden, "the focused segment's word candidates show during edit")
     }
 
-    func test_idleWordsAndDigitsShowTheCandidateRowAndHideTheWheel() {
+    func test_idleWordsShowTheCandidateRowAndHideTheWheel() {
         let surface = CandidateSurfaceView()
 
         surface.showIdleWords([IosNextWordItem(text: "ទៅ", learned: false)], onTap: { _ in }, onLongPress: { _, _ in })
         XCTAssertTrue(surface.wheel.isHidden)
         XCTAssertFalse(surface.candidateRow.isHidden)
         XCTAssertFalse(surface.candidateRow.idleWordScroll.isHidden)
-
-        surface.showIdleDigits { _ in }
-        XCTAssertTrue(surface.wheel.isHidden)
-        XCTAssertFalse(surface.candidateRow.isHidden)
-        XCTAssertFalse(surface.candidateRow.idleDigitRow.isHidden)
     }
 
     // The chip frame leaves the surface in the surface's own space.

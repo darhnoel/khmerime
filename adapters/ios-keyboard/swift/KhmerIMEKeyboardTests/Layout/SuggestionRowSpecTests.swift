@@ -3,30 +3,31 @@ import XCTest
 
 // SuggestionRowSpecTests
 // ======================
-// What the first row of the idle Khmer keyboard shows: the next-word row's words, or the
-// digits. Mirrors the Android SuggestionRowSpecTest.
+// What the word row (row 2) of the idle Khmer keyboard shows: the next-word row's words (the
+// starter words when no word is predicted), or nothing while the row is not loaded yet or
+// next-word is turned off. Mirrors the Android SuggestionRowSpecTest.
 
 final class SuggestionRowSpecTests: XCTestCase {
 
     private let words = ["ខ្ញុំ", "សួស្តី", "អរគុណ", "ទៅ", "មក", "បាន", "មាន", "ជា"].map { IosNextWordItem(text: $0, learned: false) }
 
-    func test_digitsKind_showsDigits() {
-        let row = IosNextWordRow(kind: .digits, items: [])
-        XCTAssertEqual(SuggestionRowSpec.content(row: row, nextWordEnabled: true), .digits)
-    }
-
-    func test_nilRow_showsDigits() {
-        XCTAssertEqual(SuggestionRowSpec.content(row: nil, nextWordEnabled: true), .digits)
-    }
-
-    func test_emptyWordsRow_showsDigits() {
-        let row = IosNextWordRow(kind: .next, items: [])
-        XCTAssertEqual(SuggestionRowSpec.content(row: row, nextWordEnabled: true), .digits)
-    }
-
-    func test_disabled_showsDigits() {
+    func test_content_withNoPrediction_isTheStarterRow() {
         let row = IosNextWordRow(kind: .start, items: words)
-        XCTAssertEqual(SuggestionRowSpec.content(row: row, nextWordEnabled: false), .digits)
+        XCTAssertEqual(SuggestionRowSpec.content(row: row, nextWordEnabled: true), .words(words))
+    }
+
+    func test_content_whenDisabled_isEmpty() {
+        let row = IosNextWordRow(kind: .start, items: words)
+        XCTAssertEqual(SuggestionRowSpec.content(row: row, nextWordEnabled: false), .empty)
+    }
+
+    func test_content_whenNotLoaded_isEmpty() {
+        XCTAssertEqual(SuggestionRowSpec.content(row: nil, nextWordEnabled: true), .empty)
+    }
+
+    func test_emptyWordsRow_isEmpty() {
+        let row = IosNextWordRow(kind: .next, items: [])
+        XCTAssertEqual(SuggestionRowSpec.content(row: row, nextWordEnabled: true), .empty)
     }
 
     func test_startRow_showsAllEightWords() {

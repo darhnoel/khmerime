@@ -74,19 +74,19 @@ final class KeyboardRootViewTests: XCTestCase {
             "CharPick rendering must clear any previously rendered Strip preview")
     }
 
-    // Idle Khmer: row 1 holds the tool pill, row 2 the digits (no row, or no words).
-    func test_showIdleChrome_digits_putsThePillInRow1AndTheDigitsInRow2() {
+    // Idle Khmer: row 1 holds the tool pill; row 2 is empty while the row is not loaded or off.
+    func test_showIdleChrome_empty_putsThePillInRow1AndLeavesRow2Empty() {
         let fixture = makeRootView()
         var tools: [IdleTool] = []
 
         fixture.rootView.showIdleChrome(
-            content: .digits, appearance: .dark, activeTool: nil, onTool: { tools.append($0) },
-            onWordTapped: { _ in }, onWordLongPress: { _, _ in }, onDigit: { _ in }
+            content: .empty, appearance: .dark, activeTool: nil, onTool: { tools.append($0) },
+            onWordTapped: { _ in }, onWordLongPress: { _, _ in }
         )
 
         XCTAssertEqual(fixture.stripView.idleToolAppearance, .dark)
         XCTAssertEqual(fixture.stripView.clearCount, 0)
-        XCTAssertTrue(fixture.candidateRowView.showsIdleDigits)
+        XCTAssertEqual(fixture.candidateRowView.clearCount, 1, "row 2 is emptied")
         XCTAssertNil(fixture.candidateRowView.idleWords)
         XCTAssertEqual(fixture.candidateRowView.quickAccessItems, [], "the marks row is gone")
         fixture.stripView.idleToolTap?(.settings)
@@ -101,11 +101,10 @@ final class KeyboardRootViewTests: XCTestCase {
 
         fixture.rootView.showIdleChrome(
             content: .words(items), appearance: .system, activeTool: .savedWords, onTool: { _ in },
-            onWordTapped: { accepted.append($0) }, onWordLongPress: { _, _ in }, onDigit: { _ in }
+            onWordTapped: { accepted.append($0) }, onWordLongPress: { _, _ in }
         )
 
         XCTAssertEqual(fixture.candidateRowView.idleWords, items)
-        XCTAssertFalse(fixture.candidateRowView.showsIdleDigits)
         XCTAssertEqual(fixture.stripView.idleToolActive, .savedWords)
         fixture.candidateRowView.idleWordTap?("ទៅ")
         XCTAssertEqual(accepted, ["ទៅ"])
@@ -115,8 +114,8 @@ final class KeyboardRootViewTests: XCTestCase {
     func test_charPickEmpty_showsNoMarks() {
         let fixture = makeRootView()
         fixture.rootView.showIdleChrome(
-            content: .digits, appearance: .system, activeTool: nil, onTool: { _ in },
-            onWordTapped: { _ in }, onWordLongPress: { _, _ in }, onDigit: { _ in }
+            content: .words([IosNextWordItem(text: "ខ្ញុំ", learned: false)]), appearance: .system, activeTool: nil, onTool: { _ in },
+            onWordTapped: { _ in }, onWordLongPress: { _, _ in }
         )
 
         fixture.rootView.showCharPickEmpty()
@@ -124,7 +123,6 @@ final class KeyboardRootViewTests: XCTestCase {
         XCTAssertEqual(fixture.stripView.clearCount, 1)
         XCTAssertEqual(fixture.candidateRowView.clearCount, 1)
         XCTAssertEqual(fixture.candidateRowView.quickAccessItems, [])
-        XCTAssertFalse(fixture.candidateRowView.showsIdleDigits)
         XCTAssertNil(fixture.candidateRowView.idleWords)
     }
 
@@ -154,7 +152,7 @@ final class KeyboardRootViewTests: XCTestCase {
         var requests: [(IosNextWordItem, CGRect)] = []
         fixture.rootView.showIdleChrome(
             content: .words([item]), appearance: .system, activeTool: nil, onTool: { _ in },
-            onWordTapped: { _ in }, onWordLongPress: { requests.append(($0, $1)) }, onDigit: { _ in }
+            onWordTapped: { _ in }, onWordLongPress: { requests.append(($0, $1)) }
         )
 
         let chipFrame = CGRect(x: 10, y: 5, width: 60, height: 40)
@@ -517,7 +515,6 @@ private final class SpyCandidateRowView: UIView, KeyboardCandidateRowDisplaying 
     var idleWords: [IosNextWordItem]?
     var idleWordTap: ((String) -> Void)?
     var idleWordLongPress: ((IosNextWordItem, CGRect) -> Void)?
-    var showsIdleDigits = false
 
     func render(_ state: IosRenderState, presentation: CandidateRowPresentation) {
         renderedState = state
@@ -534,21 +531,13 @@ private final class SpyCandidateRowView: UIView, KeyboardCandidateRowDisplaying 
         onLongPress: @escaping (IosNextWordItem, CGRect) -> Void
     ) {
         idleWords = items
-        showsIdleDigits = false
         quickAccessItems = []
         idleWordTap = onTap
         idleWordLongPress = onLongPress
     }
 
-    func showIdleDigits(onSelected: @escaping (QuickAccessItem) -> Void) {
-        showsIdleDigits = true
-        idleWords = nil
-        quickAccessItems = []
-    }
-
     func clear() {
         clearCount += 1
-        showsIdleDigits = false
         idleWords = nil
         quickAccessItems = []
     }

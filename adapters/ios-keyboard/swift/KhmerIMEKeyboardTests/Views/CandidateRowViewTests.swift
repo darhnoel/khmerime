@@ -133,67 +133,20 @@ final class CandidateRowViewTests: XCTestCase {
         XCTAssertEqual(charPickToggles, 1)
     }
 
-    func test_otherContent_hidesTheIdleWordsAndDigits() {
+    func test_otherContent_hidesTheIdleWords() {
         let row = makeIdleRow()
         row.showIdleWords(items(), onTap: { _ in }, onLongPress: { _, _ in })
         row.showQuickAccess(QuickAccessSpec.keyMarks) { _ in }
         XCTAssertTrue(row.idleWordScroll.isHidden)
 
-        row.showIdleDigits { _ in }
-        XCTAssertTrue(row.idleWordScroll.isHidden)
         row.render(makeState(candidates: ["ក"], selectedIndex: 0))
-        XCTAssertTrue(row.idleDigitRow.isHidden)
+        XCTAssertTrue(row.idleWordScroll.isHidden)
         XCTAssertEqual(visibleLabelTexts(in: row), ["ក"])
 
         row.showIdleWords(items(), onTap: { _ in }, onLongPress: { _, _ in })
         row.clear()
         XCTAssertTrue(row.idleWordScroll.isHidden)
-        XCTAssertTrue(row.idleDigitRow.isHidden)
         XCTAssertEqual(visibleLabelTexts(in: row), [])
-    }
-
-    // MARK: - Idle digits (row 2)
-
-    // Ten digits take the whole visible row at 375 pt and wider, side by side, with no scrolling.
-    // (On Android the digits' minimum chip width times ten overflowed the screen.)
-    func test_showIdleDigits_tenDigitsShareTheRowWidthAt375AndWider_noScrolling() {
-        for width in [375, 390, 428] as [CGFloat] {
-            let row = makeIdleRow(width: width)
-            row.showIdleDigits { _ in }
-            row.layoutIfNeeded()
-
-            let digits = row.idleDigitLabels
-            XCTAssertEqual(digits.map(\.text), QuickAccessSpec.digits.map(\.displayText))
-            let frames = digits.map { $0.convert($0.bounds, to: row) }
-            XCTAssertEqual(frames.count, 10)
-            for frame in frames {
-                XCTAssertTrue(row.bounds.contains(frame), "\(frame) sits inside the \(width) pt row")
-            }
-            for (left, right) in zip(frames, frames.dropFirst()) {
-                XCTAssertLessThanOrEqual(left.maxX, right.minX + 0.5, "digits sit side by side")
-            }
-            XCTAssertEqual(frames.map(\.width).reduce(0, +), width, accuracy: 1,
-                "the ten digits share the row's whole width")
-            let widths = frames.map(\.width)
-            XCTAssertLessThanOrEqual(widths.max()! - widths.min()!, 1, "equal shares, to the pixel")
-            XCTAssertFalse(row.idleDigitRow.isHidden)
-            XCTAssertTrue(row.idleWordScroll.isHidden)
-            XCTAssertEqual(row.idleDigitRow.frame, row.bounds)
-        }
-    }
-
-    func test_showIdleDigits_usesRegular20ptDigitsAndTapSelectsTheDigit() {
-        let row = makeIdleRow(width: 375)
-        var selected: [String] = []
-        row.showIdleDigits { selected.append($0.commitText) }
-        row.layoutIfNeeded()
-
-        let regular = UIFont.systemFont(ofSize: 20, weight: .regular)
-        XCTAssertEqual(row.idleDigitLabels.map { $0.font.fontName }, Array(repeating: regular.fontName, count: 10))
-        XCTAssertEqual(row.idleDigitLabels.map { $0.font.pointSize }, Array(repeating: 20, count: 10))
-        let third = row.idleDigitLabels[2]
-        row.handleTap(at: third.frame.center, in: third.superview!)
-        XCTAssertEqual(selected, ["៣"])
     }
 
     func test_render_showsOneLabelPerCandidateInOrder() {

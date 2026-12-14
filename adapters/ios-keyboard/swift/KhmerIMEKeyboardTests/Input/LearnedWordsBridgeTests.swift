@@ -10,7 +10,7 @@ final class LearnedWordsBridgeTests: XCTestCase {
 
     func testLearnedWordsRoundTripAndShapeTheStartRow() {
         let session = KeyboardSession()
-        XCTAssertEqual(session.nextWordRow().kind, .digits)
+        XCTAssertEqual(session.nextWordRow().kind, .start)
 
         session.setLearnedWords("p\t<s>\tខ្ញុំ\t2\n")
         let row = session.nextWordRow(forText: "")

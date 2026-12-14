@@ -96,12 +96,6 @@ final class CandidateSurfaceView: UIView, KeyboardCandidateRowDisplaying {
         }
     }
 
-    func showIdleDigits(onSelected: @escaping (QuickAccessItem) -> Void) {
-        wheel.isHidden = true
-        candidateRow.isHidden = false
-        candidateRow.showIdleDigits(onSelected: onSelected)
-    }
-
     func clear() {
         wheel.clear()
         candidateRow.clear()

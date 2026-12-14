@@ -10,8 +10,6 @@ protocol KeyboardCandidateRowDisplaying: AnyObject {
         onTap: @escaping (String) -> Void,
         onLongPress: @escaping (IosNextWordItem, CGRect) -> Void
     )
-    // The idle Khmer row when there are no words: the ten digits, sharing the row's width.
-    func showIdleDigits(onSelected: @escaping (QuickAccessItem) -> Void)
     func clear()
     // A long-press on a ★ chip: the saved word (the roman it was matched on and the Khmer) and the
     // chip's frame in the row's space.
@@ -25,7 +23,6 @@ extension KeyboardCandidateRowDisplaying {
         onTap: @escaping (String) -> Void,
         onLongPress: @escaping (IosNextWordItem, CGRect) -> Void
     ) {}
-    func showIdleDigits(onSelected: @escaping (QuickAccessItem) -> Void) {}
 }
 
 enum CandidateRowPresentation {
@@ -64,12 +61,6 @@ final class CandidateRowView: UIView, KeyboardCandidateRowDisplaying {
     private var idleWords: [IosNextWordItem] = []
     private var onIdleWordTap: ((String) -> Void)?
     private var onIdleWordLongPress: ((IosNextWordItem, CGRect) -> Void)?
-
-    // The idle digits: ten equal shares of the row's width, so they fit at any phone width and
-    // never scroll.
-    let idleDigitRow = UIStackView()
-    private let digitPool = StripLabelPool()
-    private var onDigitSelected: ((QuickAccessItem) -> Void)?
 
     var onCandidateSelected: ((Int) -> Void)?
     var onSavedWordLongPress: ((PersonalWord, CGRect) -> Void)?
@@ -135,7 +126,6 @@ final class CandidateRowView: UIView, KeyboardCandidateRowDisplaying {
         onLongPress: @escaping (IosNextWordItem, CGRect) -> Void
     ) {
         hideChipRow()
-        hideIdleDigits()
         idleWords = items
         onIdleWordTap = onTap
         onIdleWordLongPress = onLongPress
@@ -160,29 +150,6 @@ final class CandidateRowView: UIView, KeyboardCandidateRowDisplaying {
     // The visible next-word chips, in row order.
     var idleWordChips: [UILabel] {
         Array(idleWordPool.prefix(idleWords.count))
-    }
-
-    // The ten digits, side by side across the whole row.
-    func showIdleDigits(onSelected: @escaping (QuickAccessItem) -> Void) {
-        hideChipRow()
-        hideIdleWords()
-        onDigitSelected = onSelected
-        let visible = digitPool.sync(count: QuickAccessSpec.digits.count, in: idleDigitRow)
-        for (index, label) in visible.enumerated() {
-            let item = QuickAccessSpec.digits[index]
-            label.attributedText = nil
-            label.text = item.displayText
-            label.font = .systemFont(ofSize: 20, weight: .regular)
-            label.textColor = .label
-            label.textAlignment = .center
-            label.accessibilityLabel = item.accessibilityLabel ?? item.displayText
-        }
-        digitPool.setQuickAccessFeedbackEnabled(true, for: visible)
-        idleDigitRow.isHidden = false
-    }
-
-    var idleDigitLabels: [UILabel] {
-        idleDigitRow.isHidden ? [] : digitPool.labels.filter { !$0.isHidden }
     }
 
     func clear() {
@@ -234,7 +201,6 @@ final class CandidateRowView: UIView, KeyboardCandidateRowDisplaying {
         stack.addGestureRecognizer(longPress)
 
         setupIdleWordRow()
-        setupIdleDigitRow()
     }
 
     private func setupIdleWordRow() {
@@ -291,28 +257,9 @@ final class CandidateRowView: UIView, KeyboardCandidateRowDisplaying {
         idleWordScroll.addGestureRecognizer(longPress)
     }
 
-    private func setupIdleDigitRow() {
-        idleDigitRow.axis = .horizontal
-        idleDigitRow.spacing = 0
-        idleDigitRow.alignment = .fill
-        idleDigitRow.distribution = .fillEqually
-        idleDigitRow.isHidden = true
-        idleDigitRow.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(idleDigitRow)
-        NSLayoutConstraint.activate([
-            idleDigitRow.leadingAnchor.constraint(equalTo: leadingAnchor),
-            idleDigitRow.trailingAnchor.constraint(equalTo: trailingAnchor),
-            idleDigitRow.topAnchor.constraint(equalTo: topAnchor),
-            idleDigitRow.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ])
-        let tap = UITapGestureRecognizer(target: self, action: #selector(idleDigitTapGesture(_:)))
-        idleDigitRow.addGestureRecognizer(tap)
-    }
-
-    // The candidate chips own the row again: whichever idle content was up goes away.
+    // The candidate chips own the row again: the idle words go away.
     private func showChipRow() {
         hideIdleWords()
-        hideIdleDigits()
         scrollView.isHidden = false
     }
 
@@ -333,14 +280,6 @@ final class CandidateRowView: UIView, KeyboardCandidateRowDisplaying {
         onIdleWordTap = nil
         onIdleWordLongPress = nil
         idleWordPool.forEach { $0.isHidden = true }
-    }
-
-    private func hideIdleDigits() {
-        guard !idleDigitRow.isHidden else { return }
-        idleDigitRow.isHidden = true
-        onDigitSelected = nil
-        digitPool.setQuickAccessFeedbackEnabled(false, for: [])
-        digitPool.sync(count: 0, in: idleDigitRow)
     }
 
     // Center the chips while they all fit; once they overflow, apply the normal
@@ -406,14 +345,6 @@ final class CandidateRowView: UIView, KeyboardCandidateRowDisplaying {
     // MARK: - Tap
 
     func handleTap(at point: CGPoint, in coordinateSpace: UIView) {
-        if !idleDigitRow.isHidden {
-            let pointInDigits = idleDigitRow.convert(point, from: coordinateSpace)
-            let frames = idleDigitLabels.map { $0.frame }
-            if let index = StripView.segmentIndex(at: pointInDigits, labelFrames: frames) {
-                onDigitSelected?(QuickAccessSpec.digits[index])
-            }
-            return
-        }
         let pointInStack = stack.convert(point, from: coordinateSpace)
         let frames = tappableLabels.map { $0.frame }
         if let index = StripView.segmentIndex(at: pointInStack, labelFrames: frames) {
@@ -427,10 +358,6 @@ final class CandidateRowView: UIView, KeyboardCandidateRowDisplaying {
 
     @objc private func rowTapped(_ gr: UITapGestureRecognizer) {
         handleTap(at: gr.location(in: stack), in: stack)
-    }
-
-    @objc private func idleDigitTapGesture(_ gr: UITapGestureRecognizer) {
-        handleTap(at: gr.location(in: idleDigitRow), in: idleDigitRow)
     }
 
     // MARK: - Next-word row taps

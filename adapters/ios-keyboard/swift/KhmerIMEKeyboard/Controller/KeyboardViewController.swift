@@ -381,10 +381,6 @@ class KeyboardViewController: UIInputViewController {
                 onWordLongPress: { [weak self] item, anchor in
                     self?.forgetAnchor = anchor
                     self?.forgetFlow?.longPress(item)
-                },
-                onDigit: { [weak self] item in
-                    self?.endForget()
-                    self?.handler?.insertQuickAccess(item.commitText)
                 }
             )
         case .charPickQuickAccess:

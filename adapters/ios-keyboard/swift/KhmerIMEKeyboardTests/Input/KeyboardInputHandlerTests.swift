@@ -1674,7 +1674,7 @@ final class KeyboardInputHandlerTests: XCTestCase {
 
         XCTAssertEqual(proxy.text, "ខ្ញុំទៅ")
         XCTAssertEqual(rows.last, handler.session.nextWordRow(), "the row after the accepted word")
-        XCTAssertNotEqual(rows.last?.kind, .digits)
+        XCTAssertEqual(rows.last?.items.isEmpty, false, "the row after the accepted word has words")
         XCTAssertTrue(handler.session.learnedWordsTsv().contains("p\t\(firstWord)\t\(nextWord)\t"),
             "the accepted word is learned after ខ្ញុំ; got \(handler.session.learnedWordsTsv().debugDescription)")
     }

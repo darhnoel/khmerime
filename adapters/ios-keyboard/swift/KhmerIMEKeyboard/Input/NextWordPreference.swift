@@ -2,8 +2,8 @@ import Foundation
 
 // NextWordPreference
 // ==================
-// Whether the first row of the idle Khmer keyboard offers next words (default on). Off keeps the
-// digits there. Stored in the shared App Group UserDefaults suite: the host-app Settings switch
+// Whether the word row (row 2) of the idle Khmer keyboard offers next words (default on). Off
+// leaves that row empty. Stored in the shared App Group UserDefaults suite: the host-app Settings switch
 // writes it, the keyboard extension reads it. Mirrors the Android NextWordPreference.
 
 struct NextWordPreference {
