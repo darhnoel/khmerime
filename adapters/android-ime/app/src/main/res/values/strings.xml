@@ -71,7 +71,8 @@
     <string name="saved_words_delete">លុប</string>
     <string name="saved_words_done">រួចរាល់</string>
     <string name="saved_words_undo">មិនធ្វើវិញ</string>
-    <string name="saved_words_deleted">បានលុប</string>
+    <string name="saved_words_delete_title">លុបពាក្យនេះ?</string>
+    <string name="saved_words_cancel">បោះបង់</string>
     <string name="saved_words_export">នាំចេញ</string>
     <string name="saved_words_search">ស្វែងរក</string>
     <string name="saved_words_empty">ពេលវាយ ចុច ✎ ដើម្បីរក្សាទុកពាក្យដែលក្ដារចុចសរសេរខុស</string>

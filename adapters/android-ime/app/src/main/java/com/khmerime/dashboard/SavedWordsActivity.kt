@@ -4,8 +4,6 @@ import android.content.ClipData
 import android.content.Intent
 import android.graphics.Canvas
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
@@ -17,6 +15,7 @@ import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.view.ContextThemeWrapper
 import androidx.core.content.FileProvider
@@ -26,6 +25,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.khmerime.R
 import com.khmerime.input.KhmerSpellEditor
 import com.khmerime.input.PersonalWord
@@ -44,12 +44,12 @@ import java.io.IOException
 // ==================
 // The saved personal words, from Settings › ពាក្យរក្សាទុក. One line per word, newest first.
 // + adds a blank row at the top; tapping a row edits it in place (the Khmer with the spelling
-// keyboard as an in-app panel, the roman with the phone's keyboard); swipe left deletes, with
-// Undo for 4 s; from 30 words a search field and a scroll thumb show; ⋯ › Export shares the
-// file. Every change is written to personal_words.tsv at once (PersonalWordsStore, in the files
-// dir); the keyboard picks it up the next time it opens. A delete is written straight away and
-// Undo puts the word back where it was. A write that fails leaves the screen as it was and
-// shows មិនអាចរក្សាទុកបាន.
+// keyboard as an in-app panel, the roman with the phone's keyboard); swipe left or the edit
+// card's លុប asks «លុបពាក្យនេះ?» with the word, and only លុប there deletes; from 30 words a
+// search field and a scroll thumb show; ⋯ › Export shares the file. Every change is written to
+// personal_words.tsv at once (PersonalWordsStore, in the files dir); the keyboard picks it up
+// the next time it opens. A write that fails leaves the screen as it was and shows
+// មិនអាចរក្សាទុកបាន.
 class SavedWordsActivity : AppCompatActivity(), SavedWordsAdapter.Listener {
 
     private lateinit var store: PersonalWordsStore
@@ -61,17 +61,14 @@ class SavedWordsActivity : AppCompatActivity(), SavedWordsAdapter.Listener {
     private lateinit var count: TextView
     private lateinit var empty: View
     private lateinit var more: View
-    private lateinit var undoBar: View
     private lateinit var spellPanel: LinearLayout
 
     // The saved words, oldest first (file order).
     private var words: List<PersonalWord> = emptyList()
     private var draft: SavedWordsAdapter.Draft? = null
 
-    // The last delete, until its Undo window ends: the word and where it stood in the file.
-    private var undo: Pair<PersonalWord, Int>? = null
-    private val handler = Handler(Looper.getMainLooper())
-    private val endUndo = Runnable { hideUndo() }
+    // The delete confirm box while it is open.
+    private var confirm: AlertDialog? = null
 
     // The spelling panel while it is open; `before` is the Khmer it opened on, for ✕.
     private var spelling: Spelling? = null
@@ -108,7 +105,6 @@ class SavedWordsActivity : AppCompatActivity(), SavedWordsAdapter.Listener {
         count = findViewById(R.id.savedWordsCount)
         empty = findViewById(R.id.savedWordsEmpty)
         more = findViewById(R.id.savedWordsMore)
-        undoBar = findViewById(R.id.savedWordsUndoBar)
         spellPanel = findViewById(R.id.savedWordsSpellPanel)
 
         adapter = SavedWordsAdapter(this)
@@ -121,7 +117,6 @@ class SavedWordsActivity : AppCompatActivity(), SavedWordsAdapter.Listener {
         findViewById<View>(R.id.savedWordsBack).setOnClickListener { onBackPressedDispatcher.onBackPressed() }
         findViewById<View>(R.id.savedWordsAdd).setOnClickListener { startNewWord() }
         more.setOnClickListener { showMenu() }
-        findViewById<View>(R.id.savedWordsUndo).setOnClickListener { undoDelete() }
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
@@ -152,7 +147,8 @@ class SavedWordsActivity : AppCompatActivity(), SavedWordsAdapter.Listener {
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(endUndo)
+        confirm?.dismiss()
+        confirm = null
         spelling?.editor?.close()
         spelling = null
         super.onDestroy()
@@ -214,14 +210,16 @@ class SavedWordsActivity : AppCompatActivity(), SavedWordsAdapter.Listener {
         spelling?.let { it.strip.render(draft?.roman.orEmpty(), it.snapshot) }
     }
 
+    // The edit card's លុប. A word added with + and never saved just closes; a saved word asks
+    // first, and the edit stays open (spelling panel or phone keyboard as it was) on បោះបង់.
     override fun onDelete() {
         val d = draft ?: return
         val original = d.original
         if (original == null) {
             stopEditing()
-        } else if (delete(original)) {
-            stopEditing()
+            return
         }
+        confirmDelete(original) { if (delete(original)) stopEditing() }
     }
 
     override fun onDone() {
@@ -319,11 +317,28 @@ class SavedWordsActivity : AppCompatActivity(), SavedWordsAdapter.Listener {
         }
     }
 
-    // ── Delete and Undo ───────────────────────────────────────────────────────
+    // ── Delete ────────────────────────────────────────────────────────────────
 
-    // Writes the delete now and offers Undo; false (and a message) when it could not be saved.
+    // Asks «លុបពាក្យនេះ?» with the word («មីលី · meyli»). លុប runs `onDelete`; បោះបង់, Back or a
+    // tap outside runs `onKeep` and leaves the word.
+    private fun confirmDelete(word: PersonalWord, onKeep: () -> Unit = {}, onDelete: () -> Unit) {
+        confirm?.dismiss()
+        var deleting = false
+        val themed = ContextThemeWrapper(this, com.google.android.material.R.style.ThemeOverlay_MaterialComponents_Dark)
+        confirm = MaterialAlertDialogBuilder(themed, R.style.ThemeOverlay_Khmerime_DeleteDialog)
+            .setTitle(R.string.saved_words_delete_title)
+            .setMessage(SavedWordsFilter.deleteMessage(word))
+            .setNegativeButton(R.string.saved_words_cancel, null)
+            .setPositiveButton(R.string.saved_words_delete) { _, _ -> deleting = true }
+            .setOnDismissListener {
+                confirm = null
+                if (deleting) onDelete() else onKeep()
+            }
+            .show()
+    }
+
+    // Writes the delete; false (and a message) when it could not be saved.
     private fun delete(word: PersonalWord): Boolean {
-        val index = words.indexOf(word)
         try {
             store.remove(word)
             words = store.load()
@@ -332,31 +347,8 @@ class SavedWordsActivity : AppCompatActivity(), SavedWordsAdapter.Listener {
             render()
             return false
         }
-        undo = word to index
-        undoBar.visibility = View.VISIBLE
-        handler.removeCallbacks(endUndo)
-        handler.postDelayed(endUndo, UNDO_MS)
         render()
         return true
-    }
-
-    private fun undoDelete() {
-        val (word, index) = undo ?: return
-        try {
-            store.insert(index, word)
-            words = store.load()
-        } catch (_: IOException) {
-            showFailure()
-            return
-        }
-        hideUndo()
-        render()
-    }
-
-    private fun hideUndo() {
-        handler.removeCallbacks(endUndo)
-        undo = null
-        undoBar.visibility = View.GONE
     }
 
     private inner class SwipeToDelete : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.LEFT) {
@@ -365,9 +357,10 @@ class SavedWordsActivity : AppCompatActivity(), SavedWordsAdapter.Listener {
 
         override fun onMove(rv: RecyclerView, a: RecyclerView.ViewHolder, b: RecyclerView.ViewHolder) = false
 
+        // The row slides away, then the confirm box asks; បោះបង់ brings the row back.
         override fun onSwiped(holder: RecyclerView.ViewHolder, direction: Int) {
             val word = adapter.wordAt(holder.adapterPosition)
-            if (word == null) render() else delete(word)
+            if (word == null) render() else confirmDelete(word, onKeep = ::render) { delete(word) }
         }
 
         // Fade the row as it slides away.

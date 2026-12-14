@@ -44,7 +44,7 @@ class PersonalWordsStore(
         write(load().filterNot { it == word })
     }
 
-    // Puts a word back at `index` (clamped to the end), for Undo after a delete. A pair that is
+    // Puts a word back at `index` (clamped to the end), for restore after Forget. A pair that is
     // already there stays where it is.
     fun insert(index: Int, word: PersonalWord) {
         val words = load()

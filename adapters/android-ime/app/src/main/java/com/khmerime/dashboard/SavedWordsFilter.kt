@@ -31,6 +31,10 @@ object SavedWordsFilter {
     fun countLabel(shown: Int, total: Int, query: String): String =
         if (query.isBlank()) "$total" else "$shown / $total"
 
+    // The message of the delete confirm box: the word as the row shows it, "មីលី · meyli".
+    // Same text as the iOS SavedWordsFilter.deleteMessage.
+    fun deleteMessage(word: PersonalWord): String = "${word.khmer} · ${word.roman}"
+
     // Done needs both halves of the pair, and a roman with at least one ASCII letter or digit:
     // the keyboard looks a word up by those alone (Rust normalize_pack_key), so a roman without
     // any could never match. Same rule as the iOS SavedWordsFilter.canSave.

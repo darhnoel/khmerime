@@ -111,29 +111,6 @@ final class PersonalWordsStoreTests: XCTestCase {
         XCTAssertEqual(words, store.load())
     }
 
-    // Undo after a delete in the saved-words list puts the word back where it stood.
-    func testInsertPutsAWordBackWhereItWas() throws {
-        let store = store()
-        try store.add(roman: "a", khmer: "ក")
-        try store.add(roman: "b", khmer: "ខ")
-        try store.add(roman: "c", khmer: "គ")
-        try store.remove(PersonalWord(roman: "b", khmer: "ខ"))
-
-        try store.insert(PersonalWord(roman: "b", khmer: "ខ"), at: 1)
-
-        XCTAssertEqual(store.load().map(\.roman), ["a", "b", "c"])
-    }
-
-    func testInsertPastTheEndAppendsAndSkipsAPairAlreadyThere() throws {
-        let store = store()
-        try store.add(roman: "a", khmer: "ក")
-
-        try store.insert(PersonalWord(roman: "b", khmer: "ខ"), at: 5)
-        try store.insert(PersonalWord(roman: "b", khmer: "ខ"), at: 0)
-
-        XCTAssertEqual(store.load().map(\.roman), ["a", "b"])
-    }
-
     func testReplaceOntoAnExistingPairKeepsOneCopy() throws {
         let store = store()
         try store.add(roman: "a", khmer: "ក")

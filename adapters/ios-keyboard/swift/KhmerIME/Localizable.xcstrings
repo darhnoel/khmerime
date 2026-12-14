@@ -89,6 +89,17 @@
         }
       }
     },
+    "savedWords.cancel": {
+      "extractionState": "manual",
+      "localizations": {
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "បោះបង់"
+          }
+        }
+      }
+    },
     "savedWords.delete": {
       "extractionState": "manual",
       "localizations": {
@@ -100,13 +111,13 @@
         }
       }
     },
-    "savedWords.deleted": {
+    "savedWords.deleteTitle": {
       "extractionState": "manual",
       "localizations": {
         "km": {
           "stringUnit": {
             "state": "translated",
-            "value": "បានលុប"
+            "value": "លុបពាក្យនេះ?"
           }
         }
       }
@@ -195,17 +206,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "ស្វែងរក"
-          }
-        }
-      }
-    },
-    "savedWords.undo": {
-      "extractionState": "manual",
-      "localizations": {
-        "km": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "មិនធ្វើវិញ"
           }
         }
       }

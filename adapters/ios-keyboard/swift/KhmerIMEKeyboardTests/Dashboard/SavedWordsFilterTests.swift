@@ -102,4 +102,10 @@ final class SavedWordsFilterTests: XCTestCase {
     func testDoneRefusesAFieldOfOnlySpaces() {
         XCTAssertFalse(SavedWordsFilter.canSave(roman: "meyli", khmer: "\u{200B} \u{00A0}"))
     }
+
+    // The delete confirm box names the word: the Khmer, a middle dot, the roman.
+    func testDeleteMessageShowsKhmerThenRoman() {
+        XCTAssertEqual(SavedWordsFilter.deleteMessage(PersonalWord(roman: "meyli", khmer: "មីលី")), "មីលី · meyli")
+        XCTAssertEqual(SavedWordsFilter.deleteMessage(PersonalWord(roman: "SreyNeang", khmer: "ស្រីនាង")), "ស្រីនាង · SreyNeang")
+    }
 }
