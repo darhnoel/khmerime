@@ -518,7 +518,6 @@ final class LongPressGate: NSObject, UIGestureRecognizerDelegate {
 // on it clicks and dims it briefly; the scroll view holds touches back while a drag may start,
 // so a drag gives no feedback.
 private final class WordChipLabel: UILabel {
-    private static let haptic = UIImpactFeedbackGenerator(style: .light)
     private static let minimumWidth: CGFloat = 48
 
     override init(frame: CGRect) {
@@ -543,24 +542,17 @@ private final class WordChipLabel: UILabel {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        UIDevice.current.playInputClick()
-        Self.haptic.impactOccurred(intensity: 0.5)
-        Self.haptic.prepare()
-        UIView.animate(withDuration: 0.08) { self.alpha = 0.65 }
+        ChipPressFeedback.began(self)
         super.touchesBegan(touches, with: event)
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        restore()
+        ChipPressFeedback.ended(self)
         super.touchesEnded(touches, with: event)
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        restore()
+        ChipPressFeedback.ended(self)
         super.touchesCancelled(touches, with: event)
-    }
-
-    private func restore() {
-        UIView.animate(withDuration: 0.22) { self.alpha = 1 }
     }
 }

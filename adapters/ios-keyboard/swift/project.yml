@@ -170,6 +170,7 @@ targets:
       - path: KhmerIMEKeyboard/Views/CandidateRowLayout.swift
       - path: KhmerIMEKeyboard/Views/CandidateRowView.swift
       - path: KhmerIMEKeyboard/Views/CandidateMarker.swift
+      - path: KhmerIMEKeyboard/Views/ChipPressFeedback.swift
       - path: KhmerIMEKeyboard/Views/CandidateSurfaceView.swift
       - path: KhmerIMEKeyboard/Views/ForgetCardView.swift
       - path: KhmerIMEKeyboard/Views/PhraseWheelLayout.swift

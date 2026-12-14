@@ -370,10 +370,8 @@ final class IdleToolPillView: UIView {
     }
 }
 
-// One segment of the pill: an SF Symbol. A touch on it clicks and dims it briefly, like a
-// next-word chip.
+// One segment of the pill: an SF Symbol. A touch on it gives the next-word chip's press feedback.
 final class IdleToolButton: UIButton {
-    private static let haptic = UIImpactFeedbackGenerator(style: .light)
     private static let symbolConfiguration = UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)
 
     let tool: IdleTool
@@ -396,24 +394,17 @@ final class IdleToolButton: UIButton {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        UIDevice.current.playInputClick()
-        Self.haptic.impactOccurred(intensity: 0.5)
-        Self.haptic.prepare()
-        UIView.animate(withDuration: 0.08) { self.alpha = 0.65 }
+        ChipPressFeedback.began(self)
         super.touchesBegan(touches, with: event)
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        restore()
+        ChipPressFeedback.ended(self)
         super.touchesEnded(touches, with: event)
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        restore()
+        ChipPressFeedback.ended(self)
         super.touchesCancelled(touches, with: event)
-    }
-
-    private func restore() {
-        UIView.animate(withDuration: 0.22) { self.alpha = 1 }
     }
 }
