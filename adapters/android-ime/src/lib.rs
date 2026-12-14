@@ -506,12 +506,11 @@ struct ForgottenPairJson {
     count: u32,
 }
 
-// The row as `{"kind":"start"|"next"|"digits","items":[{"text":…,"learned":…}]}`.
+// The row as `{"kind":"start"|"next","items":[{"text":…,"learned":…}]}`.
 fn next_word_row_json(row: &NextWordRow) -> String {
     let kind = match row.kind {
         NextWordRowKind::Start => "start",
         NextWordRowKind::Next => "next",
-        NextWordRowKind::Digits => "digits",
     };
     let json = NextWordRowJson {
         kind,
@@ -998,8 +997,10 @@ mod tests {
         assert_eq!(items[0]["learned"], true);
         assert!(items.iter().skip(1).all(|item| item["learned"] == false));
 
-        let digits = next_word_row_json(&build_session(false).next_word_row());
-        assert_eq!(digits, r#"{"kind":"digits","items":[]}"#);
+        let cleared: serde_json::Value =
+            serde_json::from_str(&next_word_row_json(&build_session(false).next_word_row())).expect("row must be JSON");
+        assert_eq!(cleared["kind"], "start");
+        assert!(!cleared["items"].as_array().expect("items must be an array").is_empty());
     }
 
     #[test]

@@ -36,8 +36,6 @@ pub enum NextWordRowKind {
     Start,
     /// Words that follow the previous word.
     Next,
-    /// No words: the row shows digits.
-    Digits,
 }
 
 /// One word in a next-word row. `learned` is true when it comes from the person's own pairs.
@@ -47,7 +45,7 @@ pub struct NextWordItem {
     pub learned: bool,
 }
 
-/// A next-word row. `items` is empty exactly when `kind` is [`NextWordRowKind::Digits`].
+/// A next-word row: the words that follow the previous word, or the ways to start a sentence.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NextWordRow {
     pub kind: NextWordRowKind,
@@ -61,15 +59,6 @@ pub struct ForgottenPair {
     pub previous: String,
     pub word: String,
     pub count: u32,
-}
-
-impl NextWordRow {
-    fn digits() -> Self {
-        Self {
-            kind: NextWordRowKind::Digits,
-            items: Vec::new(),
-        }
-    }
 }
 
 impl ImeSession {
@@ -151,24 +140,27 @@ impl ImeSession {
         self.learning_enabled
     }
 
-    /// The next-word row for the stored context.
+    /// The next-word row for the stored context. A cleared context or a previous word with no
+    /// predictions gives the starter row.
     pub fn next_word_row(&self) -> NextWordRow {
         match self.next_word_context.as_deref() {
-            None => NextWordRow::digits(),
-            Some(SENTENCE_START) => {
-                let builtin = WAYS_TO_START.iter().map(|word| (*word).to_owned());
-                self.build_row(NextWordRowKind::Start, SENTENCE_START, builtin)
-            }
+            None | Some(SENTENCE_START) => self.starter_row(),
             Some(previous) => {
                 let builtin = self.transliterator.next_word_predictions(previous);
                 let row = self.build_row(NextWordRowKind::Next, previous, builtin);
                 if row.items.is_empty() {
-                    NextWordRow::digits()
+                    self.starter_row()
                 } else {
                     row
                 }
             }
         }
+    }
+
+    /// The ways to start a sentence plus the person's learned openers.
+    fn starter_row(&self) -> NextWordRow {
+        let builtin = WAYS_TO_START.iter().map(|word| (*word).to_owned());
+        self.build_row(NextWordRowKind::Start, SENTENCE_START, builtin)
     }
 
     /// Resolve the context from the text before the caret, store it, and return its row.
@@ -481,11 +473,12 @@ mod tests {
     }
 
     #[test]
-    fn unknown_previous_word_shows_digits() {
+    fn unknown_previous_word_shows_the_starter_row() {
         let mut session = next_word_session();
         let row = session.next_word_row_for_text("អាប៊ិច");
-        assert_eq!(row.kind, NextWordRowKind::Digits);
-        assert!(row.items.is_empty());
+        assert_eq!(row.kind, NextWordRowKind::Start);
+        assert!(!row.items.is_empty());
+        assert_eq!(row, session.next_word_row_for_text(""));
     }
 
     #[test]
@@ -519,7 +512,7 @@ mod tests {
         let mut session = next_word_session();
         commit(&mut session, "tov");
         assert_eq!(commit(&mut session, "zzz").as_deref(), Some("zzz"));
-        assert_eq!(session.next_word_row().kind, NextWordRowKind::Digits);
+        assert_eq!(session.next_word_row().kind, NextWordRowKind::Start);
     }
 
     #[test]
@@ -687,10 +680,17 @@ mod tests {
     }
 
     #[test]
-    fn latin_text_shows_digits() {
+    fn latin_text_shows_the_starter_row() {
         let mut session = session_with_marker_rows();
-        assert_eq!(session.next_word_row_for_text("hello").kind, NextWordRowKind::Digits);
-        assert_eq!(session.next_word_row_for_text("២០២៤").kind, NextWordRowKind::Digits);
+        assert_eq!(session.next_word_row_for_text("hello").kind, NextWordRowKind::Start);
+    }
+
+    #[test]
+    fn text_ending_in_digits_shows_the_starter_row() {
+        let mut session = next_word_session();
+        let row = session.next_word_row_for_text("២០២៤");
+        assert_eq!(row.kind, NextWordRowKind::Start);
+        assert!(!row.items.is_empty());
     }
 
     fn khmer_letters(count: u32) -> Vec<String> {
@@ -779,6 +779,6 @@ mod tests {
         let result = session.finish_spell(&target, "ផ្សារ");
         assert_eq!(result.commit_text.as_deref(), Some("ផ្សារ"));
         assert!(session.learned_words_tsv().contains("p\tខ្ញុំ\tផ្សារ\t1\n"));
-        assert_eq!(session.next_word_row().kind, NextWordRowKind::Digits);
+        assert_eq!(session.next_word_row().kind, NextWordRowKind::Start);
     }
 }
