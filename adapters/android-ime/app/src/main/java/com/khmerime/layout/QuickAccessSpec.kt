@@ -10,25 +10,6 @@ object QuickAccessSpec {
     val digits: List<QuickAccessItem> =
         "១២៣៤៥៦៧៨៩០".map { QuickAccessItem(it.toString()) }
 
-    val marks: List<QuickAccessItem> = listOf(
-        QuickAccessItem("។", accessibilityLabel = "Khmer full stop"),
-        QuickAccessItem("៕", accessibilityLabel = "Khmer final period"),
-        QuickAccessItem("៖", accessibilityLabel = "Khmer sign camnuc pii kuuh"),
-        QuickAccessItem("ៈ", accessibilityLabel = "Yukaleapintu"),
-        QuickAccessItem("ៗ", accessibilityLabel = "Khmer repetition sign"),
-        QuickAccessItem("៘"),
-        QuickAccessItem("៙"),
-        QuickAccessItem("៚"),
-        QuickAccessItem("៛", accessibilityLabel = "Khmer currency symbol riel"),
-        QuickAccessItem("៊"),
-        combining("័"),
-        combining("៌"),
-        combining("៍"),
-        combining("៏"),
-        combining("៎"),
-        combining("៑"),
-    )
-
     // The 16 marks carried as long-press hints on the A..L, Z..N and M keys, in key
     // order. `displayText` is the hint glyph (a combining mark sits on one dotted
     // circle); `commitText` is the bare mark a long-press inserts.
@@ -53,7 +34,7 @@ object QuickAccessSpec {
 
     private fun keyMark(mark: String, label: String): QuickAccessItem {
         // Only non-spacing marks (Mn) take the dotted circle. ៈ (Mc) is a spacing sign
-        // that stands on its own, as it did on the old mark row.
+        // that stands on its own.
         val combining = Character.getType(mark.codePointAt(0)) == Character.NON_SPACING_MARK.toInt()
         return QuickAccessItem(
             displayText = if (combining) "◌$mark" else mark,
@@ -61,7 +42,4 @@ object QuickAccessSpec {
             accessibilityLabel = label,
         )
     }
-
-    private fun combining(mark: String): QuickAccessItem =
-        QuickAccessItem(displayText = "◌$mark", commitText = mark)
 }

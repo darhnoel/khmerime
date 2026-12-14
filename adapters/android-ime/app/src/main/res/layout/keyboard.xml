@@ -9,7 +9,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
 
-    <!-- Preedit strip: roman row + tappable Khmer segment row -->
+    <!-- Row 1: roman row + tappable Khmer segment row while composing, the tool pill when idle -->
     <com.khmerime.views.PreeditStripView
         android:id="@+id/preedit_strip"
         android:layout_width="match_parent"
@@ -24,34 +24,23 @@
         android:layout_height="60dp"
         android:visibility="gone" />
 
-    <!-- Candidate row: suggestion chips while typing, plain marks when idle -->
-    <FrameLayout
+    <!-- Row 2: suggestion chips while typing, next words when idle -->
+    <HorizontalScrollView
+        android:id="@+id/candidate_scroll"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content">
+        android:layout_height="52dp"
+        android:visibility="invisible"
+        android:background="@android:color/transparent"
+        android:fillViewport="true"
+        android:scrollbars="none">
 
-        <HorizontalScrollView
-            android:id="@+id/candidate_scroll"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:visibility="invisible"
-            android:background="@android:color/transparent"
-            android:fillViewport="true"
-            android:scrollbars="none">
-
-            <LinearLayout
-                android:id="@+id/candidate_strip"
-                android:orientation="horizontal"
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:gravity="center_horizontal" />
-        </HorizontalScrollView>
-
-        <com.khmerime.views.QuickAccessRowView
-            android:id="@+id/quick_access_row"
-            android:layout_width="match_parent"
+        <LinearLayout
+            android:id="@+id/candidate_strip"
+            android:orientation="horizontal"
+            android:layout_width="wrap_content"
             android:layout_height="match_parent"
-            android:visibility="gone" />
-    </FrameLayout>
+            android:gravity="center_horizontal" />
+    </HorizontalScrollView>
 
     <LinearLayout
         android:id="@+id/keyboard_layer"

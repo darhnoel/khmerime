@@ -54,4 +54,24 @@ class ForgetCardAttachmentTest {
         assertEquals(listOf("card", "notice"), surface.drawn)
         assertNotNull(surface.attachment.row)
     }
+
+    // A learned next word sits in the candidate row now, so the row the card attaches with is the
+    // candidate row: the Undo notice that follows a forget draws over it.
+    @Test
+    fun noticeFollowingANextWordCard_drawsOverTheCandidateRow() {
+        val surface = Surface()
+        val flow = ForgetFlow(
+            schedule = { _, _ -> Cancellable { } },
+            forget = { _, done -> done({}) },
+            context = { "ខ្ញុំ" },
+            onChange = surface::show,
+        )
+        surface.attachment.attach(anchor = "nextWordChip", row = "candidateRow")
+        flow.longPress(NextWordItem("ទៅ", learned = true))
+
+        flow.confirm()
+
+        assertEquals(listOf("card", "notice"), surface.drawn)
+        assertEquals("candidateRow", surface.attachment.row)
+    }
 }

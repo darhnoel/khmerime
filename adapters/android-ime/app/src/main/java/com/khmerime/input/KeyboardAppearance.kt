@@ -25,6 +25,13 @@ enum class KeyboardAppearance(val key: String) {
     }
 }
 
+// The ◐ tool's tap: follow phone → light → dark → follow phone.
+fun KeyboardAppearance.next(): KeyboardAppearance = when (this) {
+    KeyboardAppearance.System -> KeyboardAppearance.Light
+    KeyboardAppearance.Light -> KeyboardAppearance.Dark
+    KeyboardAppearance.Dark -> KeyboardAppearance.System
+}
+
 object KeyboardAppearancePreference {
 
     private const val PREFS_NAME = "khmerime_settings"

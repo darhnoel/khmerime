@@ -7,16 +7,8 @@ import org.junit.Test
 
 class QuickAccessSpecTest {
     @Test
-    fun khmerQuickAccessOwnsExactDigitsMarksAndDisplayOnlyDottedCircles() {
+    fun khmerQuickAccessOwnsExactDigits() {
         assertEquals("១២៣៤៥៦៧៨៩០", QuickAccessSpec.digits.joinToString("") { it.commitText })
-        assertEquals(
-            listOf("។", "៕", "៖", "ៈ", "ៗ", "៘", "៙", "៚", "៛", "៊", "័", "៌", "៍", "៏", "៎", "៑"),
-            QuickAccessSpec.marks.map { it.commitText },
-        )
-        assertEquals(
-            listOf("។", "៕", "៖", "ៈ", "ៗ", "៘", "៙", "៚", "៛", "៊", "◌័", "◌៌", "◌៍", "◌៏", "◌៎", "◌៑"),
-            QuickAccessSpec.marks.map { it.displayText },
-        )
     }
 
     @Test fun keyMarks_areInKeyOrder_withBareCommitText() {

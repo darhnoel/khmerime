@@ -1,11 +1,12 @@
 package com.khmerime.views
 
 import android.content.res.Configuration
+import android.view.View
 import android.view.ViewGroup
-import android.widget.TextView
+import android.widget.ImageView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.khmerime.layout.QuickAccessSpec
+import com.khmerime.input.KeyboardAppearance
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,24 +26,29 @@ class KeyboardContextTest {
         assertEquals(Configuration.UI_MODE_NIGHT_NO, nightBits(dark = false))
     }
 
+    private fun toolTints(view: View): List<Int> = when (view) {
+        is ImageView -> listOf(view.imageTintList!!.defaultColor)
+        is ViewGroup -> (0 until view.childCount).flatMap { toolTints(view.getChildAt(it)) }
+        else -> emptyList()
+    }
+
     @Test
     fun viewsBuiltFromItDrawInThatMode() {
-        fun digitColours(dark: Boolean): List<Int> {
+        fun toolColours(dark: Boolean): List<Int> {
             var colours = emptyList<Int>()
             InstrumentationRegistry.getInstrumentation().runOnMainSync {
                 val strip = PreeditStripView(keyboardContext(base, dark))
-                strip.showIdleShortcuts(QuickAccessSpec.digits) {}
-                val row = strip.getChildAt(1) as ViewGroup
-                colours = (0 until row.childCount).map { (row.getChildAt(it) as TextView).currentTextColor }.distinct()
+                strip.showIdleTools(KeyboardAppearance.System) {}
+                colours = toolTints(strip).distinct()
             }
             return colours
         }
-        assertEquals(listOf(0xFFFFFFFF.toInt()), digitColours(dark = true))
-        assertEquals(listOf(0xFF111111.toInt()), digitColours(dark = false))
+        assertEquals(listOf(0xFFFFFFFF.toInt()), toolColours(dark = true))
+        assertEquals(listOf(0xFF000000.toInt()), toolColours(dark = false))
     }
 
     // The window hands views the phone's configuration when the keyboard attaches; a view
-    // built in the chosen mode must keep it (a phone in light mode left the digit row dark
+    // built in the chosen mode must keep it (a phone in light mode left the idle row dark
     // on the dark keyboard).
     @Test
     fun windowConfigurationDoesNotOverrideTheChosenMode() {
@@ -51,22 +57,11 @@ class KeyboardContextTest {
         }
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             val strip = PreeditStripView(keyboardContext(base, dark = true))
-            strip.showIdleShortcuts(QuickAccessSpec.digits) {}
-            val row = QuickAccessRowView(keyboardContext(base, dark = true))
-            row.show(QuickAccessSpec.marks) {}
+            strip.showIdleTools(KeyboardAppearance.System) {}
 
             strip.dispatchConfigurationChanged(phoneLight)
-            row.dispatchConfigurationChanged(phoneLight)
 
-            val digits = strip.getChildAt(1) as ViewGroup
-            assertEquals(
-                listOf(0xFFFFFFFF.toInt()),
-                (0 until digits.childCount).map { (digits.getChildAt(it) as TextView).currentTextColor }.distinct(),
-            )
-            assertEquals(
-                listOf(0xFFFFFFFF.toInt()),
-                (0 until row.childCount).map { (row.getChildAt(it) as TextView).currentTextColor }.distinct(),
-            )
+            assertEquals(listOf(0xFFFFFFFF.toInt()), toolTints(strip).distinct())
         }
     }
 }
