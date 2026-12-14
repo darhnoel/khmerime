@@ -28,8 +28,8 @@
   - mid-word, commits the word first, then inserts the mark (`sendLiteralKeycap`);
   - in Suggest Character, inserts without committing.
 - Tools show only in Khmer mode when idle (no composition). Spelling mode, Segment Edit, Suggest Character and English mode keep today's rows. Suggest Character with no candidates leaves row 2 empty at the same height.
-- Tool order: ◐ appearance, ⚙ settings, ✎ saved words. They sit as a centered group of round buttons, using the same press tint, haptic and glass styling as the next-word chips.
-- ◐ glyphs: ◐ follow phone, ☀ light, ☾ dark. A tap cycles follow phone → light → dark → follow phone, saves the preference, and applies it at once.
+- Tool order: ◐ appearance, ⚙ settings, ✎ saved words. They sit in one centered pill (the key fill and border, radius half its height) with thin dividers between the three icons. Each icon segment is its own touch target, using the same press tint and haptic as the next-word chips. The icons are vector drawings (Android vector drawables, iOS SF Symbols), not text glyphs. Reference: `docs/superpowers/specs/2026-12-14-keyboard-chrome-pill.png`.
+- Appearance icon: a half-filled circle for follow phone, a sun for light, a moon for dark (iOS: `circle.lefthalf.filled`, `sun.max`, `moon`; settings `gearshape`; saved words `pencil`). A tap cycles follow phone → light → dark → follow phone, saves the preference, and applies it at once.
 - Khmer copy is used verbatim from the shipped app strings. No new Khmer copy is added.
 - Accessibility labels:
   - tools: រូបរាង, ការកំណត់, ពាក្យរក្សាទុក;
@@ -128,7 +128,7 @@
   - `enum class IdleTool { Appearance, Settings, SavedWords }`
   - `object IdleToolSpec`:
     - `val tools: List<IdleTool>` (that order);
-    - `fun glyph(tool: IdleTool, appearance: KeyboardAppearance): String`;
+    - `enum class IdleToolIcon { HalfCircle, Sun, Moon, Gear, Pencil }` and `fun icon(tool: IdleTool, appearance: KeyboardAppearance): IdleToolIcon`;
     - `@StringRes fun label(tool: IdleTool): Int`, using `R.string.settings_appearance`, `R.string.dashboard_tab_settings` and `R.string.settings_custom_words`.
   - `fun KeyboardAppearance.next(): KeyboardAppearance`
   - `PreeditStripView.showIdleTools(appearance: KeyboardAppearance, onTap: (IdleTool) -> Unit)`
@@ -140,11 +140,11 @@
 @Test fun tools_areAppearanceSettingsSavedWords() =
     assertEquals(listOf(IdleTool.Appearance, IdleTool.Settings, IdleTool.SavedWords), IdleToolSpec.tools)
 @Test fun appearanceGlyph_followsTheChoice() {
-    assertEquals("◐", IdleToolSpec.glyph(IdleTool.Appearance, KeyboardAppearance.System))
-    assertEquals("☀", IdleToolSpec.glyph(IdleTool.Appearance, KeyboardAppearance.Light))
-    assertEquals("☾", IdleToolSpec.glyph(IdleTool.Appearance, KeyboardAppearance.Dark))
-    assertEquals("⚙", IdleToolSpec.glyph(IdleTool.Settings, KeyboardAppearance.Dark))
-    assertEquals("✎", IdleToolSpec.glyph(IdleTool.SavedWords, KeyboardAppearance.Dark))
+    assertEquals(IdleToolIcon.HalfCircle, IdleToolSpec.icon(IdleTool.Appearance, KeyboardAppearance.System))
+    assertEquals(IdleToolIcon.Sun, IdleToolSpec.icon(IdleTool.Appearance, KeyboardAppearance.Light))
+    assertEquals(IdleToolIcon.Moon, IdleToolSpec.icon(IdleTool.Appearance, KeyboardAppearance.Dark))
+    assertEquals(IdleToolIcon.Gear, IdleToolSpec.icon(IdleTool.Settings, KeyboardAppearance.Dark))
+    assertEquals(IdleToolIcon.Pencil, IdleToolSpec.icon(IdleTool.SavedWords, KeyboardAppearance.Dark))
 }
 @Test fun next_cyclesSystemLightDark() {
     assertEquals(KeyboardAppearance.Light, KeyboardAppearance.System.next())
@@ -156,7 +156,7 @@
 - [ ] **Step 2: Run and verify they fail** with the Task 1 gradle command (`--tests '*IdleToolSpecTest' --tests '*KeyboardAppearanceTest'`). Expected: compile failure.
 
 - [ ] **Step 3: Implement.**
-  - **Row 1, idle:** `showIdleTools` draws three round buttons, centered as a group, each with its glyph, label and tap feedback. ✎ for composing is unchanged.
+  - **Row 1, idle:** `showIdleTools` draws the one centered pill with the three icon segments, each with its icon (vector drawables `ic_tool_half_circle`, `ic_tool_sun`, `ic_tool_moon`, `ic_tool_gear`, `ic_tool_pencil`), accessibility label and tap feedback. ✎ for composing is unchanged.
   - **Row 2, idle:** `renderIdleKhmerTray` draws `SuggestionRowSpec.content(...)` in the candidate row through `candidateChipPool`:
     - each word is a chip sized to its word, in a row that scrolls;
     - a tap calls `acceptPrediction`;
@@ -272,7 +272,7 @@ func test_markKey_slowTapUnder350ms_typesTheLetter() { /* GlassKeyButtonTests pa
   - `enum IdleTool: CaseIterable { case appearance, settings, savedWords }`
   - `enum IdleToolSpec`:
     - `static let tools: [IdleTool]`;
-    - `static func glyph(_ tool: IdleTool, appearance: KeyboardAppearance) -> String`;
+    - `static func symbolName(_ tool: IdleTool, appearance: KeyboardAppearance) -> String` (the SF Symbol names in Global Constraints);
     - `static func accessibilityLabel(_ tool: IdleTool) -> String` (រូបរាង / ការកំណត់ / ពាក្យរក្សាទុក).
   - `KeyboardStripDisplaying.showIdleTools(appearance: KeyboardAppearance, active: IdleTool?, onTap: @escaping (IdleTool) -> Void)`
   - `KeyboardCandidateRowDisplaying.showIdleWords(_ items: [IosNextWordItem], onTap: @escaping (String) -> Void, onLongPress: @escaping (IosNextWordItem, CGRect) -> Void)`, with the same look as kb/next's StripView row, moved into the candidate row.
@@ -282,8 +282,8 @@ func test_markKey_slowTapUnder350ms_typesTheLetter() { /* GlassKeyButtonTests pa
   - `KeyboardViewController.idleToolTapped(_ tool: IdleTool)`: an empty hook here, filled in by Tasks 6–7.
 
 - [ ] **Step 1: Write the failing tests.**
-  - The IdleToolSpec order and glyphs, as in Task 2.
-  - `test_showIdleTools_drawsThreeCenteredButtons_andHidesTheSpellButton`.
+  - The IdleToolSpec order and symbol names, mirroring Task 2.
+  - `test_showIdleTools_drawsOneCenteredPillWithThreeSegments_andHidesTheSpellButton`.
   - `test_candidateRow_showIdleWords_chipsFitTheirWordsAndTheRowScrolls`, moved from StripViewTests.
   - `test_idleChrome_rowsKeepTheirHeights`: `rows == .stripAndCandidate` for `.quickAccess`.
   - `test_charPickEmpty_showsNoMarks`.
@@ -315,7 +315,7 @@ func test_markKey_slowTapUnder350ms_typesTheLetter() { /* GlassKeyButtonTests pa
 
 - [ ] **Step 1: Write the failing tests:** `test_next_cyclesSystemLightDark`, and `test_appearanceTool_savesTheNextChoice` (injected `UserDefaults`).
 - [ ] **Step 2: Run and verify they fail.**
-- [ ] **Step 3: Implement.** `.appearance` saves `next`, calls `applyAppearance`, closes any forget card (`endForget()`), and redraws the idle chrome so the glyph updates.
+- [ ] **Step 3: Implement.** `.appearance` saves `next`, calls `applyAppearance`, closes any forget card (`endForget()`), and redraws the idle chrome so the icon updates.
 - [ ] **Step 4: Run** the iOS build and tests. Expected: only the 2 baseline failures.
 - [ ] **Step 5: Commit** `feat(ios): ◐ cycles the keyboard look live`
 

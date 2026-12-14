@@ -10,7 +10,7 @@ The two rows above the keys stay at a fixed height. When nothing is being typed,
 
 ## Goals
 
-- **Row 1 when idle** shows three round tool buttons, centered as a group: ◐ appearance, ⚙ settings, ✎ saved words.
+- **Row 1 when idle** shows one centered pill holding three icons, separated by thin dividers: ◐ appearance, ⚙ settings, ✎ saved words. The owner chose this style (option C, `2026-12-14-keyboard-chrome-pill.png`).
 - **Row 1 while composing** keeps today's view: the phrase, with ✎ on the right to open spelling mode.
 - **Row 2 when idle** shows ways to start (blank field) or next words (after a word), as the next-word row does today.
 - **Row 2 while composing** keeps today's view: the choices.
@@ -100,7 +100,7 @@ Row 2 shows the next-word row that row 1 shows today: ways to start, next words,
 
 ## Left to the builder
 
-- Icon drawing, button size, and spacing within the centered group. Reference: the approved mockup, three ~84 px round buttons about 170 px apart on a 1080 px-wide screen.
+- Icon drawing and pill size. Reference: the approved mockup, a ~480 × 100 px pill (radius = half its height) on a 1080 px-wide screen, with ~46 px vector icons about 160 px apart, the key fill and border, and the same press tint per icon segment. The rest of this line used to describe round buttons, about 170 px apart on a 1080 px-wide screen.
 - The hint corner box and the smallest size a hint may shrink to. Reference: in the approved mockup, the box is half the key width and a third of the key height, inset about 3 dp.
 
 ## Testing
