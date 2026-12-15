@@ -15,6 +15,8 @@ set -euo pipefail
 
 ROOT_DIR="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
 VERSION="${KHMERIME_PACKAGE_VERSION:-$(awk -F '"' '/^version = / { print $2; exit }' "${ROOT_DIR}/Cargo.toml")}"
+# App build number (CFBundleVersion); raise it when re-releasing the same VERSION.
+BUILD_NUMBER="${KHMERIME_MACOS_BUILD_NUMBER:-1}"
 DIST_DIR="${ROOT_DIR}/dist/macos"
 BUILD_DIR="/tmp/khmerime-macos-build"
 PROJECT="${ROOT_DIR}/adapters/macos-imk/swift/KhmerIMEMacOS.xcodeproj"
@@ -45,6 +47,7 @@ if [ "${sign}" -eq 1 ]; then
 	# get-task-allow (CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO), then re-sign.
 	xcodebuild -project "${PROJECT}" -scheme KhmerIMEMacOS -configuration Release \
 		-derivedDataPath "${BUILD_DIR}" \
+		MARKETING_VERSION="${VERSION}" CURRENT_PROJECT_VERSION="${BUILD_NUMBER}" \
 		CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO build
 	codesign --force --deep --options runtime --timestamp \
 		--entitlements "${ENTITLEMENTS}" --sign "${APP_IDENTITY}" "${APP}"
@@ -62,7 +65,9 @@ else
 	PKG="${DIST_DIR}/KhmerIME-${VERSION}-macos-unsigned.pkg"
 	# unsigned: signing is the ship step, not the build step
 	xcodebuild -project "${PROJECT}" -scheme KhmerIMEMacOS -configuration Release \
-		-derivedDataPath "${BUILD_DIR}" CODE_SIGNING_ALLOWED=NO build
+		-derivedDataPath "${BUILD_DIR}" \
+		MARKETING_VERSION="${VERSION}" CURRENT_PROJECT_VERSION="${BUILD_NUMBER}" \
+		CODE_SIGNING_ALLOWED=NO build
 	productbuild --component "${APP}" "/Library/Input Methods" "${PKG}"
 	echo "built ${PKG}"
 	echo "  ship: set MACOS_INSTALLER_SIGN_IDENTITY in macos-signing.local.mk for a signed .pkg (see PACKAGING.md)"
