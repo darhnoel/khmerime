@@ -70,7 +70,7 @@ Tell me what you want to do with the TSF adapter:
 When asked to implement code, follow these rules:
 1. Keep COM files as thin glue — no logic.
 2. New keyboard/session logic goes in `session_driver.rs` or shared crates.
-3. Use `diagnostics.rs` (logs to `C:\Temp\khmerime-tsf.log`) for smoke-test tracing only — not production paths.
+3. Use `diagnostics.rs` (logs to `C:\Temp\khmerime-tsf.log` only when `KHMERIME_TSF_LOG=1`) for smoke-test tracing only — not production paths.
 4. Run `cargo fmt --all` before declaring a change done.
 5. Any change to golden snapshots requires a discussion URL per `CONTRIBUTING.md`.
 

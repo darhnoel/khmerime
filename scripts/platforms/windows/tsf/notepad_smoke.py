@@ -1,5 +1,6 @@
 import argparse
 import ctypes
+import os
 import subprocess
 import sys
 import time
@@ -83,7 +84,8 @@ def main() -> int:
     powershell("New-Item -ItemType Directory -Force C:\\Temp | Out-Null; Clear-Content C:\\Temp\\khmerime-tsf.log -ErrorAction SilentlyContinue")
 
     print("[khmerime] launching Notepad...")
-    subprocess.Popen(["notepad.exe"])
+    # The TSF log is off by default; turn it on for this Notepad only.
+    subprocess.Popen(["notepad.exe"], env={**os.environ, "KHMERIME_TSF_LOG": "1"})
     time.sleep(2)
     print(f"[khmerime] Click inside Notepad and switch to KhmerIME. Typing starts in {args.delay} seconds...")
     time.sleep(args.delay)
