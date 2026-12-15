@@ -620,6 +620,9 @@ TSF loads this DLL into every host application process, so warmup is paid again
 in each app the user types in. That makes cold start a different problem here
 than on Linux (one long-lived bridge) or macOS (one resident IMK process).
 
+The file log is off by default, because its lines can hold typed text. Set
+`KHMERIME_TSF_LOG=1` to turn it on; only apps started after that write to it.
+
 Warmup timings are written to `C:\Temp\khmerime-tsf.log` with a `[warmup-trace]`
 prefix. `eprintln!`-based tracing from `crates/core` is useless on Windows: a text
 service hosted by Notepad has no stderr, so the adapter routes core's stage logger
@@ -641,10 +644,14 @@ stay unoptimized and debuggable.
 Collect a measurement:
 
 ```powershell
+[Environment]::SetEnvironmentVariable('KHMERIME_TSF_LOG', '1', 'User')
+# Sign out and back in, so every app you open next inherits the variable
 Remove-Item C:\Temp\khmerime-tsf.log -ErrorAction SilentlyContinue
 # Open Notepad, switch to KhmerIME, immediately type "jea"
 # Then repeat in a second host app (browser address bar, WordPad)
 Select-String -Path C:\Temp\khmerime-tsf.log -Pattern 'warmup-trace'
+# When done, turn the log off again
+[Environment]::SetEnvironmentVariable('KHMERIME_TSF_LOG', $null, 'User')
 ```
 
 What the lines mean:

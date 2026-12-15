@@ -8,6 +8,8 @@ param(
 $ErrorActionPreference = "Stop"
 $startTime = Get-Date
 $logPath = "C:\Temp\khmerime-tsf.log"
+# The TSF log is off by default; the Notepad started below inherits this.
+$env:KHMERIME_TSF_LOG = "1"
 if (Test-Path $logPath) {
     Clear-Content -Path $logPath -ErrorAction SilentlyContinue
 }
