@@ -46,6 +46,48 @@ fn info_plist_allows_candidate_panel_display() {
     );
 }
 
+/// Reads the string value of `key` from an XML plist body (`<key>…</key><string>…</string>`).
+fn plist_string<'a>(plist: &'a str, key: &str) -> Option<&'a str> {
+    let marker = format!("<key>{key}</key>");
+    let after = plist[plist.find(&marker)? + marker.len()..].trim_start();
+    let value = after.strip_prefix("<string>")?;
+    Some(&value[..value.find("</string>")?])
+}
+
+#[test]
+fn app_version_comes_from_the_build_settings() {
+    // A literal version here made every build, release or not, report 1.0 (1). The package
+    // scripts pass the release version as MARKETING_VERSION, so the plist must read it.
+    let plist = std::fs::read_to_string(repo_root().join("adapters/macos-imk/swift/KhmerIMEMacOS/Info.plist"))
+        .expect("Info.plist exists");
+    assert_eq!(
+        plist_string(&plist, "CFBundleShortVersionString"),
+        Some("$(MARKETING_VERSION)")
+    );
+    assert_eq!(
+        plist_string(&plist, "CFBundleVersion"),
+        Some("$(CURRENT_PROJECT_VERSION)")
+    );
+}
+
+#[test]
+fn package_script_stamps_the_release_version_into_the_app() {
+    let script = std::fs::read_to_string(repo_root().join("scripts/platforms/macos/imk/build_pkg.sh"))
+        .expect("build_pkg.sh exists");
+    let builds = script.matches("xcodebuild -project").count();
+    assert!(builds > 0, "build_pkg.sh should build with xcodebuild");
+    assert_eq!(
+        script.matches("MARKETING_VERSION=\"${VERSION}\"").count(),
+        builds,
+        "every xcodebuild call must pass MARKETING_VERSION=\"${{VERSION}}\""
+    );
+    assert_eq!(
+        script.matches("CURRENT_PROJECT_VERSION=\"${BUILD_NUMBER}\"").count(),
+        builds,
+        "every xcodebuild call must pass CURRENT_PROJECT_VERSION=\"${{BUILD_NUMBER}}\""
+    );
+}
+
 #[test]
 fn installer_fails_before_build_when_signing_config_is_missing() {
     let output = Command::new("make")
