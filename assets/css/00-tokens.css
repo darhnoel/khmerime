@@ -23,6 +23,7 @@
   --primary-action-text: #ffffff;
   --danger: #b42318;
   --advisory: #b77912;
+  --grammar: #2563eb;
   --advisory-strong: #725018;
   --advisory-soft: #fff8e9;
   --advisory-line: rgba(183, 121, 18, 0.34);
@@ -58,6 +59,7 @@
   --primary-action-text: #10171c;
   --danger: #ff8a80;
   --advisory: #e8b95d;
+  --grammar: #7aa7ff;
   --advisory-strong: #f2ce86;
   --advisory-soft: rgba(232, 185, 93, 0.12);
   --advisory-line: rgba(232, 185, 93, 0.34);

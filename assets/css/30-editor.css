@@ -232,6 +232,14 @@
   background: color-mix(in srgb, var(--advisory) 14%, transparent);
   box-shadow: 0 0 0 2px var(--advisory);
 }
+.spell-match.grammar {
+  background: color-mix(in srgb, var(--grammar) 9%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--grammar) 70%, transparent);
+}
+.spell-match.grammar.active {
+  background: color-mix(in srgb, var(--grammar) 14%, transparent);
+  box-shadow: 0 0 0 2px var(--grammar);
+}
 .spell-warning-detail { color: var(--ink); line-height: 1.55; }
 .spell-confidence { color: var(--muted); font-size: 0.72rem; }
 /* Small dot beside the sidebar "ពិនិត្យអក្ខរាវិរុទ្ធ" label: the context model is

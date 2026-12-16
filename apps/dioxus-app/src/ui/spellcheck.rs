@@ -72,6 +72,8 @@ pub(crate) enum SpellIssueKind {
     #[default]
     Error,
     Warning,
+    /// A grammar, word-order or spacing fix from the grammar model (blue underline).
+    Grammar,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -119,6 +121,7 @@ struct ApiResponse {
 fn api_kind(kind: &str) -> SpellIssueKind {
     match kind {
         "likely-typo" => SpellIssueKind::Error,
+        "grammar" => SpellIssueKind::Grammar,
         _ => SpellIssueKind::Warning, // "unknown" -> advisory
     }
 }
@@ -1107,6 +1110,13 @@ pub(crate) async fn wait_for_clear_confirmation() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn server_kinds_map_to_spelling_advisory_and_grammar_underlines() {
+        assert_eq!(api_kind("likely-typo"), SpellIssueKind::Error);
+        assert_eq!(api_kind("unknown"), SpellIssueKind::Warning);
+        assert_eq!(api_kind("grammar"), SpellIssueKind::Grammar);
+    }
 
     #[test]
     fn remote_service_endpoint_uses_page_hostname() {

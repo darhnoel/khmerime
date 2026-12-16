@@ -174,13 +174,20 @@ fn SpellIssueSpan(
         (SpellIssueKind::Warning, false) => "spell-match warning",
         (SpellIssueKind::Error, true) => "spell-match active",
         (SpellIssueKind::Error, false) => "spell-match",
+        (SpellIssueKind::Grammar, true) => "spell-match grammar active",
+        (SpellIssueKind::Grammar, false) => "spell-match grammar",
+    };
+    let kind_name = match kind {
+        SpellIssueKind::Error => "error",
+        SpellIssueKind::Warning => "warning",
+        SpellIssueKind::Grammar => "grammar",
     };
     rsx! {
         span {
             id: "spell-issue-{index}",
             "data-testid": "spell-issue",
             class,
-            "data-spell-kind": if kind == SpellIssueKind::Warning { "warning" } else { "error" },
+            "data-spell-kind": kind_name,
             onclick: move |event| {
                 event.stop_propagation();
                 let mut review = state.spell_review();
