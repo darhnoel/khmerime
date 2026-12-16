@@ -143,6 +143,31 @@ final class KeyAreaViewTests: XCTestCase {
         XCTAssertFalse(smart.isResting)
     }
 
+    // While a word is typed EN rests (dimmed) and cannot fire, like ✦; it lights when the word ends.
+    func test_whileComposing_enKeyRestsAndCannotFire() {
+        let en = button(titled: "EN")
+        XCTAssertTrue(en.isEnabled)
+        area.setSmartKey(composing: true, state: .qwerty)
+        XCTAssertTrue(en.isResting)
+        XCTAssertFalse(en.isEnabled, "a disabled control never sends touchUpInside")
+        area.setSmartKey(composing: false, state: .qwerty)
+        XCTAssertFalse(en.isResting)
+        XCTAssertTrue(en.isEnabled)
+    }
+
+    func test_whileComposing_enKeyRestsOnTheNumberLayersToo() {
+        let factory = KeyboardLayerFactory(
+            metrics: KeyboardLayoutMetrics(device: .phone), isIPad: false, target: target,
+            globeKeyTag: 42, enKeyTag: 43, actions: Target.actions
+        )
+        for layer in [factory.buildNumericView(), factory.buildSymbolsView()] {
+            let en = layer.allDescendants(ofType: GlassKeyButton.self).first { $0.title(for: .normal) == "EN" }!
+            (layer as! KeyAreaView).setSmartKey(composing: true, state: .qwerty)
+            XCTAssertTrue(en.isResting)
+            XCTAssertFalse(en.isEnabled)
+        }
+    }
+
     // UIControl decides touchUpInside with the key's own point(inside:), so a key
     // that receives a gap touch must also accept it, or 123 / space / ⏎ would drop it.
     func test_routedKey_acceptsTheTouchItself() {

@@ -115,6 +115,11 @@ object KeyboardPresentationSpec {
         else -> false
     }
 
+    // While a word is typed (a Composition is active) En rests: dimmed, and a tap does nothing.
+    // The ✦ key rests too, through its own touch routing (SmartKeyTouchRule).
+    fun isKeyResting(key: KeyboardKey, composing: Boolean): Boolean =
+        composing && key.action == KeyboardKeyAction.ToggleEnglish
+
     // The Shift state the key layout should draw: only English mode has a Shift key.
     fun layoutShift(keyboardState: KeyboardState?, shift: ShiftState): ShiftState? =
         if (keyboardState == KeyboardState.English) shift else null

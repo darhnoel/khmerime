@@ -496,19 +496,36 @@ class KhmerInputMethodService : InputMethodService() {
     // English Shift changed: update keycaps in place rather than rebuilding, so a
     // second finger already down (fast typing) is not cut off mid-tap.
     private fun relabelKeyboardLayer() {
-        val container = keyboardLayer ?: return
+        if (keyboardLayer == null) return
         val state = handler?.keyboardState ?: KeyboardState.Qwerty
         val shift = handler?.shiftState ?: ShiftState.Off
-        val keys = KeyboardLayerSpec.rows(currentLayer, KeyboardPresentationSpec.layoutShift(state, shift)).flatten()
-        val views = (0 until container.childCount)
-            .mapNotNull { container.getChildAt(it) as? ViewGroup }
-            .flatMap { row -> (0 until row.childCount).mapNotNull { row.getChildAt(it) as? GlassKeyView } }
-        if (views.size != keys.size) {
+        val pairs = keyViews(KeyboardLayerSpec.rows(currentLayer, KeyboardPresentationSpec.layoutShift(state, shift)))
+        if (pairs == null) {
             renderKeyboardLayer(currentLayer)
             return
         }
-        views.zip(keys).forEach { (view, key) ->
+        pairs.forEach { (view, key) ->
             view.relabel(key, KeyboardPresentationSpec.isKeyActive(key, state, shift))
+        }
+    }
+
+    // The shown layer's key views paired with the keys they draw; null when they no longer match.
+    private fun keyViews(rows: List<List<KeyboardKey>>): List<Pair<GlassKeyView, KeyboardKey>>? {
+        val container = keyboardLayer ?: return null
+        val keys = rows.flatten()
+        val views = (0 until container.childCount)
+            .mapNotNull { container.getChildAt(it) as? ViewGroup }
+            .flatMap { row -> (0 until row.childCount).mapNotNull { row.getChildAt(it) as? GlassKeyView } }
+        return if (views.size == keys.size) views.zip(keys) else null
+    }
+
+    // En rests while a word is typed: dimmed, and handleKey ignores its tap.
+    private fun restEnglishKeys() {
+        val shift = KeyboardPresentationSpec.layoutShift(handler?.keyboardState, handler?.shiftState ?: ShiftState.Off)
+        keyViews(KeyboardLayerSpec.rows(currentLayer, shift))?.forEach { (view, key) ->
+            if (key.action == KeyboardKeyAction.ToggleEnglish) {
+                view.resting = KeyboardPresentationSpec.isKeyResting(key, smartKeyResting)
+            }
         }
     }
 
@@ -582,6 +599,7 @@ class KhmerInputMethodService : InputMethodService() {
 
     private fun gridKeyView(factory: KeyViewFactory, key: KeyboardKey, weight: Float): View {
         val view = factory.makeKeyView(keyboardContext, key) { handleKey(key) }
+        if (view is GlassKeyView) view.resting = KeyboardPresentationSpec.isKeyResting(key, smartKeyResting)
         if (view is BackspaceKeyView) {
             view.onHoldFire = { handler?.backspaceHoldFired() }
             view.onHoldEnd = { handler?.backspaceHoldEnded() }
@@ -640,7 +658,8 @@ class KhmerInputMethodService : InputMethodService() {
             KeyboardKeyAction.SwitchToSymbols -> renderKeyboardLayer(KeyboardLayer.Symbols)
             KeyboardKeyAction.TogglePanel -> handler?.toggleSuggestCharacter()
             KeyboardKeyAction.Shift -> handler?.tapShift(SystemClock.uptimeMillis())
-            KeyboardKeyAction.ToggleEnglish -> handler?.toggleEnglish()
+            KeyboardKeyAction.ToggleEnglish ->
+                if (!KeyboardPresentationSpec.isKeyResting(key, smartKeyResting)) handler?.toggleEnglish()
             KeyboardKeyAction.NextKeyboard -> switchToNextKeyboard()
         }
     }
@@ -733,6 +752,7 @@ class KhmerInputMethodService : InputMethodService() {
     private fun applyChrome(presentation: KhmerInputChromePresentation) {
         smartKeyResting = SmartKeyTouchRule.rests(presentation)
         smartKeyView?.resting = smartKeyResting
+        restEnglishKeys()
         preeditStrip?.visibility = when (presentation) {
             KhmerInputChromePresentation.QuickAccess,
             KhmerInputChromePresentation.Composition -> View.VISIBLE

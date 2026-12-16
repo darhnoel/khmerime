@@ -221,7 +221,9 @@ final class KeyboardRootView: UIView {
 
     /// While a word is typed the ✦ key rests and its area types A and Z (see SmartKeyTouchRule).
     func setSmartKey(composing: Bool, state: KeyboardState) {
-        (qwertyView as? KeyAreaView)?.setSmartKey(composing: composing, state: state)
+        for layer in [qwertyView, numericView, symbolsView] {
+            (layer as? KeyAreaView)?.setSmartKey(composing: composing, state: state)
+        }
     }
 
     func clearStrip() {

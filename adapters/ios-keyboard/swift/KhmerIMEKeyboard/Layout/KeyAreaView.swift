@@ -25,7 +25,8 @@ enum KeyHitRouting {
 /// The container of one key layer (QWERTY, 123, #+=).
 final class KeyAreaView: UIView {
 
-    // A word is being typed in Khmer mode: the ✦ key rests (dimmed) and its area types A and Z.
+    // A word is being typed in Khmer mode: the ✦ key rests (dimmed) and its area types A and Z,
+    // and EN rests (dimmed and disabled, so a tap does nothing) on every layer.
     private var smartKeyComposing = false
     private var smartKeyState: KeyboardState = .qwerty
 
@@ -33,6 +34,14 @@ final class KeyAreaView: UIView {
         smartKeyComposing = composing
         smartKeyState = state
         smartKey?.isResting = composing && state == .qwerty
+        for en in englishKeys {
+            en.isResting = composing
+            en.isEnabled = !composing
+        }
+    }
+
+    private var englishKeys: [GlassKeyButton] {
+        allDescendants(ofType: GlassKeyButton.self).filter { $0.title(for: .normal) == "EN" }
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {

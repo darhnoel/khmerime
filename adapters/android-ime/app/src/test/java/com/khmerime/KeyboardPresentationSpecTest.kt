@@ -8,6 +8,7 @@ import com.khmerime.input.ShiftState
 import com.khmerime.layout.KeyboardKey
 import com.khmerime.layout.KeyboardKeyAction
 import com.khmerime.layout.KeyboardLayer
+import com.khmerime.layout.KeyboardLayerSpec
 import com.khmerime.layout.KeyboardPresentationSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -185,6 +186,23 @@ class KeyboardPresentationSpecTest {
             "En key must be inactive when state is Qwerty",
             KeyboardPresentationSpec.isKeyActive(key, KeyboardState.Qwerty),
         )
+    }
+
+    // While a word is typed En rests (dimmed) and cannot fire, like ✦; every other key works.
+    @Test
+    fun englishToggleRestsWhileComposing() {
+        val en = KeyboardKey("En", KeyboardKeyAction.ToggleEnglish)
+        assertTrue(KeyboardPresentationSpec.isKeyResting(en, composing = true))
+        assertFalse(KeyboardPresentationSpec.isKeyResting(en, composing = false))
+    }
+
+    @Test
+    fun otherKeysNeverRestWhileComposing() {
+        for (layer in KeyboardLayer.values()) {
+            KeyboardLayerSpec.rows(layer, null).flatten()
+                .filter { it.action != KeyboardKeyAction.ToggleEnglish }
+                .forEach { assertFalse(it.label, KeyboardPresentationSpec.isKeyResting(it, composing = true)) }
+        }
     }
 
     @Test
