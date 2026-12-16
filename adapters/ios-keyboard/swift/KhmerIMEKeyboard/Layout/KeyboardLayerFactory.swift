@@ -71,8 +71,8 @@ struct KeyboardLayerFactory {
         buildStandardView(rows: [
             makeSymbolRow(["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]),
             makeSymbolRow(["-", "/", ":", ";", "(", ")", "¥", "&", "@", "\""]),
-            makeSpecialSideRow(leftLabel: "ABC", leftAction: actions.abc, leftWidth: wideSpecialKeyW),
-            makeBottomRow(leftLabel: "#+=", leftAction: actions.symbols, includePeriod: false),
+            makeSpecialSideRow(leftLabel: "#+=", leftAction: actions.symbols, leftWidth: wideSpecialKeyW),
+            makeBottomRow(leftLabel: "ABC", leftAction: actions.abc, includePeriod: false),
         ])
     }
 

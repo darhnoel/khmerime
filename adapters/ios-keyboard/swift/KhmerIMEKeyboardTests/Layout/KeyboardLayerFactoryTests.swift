@@ -182,8 +182,8 @@ final class KeyboardLayerFactoryTests: XCTestCase {
         let numericRows = standardRows(in: factory.buildNumericView())
         let symbolsRows = standardRows(in: factory.buildSymbolsView())
 
-        XCTAssertEqual(buttonTitles(in: numericRows[2]), ["ABC", ".", ",", "?", "!", "'", "⌫"])
-        XCTAssertEqual(buttonTitles(in: numericRows[3]), ["", "#+=", "space", "EN", "⏎"])
+        XCTAssertEqual(buttonTitles(in: numericRows[2]), ["#+=", ".", ",", "?", "!", "'", "⌫"])
+        XCTAssertEqual(buttonTitles(in: numericRows[3]), ["", "ABC", "space", "EN", "⏎"])
         XCTAssertEqual(buttonTitles(in: symbolsRows[2]), ["123", ".", ",", "?", "!", "'", "⌫"])
         XCTAssertEqual(buttonTitles(in: symbolsRows[3]), ["", "ABC", "space", "EN", "⏎"])
     }
@@ -203,16 +203,17 @@ final class KeyboardLayerFactoryTests: XCTestCase {
         XCTAssertEqual(target.literalInputs, ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"])
     }
 
-    func test_numericLayerSwappedModeButtonsKeepTheirActions() {
+    // The bottom-left key toggles ABC <-> 123 in place; #+= sits above it (as on Android).
+    func test_numericLayerModeButtonsKeepTheirActions() {
         let rows = standardRows(in: factory.buildNumericView())
         let row3Buttons = (rows[2] as? UIStackView)?.arrangedSubviews.compactMap { $0 as? UIButton } ?? []
         let bottomButtons = (rows[3] as? UIStackView)?.arrangedSubviews.compactMap { $0 as? UIButton } ?? []
 
-        XCTAssertEqual(row3Buttons.first?.title(for: .normal), "ABC")
-        XCTAssertEqual(row3Buttons.first.map(actionNames(on:)), ["abcTapped"])
-        // Bottom row is [globe][#+=][space][EN][⏎]; #+= sits at index 1 now.
-        XCTAssertEqual(bottomButtons[1].title(for: .normal), "#+=")
-        XCTAssertEqual(actionNames(on: bottomButtons[1]), ["symbolsTapped"])
+        XCTAssertEqual(row3Buttons.first?.title(for: .normal), "#+=")
+        XCTAssertEqual(row3Buttons.first.map(actionNames(on:)), ["symbolsTapped"])
+        // Bottom row is [globe][ABC][space][EN][⏎]: ABC where 123 was on the letters layer.
+        XCTAssertEqual(bottomButtons[1].title(for: .normal), "ABC")
+        XCTAssertEqual(actionNames(on: bottomButtons[1]), ["abcTapped"])
     }
 
     func test_bottomRowTagsGlobeAndEnAndWiresActionsToTarget() {
