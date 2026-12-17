@@ -115,10 +115,13 @@ object KeyboardPresentationSpec {
         else -> false
     }
 
-    // While a word is typed (a Composition is active) En rests: dimmed, and a tap does nothing.
+    // While a word is typed (a Composition is active) En and 123 rest: dimmed, and a tap does
+    // nothing. 123 sits next to Z and C, so a slip there would otherwise switch the layer mid-word.
     // The ✦ key rests too, through its own touch routing (SmartKeyTouchRule).
     fun isKeyResting(key: KeyboardKey, composing: Boolean): Boolean =
-        composing && key.action == KeyboardKeyAction.ToggleEnglish
+        composing && key.action in RESTS_WHILE_COMPOSING
+
+    private val RESTS_WHILE_COMPOSING = setOf(KeyboardKeyAction.ToggleEnglish, KeyboardKeyAction.SwitchToNumeric)
 
     // The Shift state the key layout should draw: only English mode has a Shift key.
     fun layoutShift(keyboardState: KeyboardState?, shift: ShiftState): ShiftState? =

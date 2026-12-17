@@ -519,11 +519,12 @@ class KhmerInputMethodService : InputMethodService() {
         return if (views.size == keys.size) views.zip(keys) else null
     }
 
-    // En rests while a word is typed: dimmed, and handleKey ignores its tap.
-    private fun restEnglishKeys() {
+    // En and 123 rest while a word is typed: dimmed, and handleKey ignores their taps.
+    private fun restComposingKeys() {
         val shift = KeyboardPresentationSpec.layoutShift(handler?.keyboardState, handler?.shiftState ?: ShiftState.Off)
         keyViews(KeyboardLayerSpec.rows(currentLayer, shift))?.forEach { (view, key) ->
-            if (key.action == KeyboardKeyAction.ToggleEnglish) {
+            // Only the keys that can rest: ✦ keeps the resting look applyChrome gave it.
+            if (KeyboardPresentationSpec.isKeyResting(key, composing = true)) {
                 view.resting = KeyboardPresentationSpec.isKeyResting(key, smartKeyResting)
             }
         }
@@ -654,7 +655,8 @@ class KhmerInputMethodService : InputMethodService() {
             KeyboardKeyAction.Space -> handler?.sendSpace()
             KeyboardKeyAction.Return -> handler?.sendReturn()
             KeyboardKeyAction.SwitchToQwerty -> renderKeyboardLayer(KeyboardLayer.Qwerty)
-            KeyboardKeyAction.SwitchToNumeric -> renderKeyboardLayer(KeyboardLayer.Numeric)
+            KeyboardKeyAction.SwitchToNumeric ->
+                if (!KeyboardPresentationSpec.isKeyResting(key, smartKeyResting)) renderKeyboardLayer(KeyboardLayer.Numeric)
             KeyboardKeyAction.SwitchToSymbols -> renderKeyboardLayer(KeyboardLayer.Symbols)
             KeyboardKeyAction.TogglePanel -> handler?.toggleSuggestCharacter()
             KeyboardKeyAction.Shift -> handler?.tapShift(SystemClock.uptimeMillis())
@@ -752,7 +754,7 @@ class KhmerInputMethodService : InputMethodService() {
     private fun applyChrome(presentation: KhmerInputChromePresentation) {
         smartKeyResting = SmartKeyTouchRule.rests(presentation)
         smartKeyView?.resting = smartKeyResting
-        restEnglishKeys()
+        restComposingKeys()
         preeditStrip?.visibility = when (presentation) {
             KhmerInputChromePresentation.QuickAccess,
             KhmerInputChromePresentation.Composition -> View.VISIBLE

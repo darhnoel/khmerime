@@ -196,11 +196,20 @@ class KeyboardPresentationSpecTest {
         assertFalse(KeyboardPresentationSpec.isKeyResting(en, composing = false))
     }
 
+    // 123 rests too, so a slip from Z or C cannot switch the layer mid-word.
+    @Test
+    fun numberKeyRestsWhileComposing() {
+        val numbers = KeyboardKey("123", KeyboardKeyAction.SwitchToNumeric)
+        assertTrue(KeyboardPresentationSpec.isKeyResting(numbers, composing = true))
+        assertFalse(KeyboardPresentationSpec.isKeyResting(numbers, composing = false))
+    }
+
     @Test
     fun otherKeysNeverRestWhileComposing() {
+        val resting = setOf(KeyboardKeyAction.ToggleEnglish, KeyboardKeyAction.SwitchToNumeric)
         for (layer in KeyboardLayer.values()) {
             KeyboardLayerSpec.rows(layer, null).flatten()
-                .filter { it.action != KeyboardKeyAction.ToggleEnglish }
+                .filter { it.action !in resting }
                 .forEach { assertFalse(it.label, KeyboardPresentationSpec.isKeyResting(it, composing = true)) }
         }
     }

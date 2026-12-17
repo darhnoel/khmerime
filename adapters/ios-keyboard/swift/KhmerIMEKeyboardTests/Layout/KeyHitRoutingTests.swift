@@ -168,6 +168,18 @@ final class KeyAreaViewTests: XCTestCase {
         }
     }
 
+    // While a word is typed 123 rests too, so a slip from Z or C cannot switch the layer mid-word.
+    func test_whileComposing_numberKeyRestsAndCannotFire() {
+        let numbers = button(titled: "123")
+        XCTAssertTrue(numbers.isEnabled)
+        area.setSmartKey(composing: true, state: .qwerty)
+        XCTAssertTrue(numbers.isResting)
+        XCTAssertFalse(numbers.isEnabled, "a disabled control never sends touchUpInside")
+        area.setSmartKey(composing: false, state: .qwerty)
+        XCTAssertFalse(numbers.isResting)
+        XCTAssertTrue(numbers.isEnabled)
+    }
+
     // UIControl decides touchUpInside with the key's own point(inside:), so a key
     // that receives a gap touch must also accept it, or 123 / space / ⏎ would drop it.
     func test_routedKey_acceptsTheTouchItself() {
