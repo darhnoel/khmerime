@@ -1592,6 +1592,22 @@ class KhmerInputHandlerBehaviorTest {
         assertEquals(null, target)
     }
 
+    // Holding a Phrase Wheel card commits that phrase in one step: no Space/Enter needed.
+    @Test
+    fun commitPhrasePutsThatPhraseInAtOnce() {
+        val (handler, textField) = makeHandler()
+        var last = KhmerRenderState()
+        handler.onRender = { last = it }
+        type("khnhomtov", into = handler)
+        val phrases = last.phraseCandidates.map { it.text }
+        assertTrue("needs an alternative phrase; got $phrases", phrases.size >= 2)
+        val index = phrases.size - 1
+
+        handler.commitPhrase(index)
+
+        assertEquals("the held phrase, and nothing else, goes in", phrases[index], textField.text)
+    }
+
     @Test
     fun savingASpelledWordCommitsItAndRanksItFirstNextTime() {
         val (handler, textField) = makeHandler()

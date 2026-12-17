@@ -585,6 +585,10 @@ class KeyboardViewController: UIInputViewController {
                 self?.endForget()
                 self?.handler?.selectPhrase(at: index)
             },
+            phraseCommit: { [weak self] index in
+                self?.endForget()
+                self?.handler?.commitPhrase(at: index)
+            },
             idleRowLongPress: { [weak self] in
                 self?.endForget()
                 self?.handler?.togglePanel()

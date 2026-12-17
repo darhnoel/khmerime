@@ -47,6 +47,7 @@ final class KeyboardResourceTeardownTests: XCTestCase {
 
         let wheel = PhraseWheelView()
         wheel.onPhraseSelected = { _ in }
+        wheel.onPhraseCommitted = { _ in }
         wheel.onSavedWordLongPress = { _, _ in }
         nested.addSubview(wheel)
 
@@ -82,6 +83,7 @@ final class KeyboardResourceTeardownTests: XCTestCase {
         XCTAssertNil(candidateRow.onSavedWordLongPress)
         XCTAssertNil(candidateRow.onIdleRowLongPressed)
         XCTAssertNil(wheel.onPhraseSelected)
+        XCTAssertNil(wheel.onPhraseCommitted)
         XCTAssertNil(wheel.onSavedWordLongPress)
         XCTAssertNil(rootView.onSavedForgetRequest)
         XCTAssertNil(rootView.forgetCardView.onForget)

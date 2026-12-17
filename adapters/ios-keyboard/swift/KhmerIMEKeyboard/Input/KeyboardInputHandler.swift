@@ -449,6 +449,15 @@ final class KeyboardInputHandler {
     // MARK: - Key Actions
 
     func commitComposition(suffix: String? = nil) {
+        commitComposition(suffix: suffix, phraseIndex: nil)
+    }
+
+    // Holding wheel Phrase Candidate `index` commits it in one step: select, then commit.
+    func commitPhrase(at index: Int) {
+        commitComposition(suffix: nil, phraseIndex: index)
+    }
+
+    private func commitComposition(suffix: String?, phraseIndex: Int?) {
         guard keyboardState != .charPick else { return }
         // Delete the roman buffer immediately — we know the count now.
         let hadRomanBuffer = !romanBuffer.isEmpty
@@ -457,6 +466,7 @@ final class KeyboardInputHandler {
         commitsInFlight += 1
         dispatcher.onSession { [weak self] in
             guard let self else { return }
+            if let phraseIndex { _ = self.session.selectPhrase(at: phraseIndex) }
             let state = self.session.sendReturn()
             // The session knows the word it just committed; the app's context lags the insert.
             let row = self.session.nextWordRow()

@@ -519,6 +519,12 @@ class KhmerInputHandler(
         render(session.selectPhrase(index))
     }
 
+    // Holding a Phrase Wheel card commits that reading in one step: select, then commit.
+    fun commitPhrase(index: Int) {
+        if (romanBuffer.isEmpty()) return
+        commitComposition(phraseIndex = index)
+    }
+
     // ── Roman cursor ──────────────────────────────────────────────────────────
 
     // One step of the space-bar slide (-1 left, +1 right). While composing it moves the cursor
@@ -688,7 +694,7 @@ class KhmerInputHandler(
     // The roman leaves the field at once; the commit runs on the session queue behind every
     // keystroke still there, and the Khmer (then `suffix`) goes in when it lands. Mirrors iOS
     // commitComposition.
-    private fun commitComposition(suffix: String? = null) {
+    private fun commitComposition(suffix: String? = null, phraseIndex: Int? = null) {
         if (keyboardState == KeyboardState.SuggestCharacter) return
         modelRefiner.cancel()
         recomputer.cancel()
@@ -709,6 +715,7 @@ class KhmerInputHandler(
             var row: NextWordRow? = null
             try {
                 if (decode) session.recomputeNow()
+                if (phraseIndex != null) session.selectPhrase(phraseIndex)
                 state = session.processEnter()
                 row = session.nextWordRow()
             } finally {

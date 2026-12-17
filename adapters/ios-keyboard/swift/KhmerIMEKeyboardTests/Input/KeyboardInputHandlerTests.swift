@@ -197,6 +197,20 @@ final class KeyboardInputHandlerTests: XCTestCase {
             "iOS auto-space must be removed after strip-tap commit; got \(proxy.text.debugDescription)")
     }
 
+    // Holding a Phrase Wheel card commits that phrase in one step: no Space/Enter needed.
+    func test_commitPhrase_putsThatPhraseInAtOnce() throws {
+        let (handler, proxy) = makeHandler()
+        type("khnhomtov", into: handler)
+        let phrases = try XCTUnwrap(handler.lastState?.phraseCandidates.map(\.text))
+        guard phrases.count >= 2 else { return XCTFail("needs an alternative phrase; got \(phrases)") }
+        let index = phrases.count - 1
+
+        handler.commitPhrase(at: index)
+        handler.textDidChange()
+
+        XCTAssertEqual(proxy.text, phrases[index], "the held phrase, and nothing else, goes in")
+    }
+
     // MARK: - Panel state machine
 
     func test_togglePanel_withComposition_entersCharPick() {

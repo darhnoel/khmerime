@@ -824,7 +824,8 @@ class KhmerInputMethodService : InputMethodService() {
 
         if (candidateStrip == null) return
         if (KeyboardPresentationSpec.showsPhraseWheel(keyboardState, state)) {
-            // Phrase Wheel: whole-phrase alternatives; a tap selects (previews in strip).
+            // Phrase Wheel: whole-phrase alternatives; a tap selects (previews in strip), a hold
+            // commits that phrase at once (a ★ card's hold opens its Forget card instead).
             val alternatives = KeyboardPresentationSpec.phraseAlternatives(state)
             val chips = syncCandidateChips(alternatives.size)
             alternatives.forEachIndexed { chipIndex, alternative ->
@@ -839,7 +840,7 @@ class KhmerInputMethodService : InputMethodService() {
                     onLongPress = if (alternative.personal) {
                         { onSavedChipLongPress(chip, KeyboardPresentationSpec.phraseRoman(state, alternative.index), alternative.text) }
                     } else {
-                        null
+                        { handler?.commitPhrase(alternative.index) }
                     },
                     onClick = { handler?.selectPhrase(alternative.index) },
                 )
