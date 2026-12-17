@@ -26,8 +26,8 @@ enum KeyHitRouting {
 final class KeyAreaView: UIView {
 
     // A word is being typed in Khmer mode: the ✦ key rests (dimmed) and its area types A and Z,
-    // and EN and 123 rest (dimmed and disabled, so a tap does nothing) on every layer. 123 sits
-    // next to Z and C, so a slip there would otherwise switch the layer mid-word.
+    // and EN, 123 and ☺ rest (dimmed and disabled, so a tap does nothing) on every layer. 123 and
+    // ☺ sit under Z, X and C, so a slip there would otherwise switch the layer mid-word.
     private var smartKeyComposing = false
     private var smartKeyState: KeyboardState = .qwerty
 
@@ -42,7 +42,9 @@ final class KeyAreaView: UIView {
     }
 
     private var restingKeys: [GlassKeyButton] {
-        allDescendants(ofType: GlassKeyButton.self).filter { ["EN", "123"].contains($0.title(for: .normal)) }
+        allDescendants(ofType: GlassKeyButton.self).filter {
+            ["EN", "123"].contains($0.title(for: .normal)) || $0.tag == KeyboardLayerFactory.emojiKeyTag
+        }
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {

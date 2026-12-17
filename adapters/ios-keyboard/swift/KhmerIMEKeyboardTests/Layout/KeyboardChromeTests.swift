@@ -47,20 +47,22 @@ final class KeyboardChromeTests: XCTestCase {
             KeyboardChrome.presentation(isEnglish: false, keyboardState: .charPick, romanHint: "", state: empty),
             KeyboardChrome.presentation(isEnglish: false, keyboardState: .charPick, romanHint: "", state: charPickResults),
             KeyboardChrome.presentation(isEnglish: true, keyboardState: .qwerty, romanHint: "", state: empty),
+            KeyboardChrome.presentation(isEnglish: true, typingEnglishWord: true, keyboardState: .qwerty,
+                                        romanHint: "", state: empty),
         ]
 
         XCTAssertEqual(
             presentations,
             [.quickAccess, .quickAccess, .quickAccess, .composition,
-             .charPickQuickAccess, .charPickCandidates, .englishSuggestions]
+             .charPickQuickAccess, .charPickCandidates, .englishIdle, .englishSuggestions]
         )
-        // English keeps one row for word suggestions, empty between words, so the
-        // keyboard height does not jump at every space (Android parity).
-        XCTAssertEqual(presentations.map(\.rowCount), [2, 2, 2, 2, 1, 1, 1])
+        // English keeps one row: the tool pill (with the globe) between words, the word
+        // suggestions while a word is typed, so the keyboard height does not jump.
+        XCTAssertEqual(presentations.map(\.rowCount), [2, 2, 2, 2, 1, 1, 1, 1])
         XCTAssertEqual(
             presentations.map(\.rows),
             [.stripAndCandidate, .stripAndCandidate, .stripAndCandidate, .stripAndCandidate,
-             .candidateOnly, .candidateOnly, .candidateOnly]
+             .candidateOnly, .candidateOnly, .candidateOnly, .candidateOnly]
         )
         XCTAssertEqual(
             KeyboardChrome.presentation(

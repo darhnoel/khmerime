@@ -58,6 +58,7 @@ import com.khmerime.views.ForgetCardView
 import com.khmerime.views.GlassKeyViewFactory
 import com.khmerime.views.GlassKeyView
 import com.khmerime.views.KeyPreviewPopup
+import com.khmerime.views.IdleToolPillView
 import com.khmerime.views.PreeditStripView
 import com.khmerime.views.SpellKeyAreaView
 import com.khmerime.views.SpellStripView
@@ -116,6 +117,7 @@ class KhmerInputMethodService : InputMethodService() {
     private var spellStrip: SpellStripView? = null
     private var systemBottomSpacer: View? = null
     private var candidateScroll: View? = null
+    private var englishToolPill: IdleToolPillView? = null
     private var showingIdleKhmerTray = false
 
     // A word is being typed: the ✦ key rests (dimmed) and its area types A (top half) and Z
@@ -258,6 +260,7 @@ class KhmerInputMethodService : InputMethodService() {
         preeditStrip = root.findViewById<PreeditStripView>(R.id.preedit_strip).also { strip ->
             strip.onSegmentFocused = { index -> handler?.focusSegment(index) }
             strip.onSpell = ::openSpellMode
+            strip.onGlobeLongPress = ::showKeyboardPicker
         }
         spellStrip = root.findViewById<SpellStripView>(R.id.spell_strip).also { strip ->
             strip.onCancel = { leaveSpellMode() }
@@ -267,6 +270,9 @@ class KhmerInputMethodService : InputMethodService() {
         }
         candidateStrip = root.findViewById(R.id.candidate_strip)
         candidateScroll = root.findViewById(R.id.candidate_scroll)
+        englishToolPill = root.findViewById<IdleToolPillView>(R.id.english_tool_pill).also { pill ->
+            pill.onGlobeLongPress = ::showKeyboardPicker
+        }
         keyboardLayer = root.findViewById(R.id.keyboard_layer)
         keyPreviewPopup?.hideImmediately()
         keyPreviewPopup = KeyPreviewPopup(keyboardContext)
@@ -605,12 +611,6 @@ class KhmerInputMethodService : InputMethodService() {
             view.onHoldFire = { handler?.backspaceHoldFired() }
             view.onHoldEnd = { handler?.backspaceHoldEnded() }
         }
-        // Long-press the globe opens the system keyboard picker (parity with iOS).
-        if (view is GlassKeyView && key.action == KeyboardKeyAction.NextKeyboard) {
-            view.onLongPress = {
-                getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
-            }
-        }
         // Long-press a hinted letter key inserts its hint (a digit or a Khmer mark), committing any word in progress first.
         if (view is GlassKeyView && key.action == KeyboardKeyAction.Insert) {
             view.onHintLongPress = { hint -> handler?.sendLiteralKeycap(hint) }
@@ -663,6 +663,7 @@ class KhmerInputMethodService : InputMethodService() {
             KeyboardKeyAction.ToggleEnglish ->
                 if (!KeyboardPresentationSpec.isKeyResting(key, smartKeyResting)) handler?.toggleEnglish()
             KeyboardKeyAction.NextKeyboard -> switchToNextKeyboard()
+            KeyboardKeyAction.Emoji -> Unit // the emoji panel comes with kb/emoji
         }
     }
 
@@ -684,6 +685,11 @@ class KhmerInputMethodService : InputMethodService() {
             // open the system picker so the user can still add/switch keyboards.
             getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
         }
+    }
+
+    // Long-press on the pill's globe: the system keyboard picker (parity with iOS).
+    private fun showKeyboardPicker() {
+        getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
     }
 
     private fun Int.dp(): Int = (this * resources.displayMetrics.density).toInt()
@@ -742,10 +748,13 @@ class KhmerInputMethodService : InputMethodService() {
         preeditStrip?.clear()
         candidateChipPool.sync(0)
         showingIdleKhmerTray = false
-        val presentation = KhmerInputChrome.presentation(state, "", KhmerRenderState())
+        val presentation = KhmerInputChrome.presentation(
+            state, "", KhmerRenderState(), typingEnglishWord = handler?.isTypingEnglishWord == true,
+        )
         applyChrome(presentation)
         when (presentation) {
             KhmerInputChromePresentation.QuickAccess -> renderIdleKhmerTray()
+            KhmerInputChromePresentation.EnglishIdle -> showEnglishIdle()
             KhmerInputChromePresentation.CharPickQuickAccess -> renderEmptyCandidateRow()
             else -> Unit
         }
@@ -764,6 +773,7 @@ class KhmerInputMethodService : InputMethodService() {
             KhmerInputChromePresentation.Hidden -> View.GONE
             else -> View.VISIBLE
         }
+        if (presentation != KhmerInputChromePresentation.EnglishIdle) englishToolPill?.hide()
     }
 
     private fun resetSuggestCharacterSuggestions() {
@@ -804,7 +814,9 @@ class KhmerInputMethodService : InputMethodService() {
         }
         val keyboardState = handler?.keyboardState
         val romanHint = KeyboardPresentationSpec.preeditText(keyboardState, state)
-        val presentation = KhmerInputChrome.presentation(keyboardState, romanHint, state)
+        val presentation = KhmerInputChrome.presentation(
+            keyboardState, romanHint, state, typingEnglishWord = handler?.isTypingEnglishWord == true,
+        )
         applyChrome(presentation)
 
         if (presentation == KhmerInputChromePresentation.QuickAccess) {
@@ -813,6 +825,10 @@ class KhmerInputMethodService : InputMethodService() {
         }
         if (presentation == KhmerInputChromePresentation.CharPickQuickAccess) {
             renderEmptyCandidateRow()
+            return
+        }
+        if (presentation == KhmerInputChromePresentation.EnglishIdle) {
+            showEnglishIdle()
             return
         }
         // English mode: the row belongs to English suggestions (renderEnglishSuggestions).
@@ -872,8 +888,15 @@ class KhmerInputMethodService : InputMethodService() {
 
     // English mode word completions, as plain text like the Khmer suggestions.
     // A tap replaces the word being typed and adds a space.
+    // Between words the row holds the tool pill instead (showEnglishIdle).
     private fun renderEnglishSuggestions(words: List<String>) {
         if (handler?.keyboardState != KeyboardState.English || spelling != null) return
+        if (handler?.isTypingEnglishWord != true) {
+            applyChrome(KhmerInputChromePresentation.EnglishIdle)
+            showEnglishIdle()
+            return
+        }
+        applyChrome(KhmerInputChromePresentation.EnglishSuggestions)
         val chips = syncCandidateChips(words.size)
         words.forEachIndexed { index, word ->
             chips[index].update(
@@ -883,6 +906,13 @@ class KhmerInputMethodService : InputMethodService() {
             )
         }
         setCandidateInteractionEnabled(true)
+    }
+
+    // English between words: the one row holds the tool pill (globe, look, settings, saved words).
+    private fun showEnglishIdle() {
+        showingIdleKhmerTray = false
+        candidateChipPool.sync(0)
+        englishToolPill?.show(KeyboardAppearancePreference.get(this), ::onIdleTool)
     }
 
     // Idle Khmer: row 1 holds the tool pill, row 2 the next words (the starter words when none are
@@ -923,10 +953,11 @@ class KhmerInputMethodService : InputMethodService() {
         setCandidateInteractionEnabled(true)
     }
 
-    // Row 1 tools. ◐ cycles the look at once; ⚙ and ✎ open the KhmerIME app, since settings are
-    // never done inside the keyboard.
+    // Pill tools. The globe switches keyboards; ◐ cycles the look at once; ⚙ and ✎ open the
+    // KhmerIME app, since settings are never done inside the keyboard.
     private fun onIdleTool(tool: IdleTool) {
         when (val action = idleToolAction(tool, KeyboardAppearancePreference.get(this))) {
+            IdleToolAction.NextKeyboard -> switchToNextKeyboard()
             is IdleToolAction.SetAppearance -> applyAppearance(action.appearance)
             IdleToolAction.OpenSettings, IdleToolAction.OpenSavedWords -> openApp(action)
         }
@@ -941,7 +972,12 @@ class KhmerInputMethodService : InputMethodService() {
         val layer = currentLayer
         setInputView(onCreateInputView())
         renderKeyboardLayer(KeyboardPresentationSpec.layerAfterRebuild(layer, handler?.keyboardState))
-        renderIdleKhmerTray()
+        if (handler?.keyboardState == KeyboardState.English) {
+            applyChrome(KhmerInputChromePresentation.EnglishIdle)
+            showEnglishIdle()
+        } else {
+            renderIdleKhmerTray()
+        }
     }
 
     private fun openApp(action: IdleToolAction) {

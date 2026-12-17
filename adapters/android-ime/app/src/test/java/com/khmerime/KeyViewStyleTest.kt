@@ -34,6 +34,17 @@ class KeyViewStyleTest {
         )
     }
 
+    // Balanced bottom row: the four side keys share one weight, so the space bar sits in the middle.
+    @Test
+    fun bottomRowSideKeysShareOneWeight() {
+        com.khmerime.layout.KeyboardLayer.entries.forEach { layer ->
+            val sides = com.khmerime.layout.KeyboardLayerSpec.rows(layer).last()
+                .filter { it.action != KeyboardKeyAction.Space }
+            assertEquals("$layer side keys", 4, sides.size)
+            assertEquals("$layer side weights", 1, sides.map(KeyViewStyle::weightFor).toSet().size)
+        }
+    }
+
     @Test
     fun insertKeyIsNotAnActionKey() {
         val key = KeyboardKey("A", KeyboardKeyAction.Insert, "a")

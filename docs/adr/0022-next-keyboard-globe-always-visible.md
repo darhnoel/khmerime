@@ -1,6 +1,24 @@
 # 0022 — The next-keyboard globe is always visible (iOS + Android)
 
-Status: accepted (2026-08-23)
+Status: accepted (2026-08-23); revised 2026-12-17 (the globe moves into the tool pill)
+
+## Revision (2026-12-17)
+
+The globe leaves the bottom row and leads the idle tool pill: globe, look, settings, saved
+words. The bottom row is now `[123][☺][space][En][↵]` (`[ABC]…` on the number layers), so 123 sits
+where the globe sat. The owner asked for this to keep the left edge for the layer key. The four
+side keys share one width, so the space bar sits in the middle; ☺ rests with 123 and En while a
+word is typed. The emoji panel ☺ opens comes with kb/emoji.
+
+The globe stays one tap away whenever no word is being typed:
+
+- Khmer: the pill fills row 1 while the keyboard is idle.
+- English: the pill sits in the one suggestion row between words; suggestions replace it while a
+  word is typed. The row keeps its height, so the keyboard does not jump.
+
+Long-press on the globe still opens the system keyboard picker (Android). On iOS the pill's globe
+carries the globe tag, so `handleInputModeList(from:with:)` drives it as before.
+
 
 ## Context
 

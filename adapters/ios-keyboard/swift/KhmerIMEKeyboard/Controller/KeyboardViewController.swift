@@ -358,6 +358,7 @@ class KeyboardViewController: UIInputViewController {
         // latestRenderState until it closes (onTransition redraws then).
         let presentation = KeyboardChrome.presentation(
             isEnglish: handler.isEnglishMode,
+            typingEnglishWord: handler.isTypingEnglishWord,
             keyboardState: keyboardState,
             romanHint: romanHint,
             state: state
@@ -386,6 +387,8 @@ class KeyboardViewController: UIInputViewController {
             )
         case .charPickQuickAccess:
             rootView?.showCharPickEmpty()
+        case .englishIdle:
+            rootView?.showEnglishIdle(appearance: appearance) { [weak self] tool in self?.idleToolTapped(tool) }
         case .englishSuggestions:
             rootView?.showEnglishSuggestions(englishSuggestions) { [weak self] word in
                 self?.endForget()
@@ -397,8 +400,11 @@ class KeyboardViewController: UIInputViewController {
     }
 
     // ◐ appearance, ⚙ settings and ✎ saved words in the idle pill. ⚙ and ✎ open the KhmerIME app.
+    // 🌐 is handled by UIKit: wireGlobeButtons sends its touches to handleInputModeList.
     func idleToolTapped(_ tool: IdleTool) {
         switch tool {
+        case .globe:
+            break
         case .appearance:
             // From the stored choice: Settings may have changed it since the keyboard last looked.
             let next = appearancePreference.appearance.next

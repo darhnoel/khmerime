@@ -275,8 +275,8 @@ final class StripView: UIView, KeyboardStripDisplaying {
     }
 }
 
-// The pill on row 1 of the idle Khmer keyboard: the key glass and border, a radius of half its
-// height, and three icon segments split by thin dividers. Each segment is its own touch target.
+// The idle tool pill (row 1 of the idle Khmer keyboard; the English row between words): the key
+// glass and border, a radius of half its height, and four icon segments split by thin dividers. Each segment is its own touch target.
 final class IdleToolPillView: UIView {
 
     static let height: CGFloat = 44
@@ -315,6 +315,8 @@ final class IdleToolPillView: UIView {
                 stack.addArrangedSubview(divider)
             }
             let button = IdleToolButton(tool: tool)
+            // The controller wires every globe-tagged button to UIKit's next-keyboard handling.
+            if tool == .globe { button.tag = globeKeyViewTag }
             button.translatesAutoresizingMaskIntoConstraints = false
             NSLayoutConstraint.activate([
                 button.widthAnchor.constraint(equalToConstant: Self.segmentWidth),

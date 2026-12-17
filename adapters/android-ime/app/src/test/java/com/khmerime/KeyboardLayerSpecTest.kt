@@ -6,7 +6,6 @@ import com.khmerime.layout.KeyboardKeyAction
 import com.khmerime.layout.KeyboardLayer
 import com.khmerime.layout.KeyboardLayerSpec
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -21,14 +20,11 @@ class KeyboardLayerSpecTest {
                 listOf("Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"),
                 listOf("A", "S", "D", "F", "G", "H", "J", "K", "L"),
                 listOf("✦", "Z", "X", "C", "V", "B", "N", "M", "⌫"),
-                // no standalone "." on Qwerty (typeable from 123); globe is left,
-                // En moved right of space to rebalance the row.
-                listOf("123", "space", "En", "↵"),
+                // no standalone "." on Qwerty (typeable from 123); 123 sits bottom-left,
+                // En right of space. The globe lives in the idle tool pill.
+                listOf("123", "Emoji", "space", "En", "↵"),
             ),
-            // the globe is icon-rendered, so it carries no text label; compare
-            // only the labelled keys.
-            KeyboardLayerSpec.rows(KeyboardLayer.Qwerty)
-                .map { row -> row.filter { it.iconRes == null }.map { it.label } },
+            KeyboardLayerSpec.rows(KeyboardLayer.Qwerty).map { row -> row.map { it.label } },
         )
     }
 
@@ -82,32 +78,41 @@ class KeyboardLayerSpecTest {
             KeyboardLayerSpec.rows(KeyboardLayer.Numeric)[2].map { it.label },
         )
         assertEquals(
-            listOf("ABC", "space", "En", "↵"),
-            KeyboardLayerSpec.rows(KeyboardLayer.Numeric)[3].filter { it.iconRes == null }.map { it.label },
+            listOf("ABC", "Emoji", "space", "En", "↵"),
+            KeyboardLayerSpec.rows(KeyboardLayer.Numeric)[3].map { it.label },
         )
         assertEquals(
             listOf("123", ".", ",", "?", "!", "'", "⌫"),
             KeyboardLayerSpec.rows(KeyboardLayer.Symbols)[2].map { it.label },
         )
         assertEquals(
-            listOf("ABC", "space", "En", "↵"),
-            KeyboardLayerSpec.rows(KeyboardLayer.Symbols)[3].filter { it.iconRes == null }.map { it.label },
+            listOf("ABC", "Emoji", "space", "En", "↵"),
+            KeyboardLayerSpec.rows(KeyboardLayer.Symbols)[3].map { it.label },
         )
     }
 
+    // ☺ sits next to the layer key on every layer, drawn as an icon.
     @Test
-    fun everyLayerHasANextKeyboardGlobeFirstInTheBottomRow() {
-        // App Store / user-reported parity (ADR-0022): a next-keyboard control
-        // is always present. On Android it is an icon globe at the start of the
-        // bottom row (a monochrome vector drawable, not a color emoji).
+    fun everyLayerHasAnEmojiIconKeySecondInTheBottomRow() {
         KeyboardLayer.entries.forEach { layer ->
-            val globe = KeyboardLayerSpec.rows(layer).last().first()
-            assertEquals(
-                "$layer globe must switch keyboards",
-                KeyboardKeyAction.NextKeyboard,
-                globe.action,
+            val emoji = KeyboardLayerSpec.rows(layer).last()[1]
+            assertEquals("$layer", KeyboardKeyAction.Emoji, emoji.action)
+            assertTrue("$layer ☺ draws an icon", emoji.iconRes != null)
+        }
+    }
+
+    // The next-keyboard globe lives in the idle tool pill (ADR-0022, revised 2026-12-17), so
+    // the key rows carry none; the layer key (123 / ABC) sits bottom-left.
+    @Test
+    fun noLayerHasAGlobeKey_andTheLayerKeySitsBottomLeft() {
+        KeyboardLayer.entries.forEach { layer ->
+            val rows = KeyboardLayerSpec.rows(layer)
+            assertTrue("$layer has no globe key", rows.flatten().none { it.action == KeyboardKeyAction.NextKeyboard })
+            val bottomLeft = rows.last().first().action
+            assertTrue(
+                "$layer bottom-left switches layer, got $bottomLeft",
+                bottomLeft == KeyboardKeyAction.SwitchToNumeric || bottomLeft == KeyboardKeyAction.SwitchToQwerty,
             )
-            assertNotNull("$layer globe must render an icon, not text", globe.iconRes)
         }
     }
 

@@ -486,6 +486,11 @@ class KhmerInputHandler(
         }
     }
 
+    // English mode with a word before the cursor: the row shows suggestions, else the tool pill.
+    val isTypingEnglishWord: Boolean
+        get() = keyboardState == KeyboardState.English &&
+            EnglishSuggest.currentWord(proxy.textBeforeCursor ?: "").isNotEmpty()
+
     fun toggleEnglish() {
         when (keyboardState) {
             KeyboardState.English -> transitionTo(KeyboardState.Qwerty)

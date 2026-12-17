@@ -35,6 +35,7 @@
     <string name="settings_section_data">មុខងារទិន្នន័យ</string>
     <string name="settings_section_about">អំពី</string>
     <string name="settings_smart_mode">បញ្ញាសិប្បនិម្មិត</string>
+    <string name="keyboard_next">Next keyboard</string>
     <string name="settings_appearance">រូបរាង</string>
     <string name="settings_appearance_system">តាមទូរស័ព្ទ</string>
     <string name="settings_appearance_light">ភ្លឺ</string>

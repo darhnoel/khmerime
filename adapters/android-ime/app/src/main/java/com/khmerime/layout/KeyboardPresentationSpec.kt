@@ -121,7 +121,8 @@ object KeyboardPresentationSpec {
     fun isKeyResting(key: KeyboardKey, composing: Boolean): Boolean =
         composing && key.action in RESTS_WHILE_COMPOSING
 
-    private val RESTS_WHILE_COMPOSING = setOf(KeyboardKeyAction.ToggleEnglish, KeyboardKeyAction.SwitchToNumeric)
+    private val RESTS_WHILE_COMPOSING =
+        setOf(KeyboardKeyAction.ToggleEnglish, KeyboardKeyAction.SwitchToNumeric, KeyboardKeyAction.Emoji)
 
     // The Shift state the key layout should draw: only English mode has a Shift key.
     fun layoutShift(keyboardState: KeyboardState?, shift: ShiftState): ShiftState? =

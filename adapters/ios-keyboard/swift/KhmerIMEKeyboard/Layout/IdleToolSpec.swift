@@ -2,13 +2,14 @@ import Foundation
 
 // IdleToolSpec
 // ============
-// The three tools in the pill on the first row of the idle Khmer keyboard: ◐ appearance,
-// ⚙ settings and ✎ saved words, in that order. Icons are SF Symbols; the appearance icon
+// The tools in the idle pill: 🌐 next keyboard, ◐ appearance, ⚙ settings and ✎ saved words,
+// in that order. The pill sits on the first row of the idle Khmer keyboard and fills the one
+// English row between words, so the globe is there whenever no word is being typed. Icons are SF Symbols; the appearance icon
 // follows the saved look. The labels are the strings the app already ships.
 // Mirrors the Android IdleToolSpec.
 
 enum IdleTool: CaseIterable {
-    case appearance, settings, savedWords
+    case globe, appearance, settings, savedWords
 }
 
 enum IdleToolSpec {
@@ -16,6 +17,7 @@ enum IdleToolSpec {
 
     static func symbolName(_ tool: IdleTool, appearance: KeyboardAppearance) -> String {
         switch tool {
+        case .globe: return "globe"
         case .appearance:
             switch appearance {
             case .system: return "circle.lefthalf.filled"
@@ -29,6 +31,7 @@ enum IdleToolSpec {
 
     static func accessibilityLabel(_ tool: IdleTool) -> String {
         switch tool {
+        case .globe: return "Next Keyboard"
         case .appearance: return "រូបរាង"
         case .settings: return "ការកំណត់"
         case .savedWords: return "ពាក្យរក្សាទុក"

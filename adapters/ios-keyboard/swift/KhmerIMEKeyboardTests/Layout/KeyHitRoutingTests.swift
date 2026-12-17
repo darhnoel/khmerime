@@ -180,6 +180,18 @@ final class KeyAreaViewTests: XCTestCase {
         XCTAssertTrue(numbers.isEnabled)
     }
 
+    // ☺ sits next to 123, so it rests while a word is typed too.
+    func test_whileComposing_emojiKeyRestsAndCannotFire() {
+        let emoji = layer.allDescendants(ofType: GlassKeyButton.self).first { $0.tag == KeyboardLayerFactory.emojiKeyTag }!
+        XCTAssertTrue(emoji.isEnabled)
+        area.setSmartKey(composing: true, state: .qwerty)
+        XCTAssertTrue(emoji.isResting)
+        XCTAssertFalse(emoji.isEnabled, "a disabled control never sends touchUpInside")
+        area.setSmartKey(composing: false, state: .qwerty)
+        XCTAssertFalse(emoji.isResting)
+        XCTAssertTrue(emoji.isEnabled)
+    }
+
     // UIControl decides touchUpInside with the key's own point(inside:), so a key
     // that receives a gap touch must also accept it, or 123 / space / ⏎ would drop it.
     func test_routedKey_acceptsTheTouchItself() {

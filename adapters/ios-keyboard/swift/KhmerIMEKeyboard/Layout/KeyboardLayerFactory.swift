@@ -93,6 +93,7 @@ struct KeyboardLayerFactory {
     static let shiftSlotKeyTag = SmartKeyTags.shiftSlot
     // The space key of every main layer; the controller adds the slide gesture to these.
     static let spaceKeyTag = 995
+    static let emojiKeyTag = 994
 
     // The Khmer top row carries the Khmer digits as hints: a hold on Q–P inserts the digit.
     static let topLetters = ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"]
@@ -171,20 +172,18 @@ struct KeyboardLayerFactory {
         row.spacing = 6
         row.distribution = .fill
 
-        // Row order: [globe][leftLabel][space][EN][⏎] (ADR-0022 rebalance).
-        // Globe stays in the standard left position; EN moves to the right of
-        // space so the left isn't crowded. The standalone "." is dropped — it's
-        // typeable from the 123 layer — which also balances the row.
+        // Row order: [leftLabel][☺][space][EN][⏎]. The layer key (123 / ABC) sits bottom-left;
+        // the next-keyboard globe lives in the idle tool pill (ADR-0022, revised 2026-12-17).
+        // The four side keys share one width, so the space bar sits in the middle.
+        // The standalone "." is dropped — it's typeable from the 123 layer.
         _ = includePeriod
-
-        let globeBtn = makeGlobeKey()
-        globeBtn.widthAnchor.constraint(equalToConstant: specialKeyW).isActive = true
-        row.addArrangedSubview(globeBtn)
 
         let leftBtn = makeSpecialKey(leftLabel, action: leftAction)
         leftBtn.titleLabel?.font = .systemFont(ofSize: 13, weight: .medium)
         leftBtn.widthAnchor.constraint(equalToConstant: specialKeyW).isActive = true
         row.addArrangedSubview(leftBtn)
+
+        row.addArrangedSubview(makeEmojiKey())
 
         // Space bar stretches to fill the remaining width.
         let spaceBtn = makeSpecialKey("space", action: actions.space)
@@ -201,9 +200,22 @@ struct KeyboardLayerFactory {
         row.addArrangedSubview(enBtn)
 
         let returnBtn = makeSpecialKey("⏎", action: actions.returnKey)
-        returnBtn.widthAnchor.constraint(equalToConstant: returnKeyW).isActive = true
+        returnBtn.widthAnchor.constraint(equalToConstant: specialKeyW).isActive = true
         row.addArrangedSubview(returnBtn)
         return row
+    }
+
+    // ☺: an icon key next to 123. The emoji panel it opens comes with kb/emoji; until then a tap
+    // does nothing.
+    private func makeEmojiKey() -> UIButton {
+        let key = GlassKeyButton(frame: .zero)
+        KeyStyle.applySpecial(key, isIPad: isIPad)
+        key.setImage(UIImage(systemName: "face.smiling", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20)), for: .normal)
+        key.tintColor = .label
+        key.accessibilityLabel = "Emoji"
+        key.tag = Self.emojiKeyTag
+        key.widthAnchor.constraint(equalToConstant: specialKeyW).isActive = true
+        return key
     }
 
     // MARK: - Row Builders

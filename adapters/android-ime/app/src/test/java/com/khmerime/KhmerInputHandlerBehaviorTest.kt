@@ -1592,6 +1592,21 @@ class KhmerInputHandlerBehaviorTest {
         assertEquals(null, target)
     }
 
+    // English shows the tool pill (with the globe) between words and suggestions while a word
+    // is typed; the handler says which.
+    @Test
+    fun typingEnglishWordIsTrueOnlyWhileAWordIsTyped() {
+        val (handler, _) = makeHandler()
+        handler.toggleEnglish()
+        assertFalse(handler.isTypingEnglishWord)
+
+        type("he", into = handler)
+        assertTrue(handler.isTypingEnglishWord)
+
+        handler.sendSpace()
+        assertFalse(handler.isTypingEnglishWord)
+    }
+
     // Holding a Phrase Wheel card commits that phrase in one step: no Space/Enter needed.
     @Test
     fun commitPhrasePutsThatPhraseInAtOnce() {

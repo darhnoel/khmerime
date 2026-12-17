@@ -22,6 +22,7 @@ enum class KeyboardKeyAction {
     SwitchToQwerty,
     SwitchToNumeric,
     SwitchToSymbols,
+    Emoji,
 }
 
 data class KeyboardKey(
@@ -57,10 +58,10 @@ object KeyboardLayerSpec {
                 ) +
                 special("⌫", KeyboardKeyAction.Backspace),
             listOf(
-                // globe stays in the standard left position; En moves to the old
-                // "." slot (right of space) so the left side isn't crowded.
-                globeKey(),
+                // 123 sits bottom-left; En sits right of space. The next-keyboard
+                // globe lives in the idle tool pill (ADR-0022, revised 2026-12-17).
                 special("123", KeyboardKeyAction.SwitchToNumeric),
+                emojiKey(),
                 special("space", KeyboardKeyAction.Space),
                 special("En", KeyboardKeyAction.ToggleEnglish),
                 special("↵", KeyboardKeyAction.Return),
@@ -74,8 +75,8 @@ object KeyboardLayerSpec {
                 inserts(listOf(".", ",", "?", "!", "'")) +
                 special("⌫", KeyboardKeyAction.Backspace),
             listOf(
-                globeKey(),
                 special("ABC", KeyboardKeyAction.SwitchToQwerty),
+                emojiKey(),
                 special("space", KeyboardKeyAction.Space),
                 special("En", KeyboardKeyAction.ToggleEnglish),
                 special("↵", KeyboardKeyAction.Return),
@@ -89,8 +90,8 @@ object KeyboardLayerSpec {
                 inserts(listOf(".", ",", "?", "!", "'")) +
                 special("⌫", KeyboardKeyAction.Backspace),
             listOf(
-                globeKey(),
                 special("ABC", KeyboardKeyAction.SwitchToQwerty),
+                emojiKey(),
                 special("space", KeyboardKeyAction.Space),
                 special("En", KeyboardKeyAction.ToggleEnglish),
                 special("↵", KeyboardKeyAction.Return),
@@ -131,8 +132,8 @@ object KeyboardLayerSpec {
     private fun special(label: String, action: KeyboardKeyAction): KeyboardKey =
         KeyboardKey(label, action)
 
-    // The next-keyboard key: a monochrome globe vector (ADR-0022). "Globe" is
-    // the key-preview / accessibility label; the icon is what's drawn.
-    private fun globeKey(): KeyboardKey =
-        KeyboardKey("Globe", KeyboardKeyAction.NextKeyboard, iconRes = R.drawable.ic_tip_globe)
+    // ☺ next to the layer key, a monochrome icon like the globe. "Emoji" is the accessibility
+    // label. The emoji panel it opens comes with kb/emoji; until then a tap does nothing.
+    private fun emojiKey(): KeyboardKey =
+        KeyboardKey("Emoji", KeyboardKeyAction.Emoji, iconRes = R.drawable.ic_emoji)
 }

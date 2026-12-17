@@ -33,6 +33,9 @@ final class KeyboardRootView: UIView {
     var onSavedForgetRequest: ((PersonalWord, CGRect) -> Void)?
     // The Forget card and its notice, above everything else.
     let forgetCardView = ForgetCardView()
+    // English between words: the idle tool pill, centred over the candidate row (the one
+    // English row), so the globe is there in English too. Hidden in every other presentation.
+    let englishToolPill = IdleToolPillView()
 
     // Height constraints for the two chrome rows. Driven by KeyboardChrome.Rows
     // so roman composition can reserve both rows while CharPick reserves only
@@ -116,6 +119,14 @@ final class KeyboardRootView: UIView {
             spellKeyAreaView.trailingAnchor.constraint(equalTo: trailingAnchor),
         ])
 
+        englishToolPill.isHidden = true
+        englishToolPill.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(englishToolPill)
+        NSLayoutConstraint.activate([
+            englishToolPill.centerXAnchor.constraint(equalTo: candidateRowView.centerXAnchor),
+            englishToolPill.centerYAnchor.constraint(equalTo: candidateRowView.centerYAnchor),
+        ])
+
         forgetCardView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(forgetCardView)
         NSLayoutConstraint.activate([
@@ -173,6 +184,7 @@ final class KeyboardRootView: UIView {
     }
 
     func render(_ state: IosRenderState, romanHint: String, keyboardState: KeyboardState, romanCursor: Int? = nil) {
+        englishToolPill.isHidden = true
         if keyboardState == .charPick {
             stripDisplay.clear()
         } else {
@@ -195,6 +207,7 @@ final class KeyboardRootView: UIView {
         onWordTapped: @escaping (String) -> Void,
         onWordLongPress: @escaping (IosNextWordItem, CGRect) -> Void
     ) {
+        englishToolPill.isHidden = true
         stripDisplay.showIdleTools(appearance: appearance, active: activeTool, onTap: onTool)
         switch content {
         case .empty:
@@ -209,14 +222,25 @@ final class KeyboardRootView: UIView {
 
     // Suggest Character with no candidates: both rows stay empty at their usual height.
     func showCharPickEmpty() {
+        englishToolPill.isHidden = true
         stripDisplay.clear()
         candidateRowDisplay.clear()
     }
 
     // English mode: word completions as plain text in the candidate row.
     func showEnglishSuggestions(_ words: [String], onSelected: @escaping (String) -> Void) {
+        englishToolPill.isHidden = true
         stripDisplay.clear()
         candidateRowDisplay.showQuickAccess(words.map { QuickAccessItem($0) }) { onSelected($0.commitText) }
+    }
+
+    // English between words: the tool pill (globe first) fills the one English row, centred
+    // over the candidate row, so the next-keyboard globe is there whenever no word is typed.
+    func showEnglishIdle(appearance: KeyboardAppearance, onTool: @escaping (IdleTool) -> Void) {
+        stripDisplay.clear()
+        candidateRowDisplay.clear()
+        englishToolPill.update(appearance: appearance, active: nil, onTap: onTool)
+        englishToolPill.isHidden = false
     }
 
     /// While a word is typed the ✦ key rests and its area types A and Z (see SmartKeyTouchRule).
@@ -227,6 +251,7 @@ final class KeyboardRootView: UIView {
     }
 
     func clearStrip() {
+        englishToolPill.isHidden = true
         stripDisplay.clear()
         candidateRowDisplay.clear()
     }

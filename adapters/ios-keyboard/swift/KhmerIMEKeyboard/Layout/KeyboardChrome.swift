@@ -51,6 +51,8 @@ enum KeyboardChrome {
         case charPickQuickAccess
         case charPickCandidates
         case englishSuggestions
+        // English between words: the tool pill (with the globe) fills the one English row.
+        case englishIdle
         case quickAccess
         case composition
         // Spell mode: the spelling strip and the tab row fill both rows.
@@ -60,7 +62,7 @@ enum KeyboardChrome {
             switch self {
             case .hidden:
                 return 0
-            case .charPickQuickAccess, .charPickCandidates, .englishSuggestions:
+            case .charPickQuickAccess, .charPickCandidates, .englishSuggestions, .englishIdle:
                 return 1
             case .quickAccess, .composition, .spell:
                 return 2
@@ -71,7 +73,7 @@ enum KeyboardChrome {
             switch self {
             case .hidden:
                 return .none
-            case .charPickQuickAccess, .charPickCandidates, .englishSuggestions:
+            case .charPickQuickAccess, .charPickCandidates, .englishSuggestions, .englishIdle:
                 return .candidateOnly
             case .quickAccess, .composition, .spell:
                 return .stripAndCandidate
@@ -81,12 +83,13 @@ enum KeyboardChrome {
 
     static func presentation(
         isEnglish: Bool,
+        typingEnglishWord: Bool = false,
         keyboardState: KeyboardState,
         romanHint: String,
         state: IosRenderState
     ) -> Presentation {
         if keyboardState == .spell { return .spell }
-        if isEnglish { return .englishSuggestions }
+        if isEnglish { return typingEnglishWord ? .englishSuggestions : .englishIdle }
         if keyboardState == .charPick {
             return state.candidates.isEmpty ? .charPickQuickAccess : .charPickCandidates
         }

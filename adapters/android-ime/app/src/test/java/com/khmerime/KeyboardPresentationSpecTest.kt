@@ -204,9 +204,17 @@ class KeyboardPresentationSpecTest {
         assertFalse(KeyboardPresentationSpec.isKeyResting(numbers, composing = false))
     }
 
+    // ☺ sits next to 123, so it rests while a word is typed too.
+    @Test
+    fun emojiKeyRestsWhileComposing() {
+        val emoji = KeyboardKey("Emoji", KeyboardKeyAction.Emoji)
+        assertTrue(KeyboardPresentationSpec.isKeyResting(emoji, composing = true))
+        assertFalse(KeyboardPresentationSpec.isKeyResting(emoji, composing = false))
+    }
+
     @Test
     fun otherKeysNeverRestWhileComposing() {
-        val resting = setOf(KeyboardKeyAction.ToggleEnglish, KeyboardKeyAction.SwitchToNumeric)
+        val resting = setOf(KeyboardKeyAction.ToggleEnglish, KeyboardKeyAction.SwitchToNumeric, KeyboardKeyAction.Emoji)
         for (layer in KeyboardLayer.values()) {
             KeyboardLayerSpec.rows(layer, null).flatten()
                 .filter { it.action !in resting }

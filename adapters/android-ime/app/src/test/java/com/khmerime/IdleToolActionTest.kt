@@ -19,6 +19,9 @@ class IdleToolActionTest {
     @Test fun settingsTool_opensSettings() =
         assertEquals(IdleToolAction.OpenSettings, idleToolAction(IdleTool.Settings, KeyboardAppearance.System))
 
+    @Test fun globeTool_switchesToTheNextKeyboard() =
+        assertEquals(IdleToolAction.NextKeyboard, idleToolAction(IdleTool.Globe, KeyboardAppearance.System))
+
     @Test fun savedWordsTool_opensSavedWords() =
         assertEquals(IdleToolAction.OpenSavedWords, idleToolAction(IdleTool.SavedWords, KeyboardAppearance.System))
 }

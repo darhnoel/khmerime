@@ -196,6 +196,8 @@ final class KeyboardInputHandler {
     // documentContextBeforeInput lags the keyboard's own edits until UIKit calls
     // textDidChange(), which re-reads the field (cursor moves, paste, clear).
     private var englishWord = ""
+    /// English Mode with a word being typed: the English row shows its suggestions, not the pill.
+    var isTypingEnglishWord: Bool { isEnglishMode && !englishWord.isEmpty }
 
     // MARK: - Init
 

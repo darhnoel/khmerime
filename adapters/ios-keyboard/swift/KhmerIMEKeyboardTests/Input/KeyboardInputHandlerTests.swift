@@ -211,6 +211,20 @@ final class KeyboardInputHandlerTests: XCTestCase {
         XCTAssertEqual(proxy.text, phrases[index], "the held phrase, and nothing else, goes in")
     }
 
+    // English shows the tool pill (with the globe) between words and suggestions while a word
+    // is typed; the handler says which.
+    func test_typingEnglishWord_isTrueOnlyWhileAWordIsTyped() {
+        let (handler, _) = makeHandler()
+        handler.toggleEnglish()
+        XCTAssertFalse(handler.isTypingEnglishWord)
+
+        type("he", into: handler)
+        XCTAssertTrue(handler.isTypingEnglishWord)
+
+        handler.spaceTapped()
+        XCTAssertFalse(handler.isTypingEnglishWord)
+    }
+
     // MARK: - Panel state machine
 
     func test_togglePanel_withComposition_entersCharPick() {

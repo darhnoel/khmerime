@@ -6,11 +6,7 @@ import com.khmerime.input.KhmerRenderState
 import com.khmerime.input.KeyboardAppearance
 import com.khmerime.layout.KeyboardPresentationSpec
 import com.khmerime.layout.IdleTool
-import com.khmerime.layout.IdleToolIcon
-import com.khmerime.layout.IdleToolSpec
 import android.content.Context
-import android.content.res.ColorStateList
-import android.graphics.drawable.GradientDrawable
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -20,7 +16,6 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -46,13 +41,13 @@ class PreeditStripView @JvmOverloads constructor(
         setVisible = { view, visible -> view.visibility = if (visible) View.VISIBLE else View.GONE },
     )
 
-    // The idle tools: one centered pill (the key fill and rim) holding an icon segment per tool,
-    // thin dividers between. Shown instead of the composition rows while the Khmer keyboard is idle.
-    private val toolPill = LinearLayout(context)
-    private val toolButtons = mutableListOf<ImageView>()
-    private val toolDividers = mutableListOf<View>()
-    private var toolAppearance: KeyboardAppearance? = null
-    private var onToolTap: (IdleTool) -> Unit = {}
+    // The idle tools pill, shown instead of the composition rows while the Khmer keyboard is idle.
+    private val toolPill = IdleToolPillView(context).apply { visibility = GONE }
+
+    // Long-press on the pill's globe: the system keyboard picker.
+    var onGlobeLongPress: (() -> Unit)?
+        get() = toolPill.onGlobeLongPress
+        set(value) { toolPill.onGlobeLongPress = value }
 
     var onSegmentFocused: ((Int) -> Unit)? = null
 
@@ -77,12 +72,9 @@ class PreeditStripView @JvmOverloads constructor(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT,
         ).also { it.bottomMargin = 4.dp })
-        toolPill.orientation = HORIZONTAL
-        toolPill.gravity = Gravity.CENTER_VERTICAL
-        toolPill.visibility = GONE
         addView(toolPill, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
-            TOOL_HEIGHT.dp,
+            IdleToolPillView.TOOL_HEIGHT.dp,
         ).also {
             it.gravity = Gravity.CENTER_HORIZONTAL
             it.topMargin = TOOL_TOP_MARGIN.dp
@@ -141,91 +133,20 @@ class PreeditStripView @JvmOverloads constructor(
         return spanned
     }
 
-    // Row 1 while idle: the tools as one pill. `appearance` picks the ◐ tool's icon. Each segment
-    // is its own touch target with the keyboard's tap haptic and press tint; `onTap` gets the tool.
-    // The next-word row calls this on every update, so a pill that is already built keeps its
-    // views (a finger down on a tool keeps its touch and press animation) and only follows the
-    // new appearance and tap handler.
+    // Row 1 while idle: the tools as one pill (IdleToolPillView). `appearance` picks the ◐ tool's
+    // icon; `onTap` gets the tool. The next-word row calls this on every update; the pill keeps its
+    // views, so a finger down on a tool keeps its touch.
     fun showIdleTools(appearance: KeyboardAppearance, onTap: (IdleTool) -> Unit) {
         setPencilVisible(false)
         romanRow.visibility = GONE
         khmerRowPool.sync(0)
         khmerRow.visibility = GONE
-        toolPill.visibility = VISIBLE
-        onToolTap = onTap
-        if (toolButtons.size == IdleToolSpec.tools.size) {
-            if (appearance != toolAppearance) {
-                IdleToolSpec.tools.forEachIndexed { index, tool ->
-                    if (tool == IdleTool.Appearance) {
-                        toolButtons[index].setImageResource(drawableFor(IdleToolSpec.icon(tool, appearance)))
-                    }
-                }
-                toolAppearance = appearance
-            }
-            return
-        }
-        toolPill.removeAllViews()
-        toolButtons.clear()
-        toolDividers.clear()
-        toolAppearance = appearance
-        IdleToolSpec.tools.forEachIndexed { index, tool ->
-            if (index > 0) {
-                val divider = View(context)
-                toolDividers.add(divider)
-                toolPill.addView(divider, LinearLayout.LayoutParams(1.dp.coerceAtLeast(1), DIVIDER_HEIGHT.dp))
-            }
-            val button = ImageView(context).apply {
-                scaleType = ImageView.ScaleType.CENTER
-                setImageResource(drawableFor(IdleToolSpec.icon(tool, appearance)))
-                contentDescription = context.getString(IdleToolSpec.label(tool))
-                isClickable = true
-                setOnClickListener { onToolTap(tool) }
-                setOnTouchListener(::tapFeedback)
-            }
-            toolButtons.add(button)
-            toolPill.addView(button, LinearLayout.LayoutParams(TOOL_WIDTH.dp, TOOL_HEIGHT.dp))
-        }
-        styleToolPill()
-    }
-
-    private fun drawableFor(icon: IdleToolIcon): Int = when (icon) {
-        IdleToolIcon.HalfCircle -> R.drawable.ic_tool_half_circle
-        IdleToolIcon.Sun -> R.drawable.ic_tool_sun
-        IdleToolIcon.Moon -> R.drawable.ic_tool_moon
-        IdleToolIcon.Gear -> R.drawable.ic_tool_gear
-        IdleToolIcon.Pencil -> R.drawable.ic_tool_pencil
-    }
-
-    // The pill's fill, rim, icon tint and dividers, in the theme the view was last told about.
-    private fun styleToolPill() {
-        toolPill.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = TOOL_HEIGHT.dp / 2f
-            setColor(GlassColorSpec.backgroundColor(isDark))
-            setStroke(1.dp.coerceAtLeast(1), GlassColorSpec.borderColor(isDark))
-        }
-        val tint = ColorStateList.valueOf(GlassColorSpec.keyTextColor(isDark))
-        toolButtons.forEach { it.imageTintList = tint }
-        toolDividers.forEach { it.setBackgroundColor(GlassColorSpec.borderColor(isDark)) }
+        toolPill.show(appearance, onTap)
     }
 
     private fun hideToolPill() {
-        toolPill.visibility = GONE
+        toolPill.hide()
         khmerRow.visibility = VISIBLE
-    }
-
-    // Tap feedback for a tool segment: the keyboard tap haptic and a press tint.
-    private fun tapFeedback(view: View, event: MotionEvent): Boolean {
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                view.animate().alpha(0.65f).setDuration(80).start()
-            }
-            MotionEvent.ACTION_UP,
-            MotionEvent.ACTION_CANCEL ->
-                view.animate().alpha(1f).setDuration(220).start()
-        }
-        return false
     }
 
     private fun showCompositionLayout() {
@@ -386,7 +307,6 @@ class PreeditStripView @JvmOverloads constructor(
             val role = label.getTag(R.id.preedit_text_role) as? TextRole ?: continue
             (label as TextView).setTextColor(colorFor(role))
         }
-        styleToolPill()
     }
 
     private val Int.dp: Int
@@ -395,11 +315,7 @@ class PreeditStripView @JvmOverloads constructor(
     private companion object {
         const val PERSONAL_MARKER = "★ "
         const val CARET = "|"
-        // One tool segment is 56 x 48 dp, so each stays a full touch target; the pill is three of
-        // them in the 60 dp strip.
-        const val TOOL_WIDTH = 56
-        const val TOOL_HEIGHT = 48
+        // The pill (48 dp tall) sits 6 dp down in the 60 dp strip.
         const val TOOL_TOP_MARGIN = 6
-        const val DIVIDER_HEIGHT = 22
     }
 }
