@@ -20,6 +20,7 @@ struct KeyboardViewHierarchyBuilder {
     func build(
         candidateSelection: ((Int) -> Void)? = nil,
         phraseSelection: ((Int) -> Void)? = nil,
+        phraseCommit: ((Int) -> Void)? = nil,
         idleRowLongPress: (() -> Void)? = nil
     ) -> KeyboardViewHierarchy {
         let stripView = StripView()
@@ -29,6 +30,7 @@ struct KeyboardViewHierarchyBuilder {
         // candidate row (CharPick). Wheel tap → phraseSelection; CharPick tap → candidateSelection.
         let candidateRowView = CandidateSurfaceView()
         candidateRowView.onPhraseSelected = phraseSelection
+        candidateRowView.onPhraseCommitted = phraseCommit
         candidateRowView.onCandidateSelected = candidateSelection
         // A long-press on the idle next-word row away from a learned word toggles Suggest Character.
         candidateRowView.onIdleRowLongPressed = idleRowLongPress

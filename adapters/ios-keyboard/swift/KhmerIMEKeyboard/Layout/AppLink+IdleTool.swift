@@ -7,7 +7,7 @@ extension AppLink {
         switch tool {
         case .settings: self = .settings
         case .savedWords: self = .savedWords
-        case .appearance: return nil
+        case .appearance, .globe: return nil
         }
     }
 }

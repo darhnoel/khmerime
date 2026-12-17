@@ -93,6 +93,25 @@ final class KeyboardRootViewTests: XCTestCase {
         XCTAssertEqual(tools, [.settings])
     }
 
+    // English between words: the tool pill (globe first) fills the one English row; a typed
+    // word's suggestions replace it.
+    func test_showEnglishIdle_putsThePillInTheEnglishRow_andSuggestionsReplaceIt() {
+        let fixture = makeRootView()
+        var tools: [IdleTool] = []
+
+        fixture.rootView.showEnglishIdle(appearance: .light, onTool: { tools.append($0) })
+
+        let pill = fixture.rootView.englishToolPill
+        XCTAssertFalse(pill.isHidden)
+        XCTAssertEqual(pill.buttons.first?.tag, globeKeyViewTag, "the globe leads the pill")
+        XCTAssertEqual(fixture.candidateRowView.clearCount, 1, "the row's words make way for the pill")
+        pill.buttons.first { $0.tool == .settings }?.sendActions(for: .touchUpInside)
+        XCTAssertEqual(tools, [.settings])
+
+        fixture.rootView.showEnglishSuggestions(["hello"]) { _ in }
+        XCTAssertTrue(pill.isHidden)
+    }
+
     // The next words move to row 2; a tap accepts the word.
     func test_showIdleChrome_words_putsTheWordsInRow2() {
         let fixture = makeRootView()

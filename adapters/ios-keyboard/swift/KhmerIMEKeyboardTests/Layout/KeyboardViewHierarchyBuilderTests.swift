@@ -136,7 +136,8 @@ private final class ActionTarget: NSObject {
         toggleEnglish: #selector(toggleEnglishTapped),
         numeric: #selector(numericTapped),
         symbols: #selector(symbolsTapped),
-        abc: #selector(abcTapped)
+        abc: #selector(abcTapped),
+        emoji: #selector(emojiTapped)
     )
 
     @objc func letterTapped(_ sender: UIButton) {}
@@ -150,4 +151,5 @@ private final class ActionTarget: NSObject {
     @objc func numericTapped() {}
     @objc func symbolsTapped() {}
     @objc func abcTapped() {}
+    @objc func emojiTapped() {}
 }

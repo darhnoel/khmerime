@@ -19,6 +19,7 @@ class KhmerInputChromeTest {
             KhmerInputChrome.presentation(KeyboardState.SuggestCharacter, "", empty),
             KhmerInputChrome.presentation(KeyboardState.SuggestCharacter, "", charPickResults),
             KhmerInputChrome.presentation(KeyboardState.English, "", empty),
+            KhmerInputChrome.presentation(KeyboardState.English, "", empty, typingEnglishWord = true),
         )
 
         assertEquals(
@@ -27,12 +28,13 @@ class KhmerInputChromeTest {
                 KhmerInputChromePresentation.Composition,
                 KhmerInputChromePresentation.CharPickQuickAccess,
                 KhmerInputChromePresentation.CharPickCandidates,
-                // English mode keeps one row for word suggestions, empty between words,
-                // so the keyboard height does not jump at every space.
+                // English keeps one row: the tool pill (with the globe) between words, the
+                // word suggestions while a word is typed, so the keyboard height does not jump.
+                KhmerInputChromePresentation.EnglishIdle,
                 KhmerInputChromePresentation.EnglishSuggestions,
             ),
             presentations,
         )
-        assertEquals(listOf(2, 2, 1, 1, 1), presentations.map { it.rowCount })
+        assertEquals(listOf(2, 2, 1, 1, 1, 1), presentations.map { it.rowCount })
     }
 }

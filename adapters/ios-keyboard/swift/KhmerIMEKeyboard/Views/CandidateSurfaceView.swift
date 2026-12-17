@@ -18,6 +18,11 @@ final class CandidateSurfaceView: UIView, KeyboardCandidateRowDisplaying {
         set { wheel.onPhraseSelected = newValue }
     }
 
+    var onPhraseCommitted: ((Int) -> Void)? {
+        get { wheel.onPhraseCommitted }
+        set { wheel.onPhraseCommitted = newValue }
+    }
+
     var onCandidateSelected: ((Int) -> Void)? {
         get { candidateRow.onCandidateSelected }
         set { candidateRow.onCandidateSelected = newValue }

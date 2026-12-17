@@ -20,6 +20,12 @@ enum KeyboardResourceTeardown {
         handler.onNextWordRow = nil
     }
 
+    // Drops the emoji flow's links to the controller.
+    static func releaseCallbacks(of flow: EmojiFlow) {
+        flow.onChange = nil
+        flow.currentDocument = { nil }
+    }
+
     static func releaseInteractions(in view: UIView) {
         releaseInteraction(on: view)
         view.subviews.forEach { releaseInteractions(in: $0) }
@@ -78,8 +84,22 @@ enum KeyboardResourceTeardown {
             candidateRow.onIdleRowLongPressed = nil
         }
 
+        if let panel = view as? EmojiPanelView {
+            panel.onEmoji = nil
+            panel.onABC = nil
+        }
+
+        if let searchBar = view as? EmojiSearchBarView {
+            searchBar.onTap = nil
+        }
+
+        if let searchField = view as? EmojiSearchFieldView {
+            searchField.onBack = nil
+        }
+
         if let wheel = view as? PhraseWheelView {
             wheel.onPhraseSelected = nil
+            wheel.onPhraseCommitted = nil
             wheel.onSavedWordLongPress = nil
         }
     }

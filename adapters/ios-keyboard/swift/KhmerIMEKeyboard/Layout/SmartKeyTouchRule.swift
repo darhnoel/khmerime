@@ -4,6 +4,9 @@ import UIKit
 enum SmartKeyTags {
     static let letter = 996
     static let shiftSlot = 997
+    // ☺. Here (not only on KeyboardLayerFactory) because the app compiles KeyAreaView without
+    // the layer factory.
+    static let emoji = 994
 }
 
 // Where a touch on the ✦ key goes.

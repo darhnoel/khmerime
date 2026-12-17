@@ -8,6 +8,7 @@ import com.khmerime.input.ShiftState
 import com.khmerime.layout.KeyboardKey
 import com.khmerime.layout.KeyboardKeyAction
 import com.khmerime.layout.KeyboardLayer
+import com.khmerime.layout.KeyboardLayerSpec
 import com.khmerime.layout.KeyboardPresentationSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -185,6 +186,40 @@ class KeyboardPresentationSpecTest {
             "En key must be inactive when state is Qwerty",
             KeyboardPresentationSpec.isKeyActive(key, KeyboardState.Qwerty),
         )
+    }
+
+    // While a word is typed En rests (dimmed) and cannot fire, like ✦; every other key works.
+    @Test
+    fun englishToggleRestsWhileComposing() {
+        val en = KeyboardKey("En", KeyboardKeyAction.ToggleEnglish)
+        assertTrue(KeyboardPresentationSpec.isKeyResting(en, composing = true))
+        assertFalse(KeyboardPresentationSpec.isKeyResting(en, composing = false))
+    }
+
+    // 123 rests too, so a slip from Z or C cannot switch the layer mid-word.
+    @Test
+    fun numberKeyRestsWhileComposing() {
+        val numbers = KeyboardKey("123", KeyboardKeyAction.SwitchToNumeric)
+        assertTrue(KeyboardPresentationSpec.isKeyResting(numbers, composing = true))
+        assertFalse(KeyboardPresentationSpec.isKeyResting(numbers, composing = false))
+    }
+
+    // ☺ sits next to 123, so it rests while a word is typed too.
+    @Test
+    fun emojiKeyRestsWhileComposing() {
+        val emoji = KeyboardKey("Emoji", KeyboardKeyAction.Emoji)
+        assertTrue(KeyboardPresentationSpec.isKeyResting(emoji, composing = true))
+        assertFalse(KeyboardPresentationSpec.isKeyResting(emoji, composing = false))
+    }
+
+    @Test
+    fun otherKeysNeverRestWhileComposing() {
+        val resting = setOf(KeyboardKeyAction.ToggleEnglish, KeyboardKeyAction.SwitchToNumeric, KeyboardKeyAction.Emoji)
+        for (layer in KeyboardLayer.values()) {
+            KeyboardLayerSpec.rows(layer, null).flatten()
+                .filter { it.action !in resting }
+                .forEach { assertFalse(it.label, KeyboardPresentationSpec.isKeyResting(it, composing = true)) }
+        }
     }
 
     @Test

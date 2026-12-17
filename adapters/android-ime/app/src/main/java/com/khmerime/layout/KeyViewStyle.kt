@@ -3,7 +3,9 @@ package com.khmerime.layout
 object KeyViewStyle {
     fun weightFor(key: KeyboardKey): Float = when (key.action) {
         KeyboardKeyAction.Space -> 4f
-        KeyboardKeyAction.Return -> 1.4f
+        // Return matches the other bottom-row side keys, so the space bar sits in the middle.
+        KeyboardKeyAction.Return,
+        KeyboardKeyAction.Emoji,
         KeyboardKeyAction.TogglePanel,
         KeyboardKeyAction.Shift,
         KeyboardKeyAction.ToggleEnglish,

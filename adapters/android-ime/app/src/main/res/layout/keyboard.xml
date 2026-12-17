@@ -17,6 +17,28 @@
         android:visibility="invisible"
         android:background="@android:color/transparent" />
 
+    <!-- Emoji search: replaces row 1 while the letter keys type the query (‹ + the field) -->
+    <LinearLayout
+        android:id="@+id/emoji_search_top"
+        android:orientation="horizontal"
+        android:layout_width="match_parent"
+        android:layout_height="60dp"
+        android:paddingEnd="8dp"
+        android:gravity="center_vertical"
+        android:visibility="gone">
+
+        <com.khmerime.views.ChevronBackView
+            android:id="@+id/emoji_search_back"
+            android:layout_width="44dp"
+            android:layout_height="match_parent" />
+
+        <com.khmerime.views.EmojiSearchFieldView
+            android:id="@+id/emoji_search_query"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1" />
+    </LinearLayout>
+
     <!-- Spell mode strip: replaces the preedit strip while spelling a personal word -->
     <com.khmerime.views.SpellStripView
         android:id="@+id/spell_strip"
@@ -24,7 +46,12 @@
         android:layout_height="60dp"
         android:visibility="gone" />
 
-    <!-- Row 2: suggestion chips while typing, next words when idle -->
+    <!-- Row 2: suggestion chips while typing, next words when idle. In English mode the tool
+         pill sits over it between words. -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
     <HorizontalScrollView
         android:id="@+id/candidate_scroll"
         android:layout_width="match_parent"
@@ -41,6 +68,24 @@
             android:layout_height="match_parent"
             android:gravity="center_horizontal" />
     </HorizontalScrollView>
+
+    <!-- Emoji panel: row 2 is the search bar; a tap opens the search -->
+    <com.khmerime.views.EmojiSearchFieldView
+        android:id="@+id/emoji_search_bar"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:visibility="gone" />
+
+    <com.khmerime.views.IdleToolPillView
+        android:id="@+id/english_tool_pill"
+        android:layout_width="wrap_content"
+        android:layout_height="48dp"
+        android:layout_gravity="center"
+        android:visibility="gone" />
+
+    </FrameLayout>
 
     <LinearLayout
         android:id="@+id/keyboard_layer"

@@ -30,6 +30,13 @@ class SuggestionStyleTest {
         assertEquals(20f, SuggestionStyle.Phrase.textSizeSp, 0f)
     }
 
+    // Emoji search results read close to the emoji grid's 28sp, not at word size.
+    @Test
+    fun emojiResultsAreNearTheGridSize() {
+        assertEquals(26f, SuggestionStyle.Emoji.textSizeSp, 0f)
+        assertTrue(!SuggestionStyle.Emoji.bold)
+    }
+
     @Test
     fun onlySelectedIsBold() {
         assertTrue(SuggestionStyle.Selected.bold)

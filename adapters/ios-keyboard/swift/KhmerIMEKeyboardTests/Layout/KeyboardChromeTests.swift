@@ -47,20 +47,22 @@ final class KeyboardChromeTests: XCTestCase {
             KeyboardChrome.presentation(isEnglish: false, keyboardState: .charPick, romanHint: "", state: empty),
             KeyboardChrome.presentation(isEnglish: false, keyboardState: .charPick, romanHint: "", state: charPickResults),
             KeyboardChrome.presentation(isEnglish: true, keyboardState: .qwerty, romanHint: "", state: empty),
+            KeyboardChrome.presentation(isEnglish: true, typingEnglishWord: true, keyboardState: .qwerty,
+                                        romanHint: "", state: empty),
         ]
 
         XCTAssertEqual(
             presentations,
             [.quickAccess, .quickAccess, .quickAccess, .composition,
-             .charPickQuickAccess, .charPickCandidates, .englishSuggestions]
+             .charPickQuickAccess, .charPickCandidates, .englishIdle, .englishSuggestions]
         )
-        // English keeps one row for word suggestions, empty between words, so the
-        // keyboard height does not jump at every space (Android parity).
-        XCTAssertEqual(presentations.map(\.rowCount), [2, 2, 2, 2, 1, 1, 1])
+        // English keeps one row: the tool pill (with the globe) between words, the word
+        // suggestions while a word is typed, so the keyboard height does not jump.
+        XCTAssertEqual(presentations.map(\.rowCount), [2, 2, 2, 2, 1, 1, 1, 1])
         XCTAssertEqual(
             presentations.map(\.rows),
             [.stripAndCandidate, .stripAndCandidate, .stripAndCandidate, .stripAndCandidate,
-             .candidateOnly, .candidateOnly, .candidateOnly]
+             .candidateOnly, .candidateOnly, .candidateOnly, .candidateOnly]
         )
         XCTAssertEqual(
             KeyboardChrome.presentation(
@@ -80,6 +82,36 @@ final class KeyboardChromeTests: XCTestCase {
         )
         XCTAssertEqual(presentation, .spell)
         XCTAssertEqual(presentation.rows, .stripAndCandidate)
+    }
+
+    // The emoji panel keeps both rows: the tool pill and the search bar. Search keeps them too:
+    // the search field and the results. A word typed into the search rests ✦, 123, EN and ☺.
+    func test_emojiModesKeepBothRows() {
+        let empty = makeState(candidates: [])
+        let panel = KeyboardChrome.presentation(
+            isEnglish: false, keyboardState: .qwerty, romanHint: "", state: empty, emoji: .panel
+        )
+        XCTAssertEqual(panel, .emojiPanel)
+        XCTAssertEqual(panel.rows, .stripAndCandidate)
+
+        let idleSearch = KeyboardChrome.presentation(
+            isEnglish: false, keyboardState: .qwerty, romanHint: "", state: empty, emoji: .search
+        )
+        XCTAssertEqual(idleSearch, .emojiSearch(composing: false))
+        XCTAssertEqual(idleSearch.rows, .stripAndCandidate)
+        XCTAssertFalse(SmartKeyTouchRule.rests(idleSearch))
+
+        let typing = KeyboardChrome.presentation(
+            isEnglish: false, keyboardState: .qwerty, romanHint: "srolanh", state: empty, emoji: .search
+        )
+        XCTAssertEqual(typing, .emojiSearch(composing: true))
+        XCTAssertTrue(SmartKeyTouchRule.rests(typing))
+
+        XCTAssertEqual(
+            KeyboardChrome.presentation(isEnglish: true, keyboardState: .qwerty, romanHint: "", state: empty, emoji: .panel),
+            .emojiPanel,
+            "English mode opens the same panel"
+        )
     }
 
     private func makeState(

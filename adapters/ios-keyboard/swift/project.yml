@@ -120,6 +120,13 @@ targets:
           - "**/.gitkeep"
       # Shared with the app: the keyboard's ⚙ and ✎ build their khmerime:// links from it.
       - path: KhmerIME/AppLink.swift
+      # The emoji panel's data, read on the first ☺ tap, and its licence (Unicode License V3).
+      - path: ../../../data/emoji/emoji-km.tsv
+        group: EmojiData
+        buildPhase: resources
+      - path: ../../../data/emoji/LICENSE-UNICODE.txt
+        group: EmojiData
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.khmerime.KhmerIME.Keyboard
@@ -156,6 +163,16 @@ targets:
       - path: KhmerIMEKeyboard/Input/ForgetFlow.swift
       - path: KhmerIMEKeyboard/Input/SpellCopy.swift
       - path: KhmerIMEKeyboard/Input/TextProxy.swift
+      - path: KhmerIMEKeyboard/Emoji/EmojiCatalog.swift
+      - path: KhmerIMEKeyboard/Emoji/EmojiSupport.swift
+      - path: KhmerIMEKeyboard/Emoji/EmojiRecents.swift
+      - path: KhmerIMEKeyboard/Emoji/EmojiSearchBuffer.swift
+      - path: KhmerIMEKeyboard/Emoji/RoutingTextProxy.swift
+      - path: KhmerIMEKeyboard/Emoji/EmojiFlow.swift
+      # The real emoji data, for the search cases.
+      - path: ../../../data/emoji/emoji-km.tsv
+        group: EmojiData
+        buildPhase: resources
       - path: KhmerIMEKeyboard/Controller/KeyboardResourceTeardown.swift
       - path: KhmerIMEKeyboard/Controller/KeyboardViewController.swift
       - path: KhmerIMEKeyboard/Input/AiModelArming.swift
@@ -174,6 +191,7 @@ targets:
       - path: KhmerIMEKeyboard/Layout/SwitchKeyVisibility.swift
       - path: KhmerIMEKeyboard/Layout/KeyboardLayoutMetrics.swift
       - path: KhmerIMEKeyboard/Layout/KeyboardViewHierarchyBuilder.swift
+      - path: KhmerIMEKeyboard/Layout/EmojiPanelLayout.swift
       - path: KhmerIMEKeyboard/Layout/QwertyCharacterGridLayout.swift
       - path: KhmerIMEKeyboard/Layout/SpellKeyRowSpec.swift
       - path: KhmerIMEKeyboard/Layout/SuggestionRowSpec.swift
@@ -199,6 +217,8 @@ targets:
       - path: KhmerIMEKeyboard/Views/StripView.swift
       - path: KhmerIMEKeyboard/Views/SpellStripView.swift
       - path: KhmerIMEKeyboard/Views/SpellKeyAreaView.swift
+      - path: KhmerIMEKeyboard/Views/EmojiPanelView.swift
+      - path: KhmerIMEKeyboard/Views/EmojiSearchViews.swift
       - path: KhmerIMEKeyboard/Generated/khmerime_ios_keyboard.swift
       - path: KhmerIMEKeyboard/Generated/khmerime_ios_spell.swift
       # The app has no test target; its saved-words filter is tested here.

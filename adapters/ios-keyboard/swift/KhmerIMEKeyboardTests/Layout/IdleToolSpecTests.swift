@@ -8,8 +8,9 @@ import UIKit
 
 final class IdleToolSpecTests: XCTestCase {
 
-    func test_tools_areAppearanceSettingsSavedWords_inThatOrder() {
-        XCTAssertEqual(IdleToolSpec.tools, [.appearance, .settings, .savedWords])
+    // The globe leads the pill: the keyboard switch lives here, not in the key rows.
+    func test_tools_areGlobeAppearanceSettingsSavedWords_inThatOrder() {
+        XCTAssertEqual(IdleToolSpec.tools, [.globe, .appearance, .settings, .savedWords])
         XCTAssertEqual(IdleTool.allCases, IdleToolSpec.tools)
     }
 
@@ -23,6 +24,7 @@ final class IdleToolSpecTests: XCTestCase {
         for appearance in [KeyboardAppearance.system, .light, .dark] {
             XCTAssertEqual(IdleToolSpec.symbolName(.settings, appearance: appearance), "gearshape")
             XCTAssertEqual(IdleToolSpec.symbolName(.savedWords, appearance: appearance), "pencil")
+            XCTAssertEqual(IdleToolSpec.symbolName(.globe, appearance: appearance), "globe")
         }
     }
 
@@ -37,6 +39,7 @@ final class IdleToolSpecTests: XCTestCase {
 
     // The strings the app already ships.
     func test_accessibilityLabels_areTheShippedKhmerStrings() {
-        XCTAssertEqual(IdleToolSpec.tools.map(IdleToolSpec.accessibilityLabel), ["រូបរាង", "ការកំណត់", "ពាក្យរក្សាទុក"])
+        XCTAssertEqual(IdleToolSpec.tools.map(IdleToolSpec.accessibilityLabel),
+                       ["Next Keyboard", "រូបរាង", "ការកំណត់", "ពាក្យរក្សាទុក"])
     }
 }

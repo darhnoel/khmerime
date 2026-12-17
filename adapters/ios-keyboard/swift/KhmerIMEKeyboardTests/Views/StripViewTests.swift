@@ -92,17 +92,21 @@ final class StripViewTests: XCTestCase {
         XCTAssertEqual(pill.frame.midX, strip.bounds.midX, accuracy: 0.5)
         XCTAssertEqual(pill.layer.cornerRadius, pill.bounds.height / 2, accuracy: 0.5,
             "the pill's radius is half its height")
-        XCTAssertEqual(strip.idleToolButtons.count, 3)
-        XCTAssertEqual(strip.idleToolDividers.count, 2)
+        XCTAssertEqual(strip.idleToolButtons.count, 4)
+        XCTAssertEqual(strip.idleToolDividers.count, 3)
         for button in strip.idleToolButtons {
             XCTAssertTrue(button.isDescendant(of: pill))
             XCTAssertGreaterThanOrEqual(button.bounds.width, 44)
             XCTAssertGreaterThanOrEqual(button.bounds.height, 44)
         }
-        XCTAssertEqual(strip.idleToolButtons.map(\.accessibilityLabel), ["រូបរាង", "ការកំណត់", "ពាក្យរក្សាទុក"])
-        XCTAssertEqual(strip.idleToolSymbolNames, ["circle.lefthalf.filled", "gearshape", "pencil"])
+        XCTAssertEqual(strip.idleToolButtons.map(\.accessibilityLabel),
+                       ["Next Keyboard", "រូបរាង", "ការកំណត់", "ពាក្យរក្សាទុក"])
+        XCTAssertEqual(strip.idleToolSymbolNames, ["globe", "circle.lefthalf.filled", "gearshape", "pencil"])
+        // The globe segment carries the globe tag, so the controller wires it to UIKit's
+        // next-keyboard handling like the old globe key.
+        XCTAssertEqual(strip.idleToolButtons.first?.tag, globeKeyViewTag)
         let frames = strip.idleToolButtons.map { $0.convert($0.bounds, to: strip) }
-        XCTAssertTrue(frames[0].maxX <= frames[1].minX && frames[1].maxX <= frames[2].minX,
+        XCTAssertTrue(zip(frames, frames.dropFirst()).allSatisfy { $0.maxX <= $1.minX },
             "segments sit side by side without overlapping")
         XCTAssertTrue(strip.idleToolButtons.allSatisfy { strip.bounds.contains($0.convert($0.bounds, to: strip)) })
     }
@@ -114,8 +118,9 @@ final class StripViewTests: XCTestCase {
 
         strip.idleToolButtons.forEach { $0.sendActions(for: .touchUpInside) }
 
-        XCTAssertEqual(tapped, [.appearance, .settings, .savedWords])
-        XCTAssertEqual(strip.idleToolSymbolNames.first, "sun.max")
+        // The globe's tap reaches the callback too; the controller ignores it (UIKit switches).
+        XCTAssertEqual(tapped, [.globe, .appearance, .settings, .savedWords])
+        XCTAssertEqual(strip.idleToolSymbolNames[1], "sun.max")
     }
 
     // Rebuilding the pill on every next-word update drops a touch that is mid-press (seen on
@@ -139,8 +144,8 @@ final class StripViewTests: XCTestCase {
         XCTAssertEqual(strip.idleToolDividers.map(ObjectIdentifier.init), dividers.map(ObjectIdentifier.init))
         XCTAssertEqual(pill.subviews.count, subviewCount)
         XCTAssertTrue(buttons.allSatisfy { $0.superview != nil && $0.isDescendant(of: pill) })
-        XCTAssertEqual(strip.idleToolSymbolNames, ["moon", "gearshape", "pencil"])
-        buttons[1].sendActions(for: .touchUpInside)
+        XCTAssertEqual(strip.idleToolSymbolNames, ["globe", "moon", "gearshape", "pencil"])
+        buttons[2].sendActions(for: .touchUpInside)
         XCTAssertEqual(first, [])
         XCTAssertEqual(second, [.settings])
     }
@@ -148,10 +153,10 @@ final class StripViewTests: XCTestCase {
     func test_showIdleTools_marksTheActiveTool() {
         let strip = makeToolStrip()
         strip.showIdleTools(appearance: .system, active: .settings) { _ in }
-        XCTAssertEqual(strip.idleToolButtons.map(\.isSelected), [false, true, false])
+        XCTAssertEqual(strip.idleToolButtons.map(\.isSelected), [false, false, true, false])
 
         strip.showIdleTools(appearance: .system, active: nil) { _ in }
-        XCTAssertEqual(strip.idleToolButtons.map(\.isSelected), [false, false, false])
+        XCTAssertEqual(strip.idleToolButtons.map(\.isSelected), [false, false, false, false])
     }
 
     func test_compositionAndClear_hideThePill() {

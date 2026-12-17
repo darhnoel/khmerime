@@ -73,7 +73,7 @@ final class PhraseWheelViewTests: XCTestCase {
     }
 
     // A long-press on a ★ card reports the saved word: the phrase's roman (its segments' roman
-    // joined) and its Khmer. Other cards open no card.
+    // joined) and its Khmer. Other cards open no Forget card.
     func test_longPress_onAStarredCard_reportsTheSavedWord() {
         let wheel = PhraseWheelView()
         wheel.frame = CGRect(x: 0, y: 0, width: 300, height: 44)
@@ -96,17 +96,47 @@ final class PhraseWheelViewTests: XCTestCase {
 
         let labels = visibleLabels(in: wheel)
         wheel.handleLongPress(at: CGPoint(x: labels[1].frame.midX, y: labels[1].frame.midY), in: labels[1].superview!)
-        XCTAssertTrue(reported.isEmpty)
+        XCTAssertTrue(reported.isEmpty, "a plain card opens no Forget card")
 
         wheel.handleLongPress(at: CGPoint(x: labels[0].frame.midX, y: labels[0].frame.midY), in: labels[0].superview!)
         XCTAssertEqual(reported.map(\.0), [PersonalWord(roman: "meyli", khmer: "ម៉ីលិ")])
         XCTAssertEqual(reported.first?.1, labels[0].convert(labels[0].bounds, to: wheel))
 
-        // The long-press begins only on the ★ card, so a slow press on a plain card stays a tap.
-        XCTAssertTrue(wheel.savedWordLongPressBegins(
-            at: CGPoint(x: labels[0].frame.midX, y: labels[0].frame.midY), in: labels[0].superview!))
-        XCTAssertFalse(wheel.savedWordLongPressBegins(
-            at: CGPoint(x: labels[1].frame.midX, y: labels[1].frame.midY), in: labels[1].superview!))
+    }
+
+    // Holding a plain card puts that phrase in at once: it reports the card's Phrase Candidate
+    // index (the tap selects it, the hold commits it). A ★ card keeps its Forget card.
+    func test_longPress_onAPlainCard_commitsThatPhrase() {
+        let wheel = PhraseWheelView()
+        wheel.frame = CGRect(x: 0, y: 0, width: 300, height: 44)
+        wheel.render(IosRenderState(
+            candidates: [], selectedIndex: nil, preedit: "meyli", segments: [],
+            focusedSegmentIndex: nil, commitText: nil, segmentEditActive: false, segmentEditIndex: nil,
+            phraseCandidates: [
+                IosPhraseCandidate(text: "មីលី", segments: [], fromModel: false, lexiconVerified: true),
+                IosPhraseCandidate(text: "ម៉ីលិ", segments: [], fromModel: false, lexiconVerified: true, personal: true),
+                IosPhraseCandidate(text: "មេលី", segments: [], fromModel: false, lexiconVerified: true),
+            ],
+            selectedPhraseIndex: 0
+        ))
+        wheel.layoutIfNeeded()
+        var committed: [Int] = []
+        var forgotten: [PersonalWord] = []
+        wheel.onPhraseCommitted = { committed.append($0) }
+        wheel.onSavedWordLongPress = { word, _ in forgotten.append(word) }
+
+        let labels = visibleLabels(in: wheel)
+        let plain = CGPoint(x: labels[1].frame.midX, y: labels[1].frame.midY)
+        let starred = CGPoint(x: labels[0].frame.midX, y: labels[0].frame.midY)
+
+        XCTAssertTrue(wheel.longPressBegins(at: plain, in: labels[1].superview!), "a hold on any card begins")
+        wheel.handleLongPress(at: plain, in: labels[1].superview!)
+        XCTAssertEqual(committed, [2], "the hold commits that card's phrase (index 2: មេលី)")
+        XCTAssertTrue(forgotten.isEmpty)
+
+        wheel.handleLongPress(at: starred, in: labels[0].superview!)
+        XCTAssertEqual(committed, [2], "a ★ card does not commit")
+        XCTAssertEqual(forgotten.map(\.khmer), ["ម៉ីលិ"], "a ★ card keeps its Forget card")
     }
 
     // MARK: - Helpers

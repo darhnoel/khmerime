@@ -41,6 +41,9 @@ Refine the Phrase Wheel (both platforms):
   `selected_phrase_index`. It does not commit. Space/Enter commit the selected
   reading (the strip's preview). The center-snap "alarm-clock" selection from
   ADR-0014 is retired.
+- **Hold commits (2026-12-17).** Holding a card selects and commits that phrase in
+  one step, so the wanted reading goes in without a second tap on Space/Enter. A
+  ★ (saved word) card keeps its hold for the Forget card. iOS and Android.
 
 ## Consequences
 

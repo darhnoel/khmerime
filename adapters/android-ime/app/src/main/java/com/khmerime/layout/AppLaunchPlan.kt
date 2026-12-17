@@ -24,5 +24,5 @@ fun appLaunchPlan(action: IdleToolAction): AppLaunchPlan? = when (action) {
         Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK,
     )
     IdleToolAction.OpenSavedWords -> AppLaunchPlan.WithParentStack(SavedWordsActivity::class.java)
-    is IdleToolAction.SetAppearance -> null
+    is IdleToolAction.SetAppearance, IdleToolAction.NextKeyboard -> null
 }

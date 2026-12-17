@@ -143,6 +143,55 @@ final class KeyAreaViewTests: XCTestCase {
         XCTAssertFalse(smart.isResting)
     }
 
+    // While a word is typed EN rests (dimmed) and cannot fire, like ✦; it lights when the word ends.
+    func test_whileComposing_enKeyRestsAndCannotFire() {
+        let en = button(titled: "EN")
+        XCTAssertTrue(en.isEnabled)
+        area.setSmartKey(composing: true, state: .qwerty)
+        XCTAssertTrue(en.isResting)
+        XCTAssertFalse(en.isEnabled, "a disabled control never sends touchUpInside")
+        area.setSmartKey(composing: false, state: .qwerty)
+        XCTAssertFalse(en.isResting)
+        XCTAssertTrue(en.isEnabled)
+    }
+
+    func test_whileComposing_enKeyRestsOnTheNumberLayersToo() {
+        let factory = KeyboardLayerFactory(
+            metrics: KeyboardLayoutMetrics(device: .phone), isIPad: false, target: target,
+            globeKeyTag: 42, enKeyTag: 43, actions: Target.actions
+        )
+        for layer in [factory.buildNumericView(), factory.buildSymbolsView()] {
+            let en = layer.allDescendants(ofType: GlassKeyButton.self).first { $0.title(for: .normal) == "EN" }!
+            (layer as! KeyAreaView).setSmartKey(composing: true, state: .qwerty)
+            XCTAssertTrue(en.isResting)
+            XCTAssertFalse(en.isEnabled)
+        }
+    }
+
+    // While a word is typed 123 rests too, so a slip from Z or C cannot switch the layer mid-word.
+    func test_whileComposing_numberKeyRestsAndCannotFire() {
+        let numbers = button(titled: "123")
+        XCTAssertTrue(numbers.isEnabled)
+        area.setSmartKey(composing: true, state: .qwerty)
+        XCTAssertTrue(numbers.isResting)
+        XCTAssertFalse(numbers.isEnabled, "a disabled control never sends touchUpInside")
+        area.setSmartKey(composing: false, state: .qwerty)
+        XCTAssertFalse(numbers.isResting)
+        XCTAssertTrue(numbers.isEnabled)
+    }
+
+    // ☺ sits next to 123, so it rests while a word is typed too.
+    func test_whileComposing_emojiKeyRestsAndCannotFire() {
+        let emoji = layer.allDescendants(ofType: GlassKeyButton.self).first { $0.tag == KeyboardLayerFactory.emojiKeyTag }!
+        XCTAssertTrue(emoji.isEnabled)
+        area.setSmartKey(composing: true, state: .qwerty)
+        XCTAssertTrue(emoji.isResting)
+        XCTAssertFalse(emoji.isEnabled, "a disabled control never sends touchUpInside")
+        area.setSmartKey(composing: false, state: .qwerty)
+        XCTAssertFalse(emoji.isResting)
+        XCTAssertTrue(emoji.isEnabled)
+    }
+
     // UIControl decides touchUpInside with the key's own point(inside:), so a key
     // that receives a gap touch must also accept it, or 123 / space / ⏎ would drop it.
     func test_routedKey_acceptsTheTouchItself() {
@@ -161,7 +210,7 @@ private final class Target: NSObject {
         letter: #selector(tapped(_:)), literal: #selector(tapped(_:)), backspace: #selector(plain),
         space: #selector(plain), returnKey: #selector(plain), togglePanel: #selector(plain),
         shift: #selector(plain), toggleEnglish: #selector(plain), numeric: #selector(plain),
-        symbols: #selector(plain), abc: #selector(plain)
+        symbols: #selector(plain), abc: #selector(plain), emoji: #selector(plain)
     )
     @objc func tapped(_ sender: UIButton) {}
     @objc func plain() {}

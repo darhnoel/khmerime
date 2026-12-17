@@ -20,6 +20,8 @@ import os
 //   .symbols   #+= layer: []{}#%^*+=, currencies, 123/space/⏎.
 //   .charPick  CharPick mode: qwerty stays visible, ✦ highlighted, letter keys
 //              browse Khmer characters without inserting roman text.
+//
+// The emoji panel (☺) lays over these states; EmojiFlow owns its states (see EmojiFlow.swift).
 
 class KeyboardViewController: UIInputViewController {
 
@@ -61,6 +63,10 @@ class KeyboardViewController: UIInputViewController {
     private var forgetFlow: ForgetFlow?
     // The long-pressed word's frame in the root view, where the card goes.
     private var forgetAnchor = CGRect.zero
+    // The emoji panel's states, and the proxy that points the handler at the app or the emoji
+    // search; nil while the keyboard is torn down. Its views and data come on the first ☺ tap.
+    private var emoji: EmojiFlow?
+    var emojiMode: EmojiMode { emoji?.mode ?? .closed }
 
     // MARK: - Layout
 
@@ -94,7 +100,8 @@ class KeyboardViewController: UIInputViewController {
             toggleEnglish: #selector(toggleEnglishTapped),
             numeric: #selector(numericTapped),
             symbols: #selector(symbolsTapped),
-            abc: #selector(abcTapped)
+            abc: #selector(abcTapped),
+            emoji: #selector(emojiTapped)
         )
     }
 
@@ -153,6 +160,7 @@ class KeyboardViewController: UIInputViewController {
         super.viewWillDisappear(animated)
         logMemory("viewWillDisappear vc=\(debugID) active=\(Self.activeDebugControllerCount)")
         endForget()
+        emoji?.close()
         handler?.saveLearnedWords()
         handler?.focusOut()
     }
@@ -218,6 +226,7 @@ class KeyboardViewController: UIInputViewController {
     }
 
     override func textDidChange(_ textInput: UITextInput?) {
+        emoji?.textDidChange()
         handler?.textDidChange()
         forgetFlow?.textChanged()
     }
@@ -258,7 +267,9 @@ class KeyboardViewController: UIInputViewController {
         // The learned words the previous session had (a rebuild after the keyboard hid).
         learnedWords?.carry(into: session)
         logMemory("after KeyboardSession() vc=\(debugID) active=\(Self.activeDebugControllerCount)")
-        handler = KeyboardInputHandler(proxy: DocumentProxyWrapper(textDocumentProxy), session: session)
+        // One handler for the app's field and the emoji search: the router says which it edits.
+        let router = RoutingTextProxy(app: DocumentProxyWrapper(textDocumentProxy))
+        handler = KeyboardInputHandler(proxy: router, session: session)
         handler.personalWordsStore = personalWords
         handler.learnedWords = learnedWords
         handler.hasFullAccess = { [weak self] in self?.hasFullAccess ?? false }
@@ -266,6 +277,7 @@ class KeyboardViewController: UIInputViewController {
         logMemory("after layout vc=\(debugID) active=\(Self.activeDebugControllerCount)")
         wireHandlerCallbacks()
         wireForgetCard()
+        wireEmoji(router: router)
     }
 
     private func ensureKeyboardResources() {
@@ -279,6 +291,11 @@ class KeyboardViewController: UIInputViewController {
         guard handler != nil || rootView != nil else { return }
 
         if let handler { KeyboardResourceTeardown.releaseCallbacks(of: handler) }
+        if let emoji {
+            KeyboardResourceTeardown.releaseCallbacks(of: emoji)
+            emoji.close()
+        }
+        emoji = nil
         endForget()
         forgetFlow = nil
         forgetAnchor = .zero
@@ -358,9 +375,11 @@ class KeyboardViewController: UIInputViewController {
         // latestRenderState until it closes (onTransition redraws then).
         let presentation = KeyboardChrome.presentation(
             isEnglish: handler.isEnglishMode,
+            typingEnglishWord: handler.isTypingEnglishWord,
             keyboardState: keyboardState,
             romanHint: romanHint,
-            state: state
+            state: state,
+            emoji: emojiMode
         )
         setChromeRows(presentation.rows, animated: true)
         rootView?.setSmartKey(composing: SmartKeyTouchRule.rests(presentation), state: keyboardState)
@@ -386,6 +405,8 @@ class KeyboardViewController: UIInputViewController {
             )
         case .charPickQuickAccess:
             rootView?.showCharPickEmpty()
+        case .englishIdle:
+            rootView?.showEnglishIdle(appearance: appearance) { [weak self] tool in self?.idleToolTapped(tool) }
         case .englishSuggestions:
             rootView?.showEnglishSuggestions(englishSuggestions) { [weak self] word in
                 self?.endForget()
@@ -393,12 +414,76 @@ class KeyboardViewController: UIInputViewController {
             }
         case .composition, .charPickCandidates:
             rootView?.render(state, romanHint: romanHint, keyboardState: keyboardState, romanCursor: handler.romanCursor)
+        case .emojiPanel:
+            rootView?.showEmojiPanelChrome(appearance: appearance) { [weak self] tool in self?.idleToolTapped(tool) }
+        case .emojiSearch:
+            // Row 1: the word being typed in Khmer (its first spelling), then its roman in grey;
+            // row 2: the results only (never the phrase wheel), Khmer spellings then English.
+            guard let emoji else { return }
+            emoji.compositionChanged(romanHint: romanHint, spellings: EmojiFlow.spellings(of: state))
+            rootView?.showEmojiSearch(
+                query: emoji.display, results: emoji.results
+            ) { [weak self] picked in self?.emoji?.select(picked) }
         }
     }
 
+    // MARK: - Emoji panel
+
+    // ☺: opens the panel (from search, back to the panel).
+    @objc func emojiTapped() { endForget(); emoji?.emojiKeyTapped() }
+
+    private func wireEmoji(router: RoutingTextProxy) {
+        let flow = EmojiFlow(router: router)
+        flow.handler = handler
+        flow.currentDocument = { [weak self] in self?.documentIdentifier }
+        flow.onChange = { [weak self] in self?.emojiChanged() }
+        emoji = flow
+    }
+
+    // The app field's identity. Read through Objective-C: before the host connects (and in tests)
+    // the proxy has none, which the non-optional Swift UUID would trap on.
+    private var documentIdentifier: AnyHashable? {
+        let proxy = textDocumentProxy as AnyObject
+        let getter = NSSelectorFromString("documentIdentifier")
+        guard proxy.responds(to: getter) else { return nil }
+        return proxy.perform(getter)?.takeUnretainedValue() as? NSUUID
+    }
+
+    // Draws the flow: builds the views on the first open, shows the mode, refreshes the grid when
+    // its sections changed, and redraws the chrome rows.
+    private func emojiChanged() {
+        guard let emoji, let rootView else { return }
+        if emoji.mode != .closed { installEmojiViewsIfNeeded(in: rootView) }
+        rootView.setEmojiMode(emoji.mode)
+        if emoji.mode == .panel, let panel = rootView.emojiPanelView, panel.sections != emoji.sections {
+            panel.show(emoji.sections)
+        }
+        renderChrome(state: latestRenderState, romanHint: latestRomanHint)
+    }
+
+    private func installEmojiViewsIfNeeded(in rootView: KeyboardRootView) {
+        guard rootView.emojiPanelView == nil else { return }
+        let panel = EmojiPanelView(metrics: layoutMetrics, isIPad: isIPad)
+        panel.onEmoji = { [weak self] picked in
+            self?.endForget()
+            self?.emoji?.select(picked)
+        }
+        panel.onABC = { [weak self] in self?.emoji?.abcTapped() }
+        // Built after wireBackspaceButtons ran over the key layers.
+        wireBackspace(panel.backspaceKey)
+        let searchBar = EmojiSearchBarView()
+        searchBar.onTap = { [weak self] in self?.emoji?.searchTapped() }
+        let searchField = EmojiSearchFieldView()
+        searchField.onBack = { [weak self] in self?.emoji?.backTapped() }
+        rootView.installEmojiViews(panel: panel, searchBar: searchBar, searchField: searchField)
+    }
+
     // ◐ appearance, ⚙ settings and ✎ saved words in the idle pill. ⚙ and ✎ open the KhmerIME app.
+    // 🌐 is handled by UIKit: wireGlobeButtons sends its touches to handleInputModeList.
     func idleToolTapped(_ tool: IdleTool) {
         switch tool {
+        case .globe:
+            break
         case .appearance:
             // From the stored choice: Settings may have changed it since the keyboard last looked.
             let next = appearancePreference.appearance.next
@@ -585,6 +670,10 @@ class KeyboardViewController: UIInputViewController {
                 self?.endForget()
                 self?.handler?.selectPhrase(at: index)
             },
+            phraseCommit: { [weak self] index in
+                self?.endForget()
+                self?.handler?.commitPhrase(at: index)
+            },
             idleRowLongPress: { [weak self] in
                 self?.endForget()
                 self?.handler?.togglePanel()
@@ -646,17 +735,19 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func wireBackspaceButtons() {
-        rootView.allDescendants(ofType: BackspaceButton.self).forEach { btn in
-            btn.onTap = { [weak self] in
-                self?.endForget()
-                self?.handler?.backspaceTapped()
-            }
-            btn.onHoldFire = { [weak self] in
-                self?.endForget()
-                self?.handler?.backspaceHoldFired()
-            }
-            btn.onHoldEnd  = { [weak self] in self?.handler?.backspaceHoldEnded() }
+        rootView.allDescendants(ofType: BackspaceButton.self).forEach(wireBackspace)
+    }
+
+    private func wireBackspace(_ btn: BackspaceButton) {
+        btn.onTap = { [weak self] in
+            self?.endForget()
+            self?.handler?.backspaceTapped()
         }
+        btn.onHoldFire = { [weak self] in
+            self?.endForget()
+            self?.handler?.backspaceHoldFired()
+        }
+        btn.onHoldEnd  = { [weak self] in self?.handler?.backspaceHoldEnded() }
     }
 
     // Wire every globe key (one per layer) to UIKit's built-in next-keyboard
