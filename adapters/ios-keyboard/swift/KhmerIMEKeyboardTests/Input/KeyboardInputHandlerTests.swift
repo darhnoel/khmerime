@@ -130,20 +130,22 @@ final class KeyboardInputHandlerTests: XCTestCase {
 
     // MARK: - Space behavior
 
-    func test_space_commitsCompositionThenInsertsSpace() {
+    func test_space_commitsCompositionWithNoSpace() {
         let (handler, proxy) = makeHandler()
         type("nhom", into: handler)
         handler.spaceTapped()
 
         XCTAssertFalse(proxy.text.contains("nhom"),
             "roman chars must be deleted after space")
-        XCTAssertTrue(proxy.text.hasSuffix(" "),
-            "space must be appended after committed word")
+        XCTAssertFalse(proxy.text.hasSuffix(" "),
+            "Khmer has no spaces between words; Space only commits")
     }
 
-    func test_spaceReturn_multiWord_preservesSpaceBetweenWords() {
+    // A space the person types between two words stays.
+    func test_spaceReturn_multiWord_preservesTheTypedSpaceBetweenWords() {
         let (handler, proxy) = makeHandler()
         type("nhom", into: handler)
+        handler.spaceTapped()
         handler.spaceTapped()
         type("ttov", into: handler)
         handler.returnTapped()      // commits ttov (preedit active)
@@ -660,6 +662,7 @@ final class KeyboardInputHandlerTests: XCTestCase {
     func test_slideAfterSpace_keepsTheUsersSpace() {
         let (handler, proxy) = makeHandler()
         type("knhom", into: handler)
+        handler.spaceTapped()
         handler.spaceTapped()
 
         XCTAssertTrue(handler.moveCursor(-1))
@@ -1544,7 +1547,7 @@ final class KeyboardInputHandlerTests: XCTestCase {
         XCTAssertTrue(StripPresentationSpec.stripShowsPersonal(state: handler.lastState!))
 
         handler.spaceTapped()
-        XCTAssertEqual(proxy.text, "ម៉ីលិ ម៉ីលិ ")
+        XCTAssertEqual(proxy.text, "ម៉ីលិ ម៉ីលិ")
     }
 
     func testCancelLeavesSpellModeWithNothingSaved() {
@@ -1693,6 +1696,39 @@ final class KeyboardInputHandlerTests: XCTestCase {
         XCTAssertTrue(isRowForFirstWord(rows.last), "the row after ខ្ញុំ; got \(String(describing: rows.last))")
     }
 
+    // Khmer is written without spaces between words: Space while a word is typed commits it and
+    // adds nothing; Space with nothing typed types a real space.
+    func test_space_whileComposing_commitsTheKhmerWithNoSpace() {
+        let (handler, proxy) = makeHandler()
+        type("nhom", into: handler)
+
+        handler.spaceTapped()
+
+        XCTAssertEqual(proxy.text, "ខ្ញុំ")
+    }
+
+    func test_space_withNothingTyped_typesARealSpace() {
+        let (handler, proxy) = makeHandler()
+        type("nhom", into: handler)
+        handler.spaceTapped()
+
+        handler.spaceTapped()
+
+        XCTAssertEqual(proxy.text, "ខ្ញុំ ")
+    }
+
+    // A space the person typed stays when a prediction goes in after it.
+    func test_acceptPrediction_afterATypedSpace_keepsTheSpace() {
+        let (handler, proxy, _) = makeNextWordHandler()
+        type("nhom", into: handler)
+        handler.spaceTapped()
+        handler.spaceTapped()
+
+        handler.acceptPrediction(nextWord)
+
+        XCTAssertEqual(proxy.text, "ខ្ញុំ ទៅ")
+    }
+
     func test_acceptPrediction_afterSpaceCommit_joinsWithoutSpace() {
         let (handler, proxy, rows) = makeNextWordHandler()
         type("nhom", into: handler)
@@ -1705,18 +1741,6 @@ final class KeyboardInputHandlerTests: XCTestCase {
         XCTAssertEqual(rows.last?.items.isEmpty, false, "the row after the accepted word has words")
         XCTAssertTrue(handler.session.learnedWordsTsv().contains("p\t\(firstWord)\t\(nextWord)\t"),
             "the accepted word is learned after ខ្ញុំ; got \(handler.session.learnedWordsTsv().debugDescription)")
-    }
-
-    func test_acceptPrediction_afterAUserSpace_keepsIt() {
-        let (handler, proxy, _) = makeNextWordHandler()
-        type("nhom", into: handler)
-        handler.spaceTapped()
-        handler.backspaceTapped()          // the keyboard's space goes …
-        handler.spaceTapped()              // … and the person types one with nothing composing
-
-        handler.acceptPrediction(nextWord)
-
-        XCTAssertEqual(proxy.text, "ខ្ញុំ ទៅ", "only the space a commit added joins")
     }
 
     func test_acceptPrediction_whenTheSpaceIsGone_deletesNothing() {

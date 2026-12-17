@@ -350,7 +350,7 @@ class KhmerInputHandlerBehaviorTest {
     }
 
     @Test
-    fun returnRemovesTrailingSpaceBeforePerformingEditorAction() {
+    fun returnAfterSpaceCommitPerformsEditorActionWithNoStraySpace() {
         val (handler, textField) = makeHandler()
         handler.enterBehavior = EnterBehavior.PerformAction(EditorInfo.IME_ACTION_SEARCH)
 
@@ -364,7 +364,7 @@ class KhmerInputHandlerBehaviorTest {
             textField.lastEditorAction,
         )
         assertFalse(
-            "trailing space must be stripped before the action; got '${textField.text}'",
+            "Space commit leaves no space before the action; got '${textField.text}'",
             textField.text.endsWith(" "),
         )
     }
@@ -392,7 +392,7 @@ class KhmerInputHandlerBehaviorTest {
     }
 
     @Test
-    fun returnStripsTrailingSpaceBeforeSendingEnterKey() {
+    fun returnAfterSpaceCommitSendsEnterKeyWithNoStraySpace() {
         val (handler, textField) = makeHandler()
         handler.enterBehavior = EnterBehavior.SendEnterKey
 
@@ -401,11 +401,11 @@ class KhmerInputHandlerBehaviorTest {
         handler.sendReturn()
 
         assertEquals("Enter key must be sent", 1, textField.enterKeyCount)
-        assertFalse("trailing space must be stripped first", textField.text.endsWith(" "))
+        assertFalse("Space commit leaves no space", textField.text.endsWith(" "))
     }
 
     @Test
-    fun returnAfterSpaceRemovesTrailingSpaceBeforeNewline() {
+    fun returnAfterSpaceCommitTypesNewlineWithNoStraySpace() {
         val (handler, textField) = makeHandler()
         type("nhom", into = handler)
 
@@ -414,7 +414,7 @@ class KhmerInputHandlerBehaviorTest {
 
         assertTrue("return must insert newline", textField.text.endsWith("\n"))
         assertFalse(
-            "trailing space must be removed before newline; got '${textField.text}'",
+            "Space commit leaves no space before the newline; got '${textField.text}'",
             textField.text.endsWith(" \n"),
         )
     }
@@ -693,7 +693,7 @@ class KhmerInputHandlerBehaviorTest {
     }
 
     @Test
-    fun backspaceBeforeTheCommitLandsDeletesTheSpace() {
+    fun backspaceBeforeTheCommitLandsDeletesFromTheCommittedKhmer() {
         val dispatcher = QueuedTestDispatcher()
         val (handler, textField) = makeHandler(dispatcher)
         textField.insertText("ក")
@@ -703,11 +703,11 @@ class KhmerInputHandlerBehaviorTest {
 
         dispatcher.drain()
 
-        assertEquals("កខ្ញុំ", textField.text)
+        assertEquals("កខ្ញុ", textField.text)
     }
 
     @Test
-    fun returnBeforeTheCommitLandsStripsTheSpaceAndPerformsTheAction() {
+    fun returnBeforeTheCommitLandsPerformsTheActionWithNoStraySpace() {
         val dispatcher = QueuedTestDispatcher()
         val (handler, textField) = makeHandler(dispatcher)
         handler.enterBehavior = EnterBehavior.PerformAction(EditorInfo.IME_ACTION_SEARCH)
@@ -722,7 +722,7 @@ class KhmerInputHandlerBehaviorTest {
     }
 
     @Test
-    fun keycapBeforeTheCommitLandsGoesAfterTheSpace() {
+    fun keycapBeforeTheCommitLandsGoesAfterTheKhmer() {
         val dispatcher = QueuedTestDispatcher()
         val (handler, textField) = makeHandler(dispatcher)
         type("khnhom", into = handler)
@@ -731,7 +731,7 @@ class KhmerInputHandlerBehaviorTest {
 
         dispatcher.drain()
 
-        assertEquals("ខ្ញុំ ។", textField.text)
+        assertEquals("ខ្ញុំ។", textField.text)
     }
 
     // A top-row digit long-press mid-word commits the word, then types the digit.
@@ -768,7 +768,7 @@ class KhmerInputHandlerBehaviorTest {
         assertFalse(handler.moveCursor(-1))
         dispatcher.drain()
 
-        assertEquals("កខ្ញុំ ", textField.text)
+        assertEquals("កខ្ញុំ", textField.text)
     }
 
     @Test
@@ -782,7 +782,7 @@ class KhmerInputHandlerBehaviorTest {
 
         dispatcher.drain()
 
-        assertEquals("ខ្ញុំ ", textField.text)
+        assertEquals("ខ្ញុំ", textField.text)
     }
 
     @Test
@@ -812,11 +812,11 @@ class KhmerInputHandlerBehaviorTest {
 
         dispatcher.drain()
 
-        assertEquals("ខ្ញុំ abc", textField.text)
+        assertEquals("ខ្ញុំabc", textField.text)
     }
 
     @Test
-    fun englishBackspaceBeforeTheCommitLandsDeletesTheSpace() {
+    fun englishBackspaceBeforeTheCommitLandsDeletesFromTheCommittedKhmer() {
         val dispatcher = QueuedTestDispatcher()
         val (handler, textField) = makeHandler(dispatcher)
         type("khnhom", into = handler)
@@ -826,7 +826,7 @@ class KhmerInputHandlerBehaviorTest {
 
         dispatcher.drain()
 
-        assertEquals("ខ្ញុំ", textField.text)
+        assertEquals("ខ្ញុ", textField.text)
     }
 
     @Test
@@ -840,7 +840,7 @@ class KhmerInputHandlerBehaviorTest {
 
         dispatcher.drain()
 
-        assertEquals("ខ្ញុំ tov", textField.text)
+        assertEquals("ខ្ញុំtov", textField.text)
     }
 
     @Test
@@ -856,7 +856,7 @@ class KhmerInputHandlerBehaviorTest {
 
         dispatcher.drain()
 
-        assertEquals("ខ្ញុំ tovka", textField.text)
+        assertEquals("ខ្ញុំtovka", textField.text)
         var target: com.khmerime.input.SpellTarget? = null
         handler.spellTarget { target = it }
         dispatcher.drain()
@@ -881,7 +881,7 @@ class KhmerInputHandlerBehaviorTest {
         val (reference, referenceField) = makeHandler()
         type("ka", into = reference)
         reference.sendSpace()
-        assertEquals("ខ្ញុំ tov" + referenceField.text, textField.text)
+        assertEquals("ខ្ញុំtov" + referenceField.text, textField.text)
     }
 
     // Each commit moves only the text typed after its own place.
@@ -904,7 +904,7 @@ class KhmerInputHandlerBehaviorTest {
         val (reference, referenceField) = makeHandler()
         type("tov", into = reference)
         reference.sendSpace()
-        assertEquals("ខ្ញុំ a" + referenceField.text + "c", textField.text)
+        assertEquals("ខ្ញុំa" + referenceField.text + "c", textField.text)
     }
 
     // The service builds a handler per field around one session and one session queue, so
@@ -1130,7 +1130,7 @@ class KhmerInputHandlerBehaviorTest {
         assertFalse(handler.moveCursor(-1))
         dispatcher.drain()
 
-        assertEquals("ខ្ញុំ tov|", fieldWithCaret(textField))
+        assertEquals("ខ្ញុំtov|", fieldWithCaret(textField))
         assertEquals(null, handler.romanCursor)
     }
 
@@ -1162,6 +1162,7 @@ class KhmerInputHandlerBehaviorTest {
     fun slideAfterSpaceKeepsTheUsersSpace() {
         val (handler, textField) = makeHandler()
         type("knhom", into = handler)
+        handler.sendSpace()
         handler.sendSpace()
 
         handler.moveCursor(-1)
@@ -1642,7 +1643,7 @@ class KhmerInputHandlerBehaviorTest {
         assertTrue("the saved word carries ★", last.phraseCandidates.first().personal)
 
         handler.sendSpace()
-        assertEquals("ម៉ីលិ ម៉ីលិ ", textField.text)
+        assertEquals("ម៉ីលិ ម៉ីលិ", textField.text)
     }
 
     @Test
@@ -1760,6 +1761,42 @@ class KhmerInputHandlerBehaviorTest {
         val row = h.rows.last()
         assertEquals(NextWordKind.Next, row.kind)
         assertTrue("row after ខ្ញុំ: ${row.items}", row.items.any { it.text == "ចង់" })
+    }
+
+    // Khmer is written without spaces between words: Space while a word is typed commits it and
+    // adds nothing; Space with nothing typed types a real space.
+    @Test
+    fun spaceWhileComposing_commitsTheKhmerWithNoSpace() {
+        val (handler, textField) = makeHandler()
+        type("khnhom", into = handler)
+
+        handler.sendSpace()
+
+        assertEquals("ខ្ញុំ", textField.text)
+    }
+
+    @Test
+    fun spaceWithNothingTyped_typesARealSpace() {
+        val (handler, textField) = makeHandler()
+        type("khnhom", into = handler)
+        handler.sendSpace()
+
+        handler.sendSpace()
+
+        assertEquals("ខ្ញុំ ", textField.text)
+    }
+
+    // A space the user typed stays when a prediction goes in after it.
+    @Test
+    fun acceptPrediction_afterATypedSpace_keepsTheSpace() {
+        val h = rowHandler()
+        type("khnhom", into = h.handler)
+        h.handler.sendSpace()
+        h.handler.sendSpace()
+
+        h.handler.acceptPrediction("ទៅ")
+
+        assertEquals("ខ្ញុំ ទៅ", h.textField.text)
     }
 
     @Test

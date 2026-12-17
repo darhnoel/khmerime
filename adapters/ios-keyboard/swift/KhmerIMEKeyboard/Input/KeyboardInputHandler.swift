@@ -33,9 +33,6 @@ private final class DispatchModelRefineTask: ModelRefineTask {
 //
 // The handler owns:
 //   • romanBuffer     — speculative roman chars currently in the host text field
-//   • trailingSpace   — a word-separator " " inserted by spaceTapped() that is
-//                       NOT in romanBuffer; consumed by returnTapped() before "\n",
-//                       and by acceptPrediction() when that Space committed a word
 //   • keyboardState   — current layer (qwerty / numeric / symbols / panel / charPick)
 //   • lastState       — most recent IosRenderState from the session
 //   • dispatcher      — controls where session calls execute (background queue in
@@ -129,9 +126,6 @@ final class KeyboardInputHandler {
     private var fieldPlan: [(roman: String, cursor: Int)] = []
     // Commits whose Khmer has not reached the field yet; the slide waits for them.
     private var commitsInFlight = 0
-    private var trailingSpace = false
-    // The Space that set trailingSpace committed a word, so an accepted prediction joins that word.
-    private var spaceCommittedWord = false
     // Slide steps over the app's text caret. The proxy's context lags the caret, so each step
     // records the UTF-16 caret position it expects (`caretPlan`); `caretShown` is the position
     // the context last showed and `caretTextLength` the text length it showed it for.
@@ -294,7 +288,6 @@ final class KeyboardInputHandler {
                     guard let self else { return }
                     self.romanBuffer = ""
                     self.romanCursor = nil
-                    self.trailingSpace = false
                     self.onStripClear?()
                 }
             }
@@ -388,7 +381,6 @@ final class KeyboardInputHandler {
             refreshEnglishSuggestions()
             return
         }
-        trailingSpace = false
         // Proxy insertion is immediate — the typed char appears in the text field
         // before the session block executes (critical for responsiveness).
         if let cursor = romanCursor {
@@ -431,7 +423,6 @@ final class KeyboardInputHandler {
     }
 
     func sendLiteralKeycap(_ text: String) {
-        trailingSpace = false
         if isEnglishMode || keyboardState == .charPick || romanBuffer.isEmpty {
             proxy.insertText(text)
             // An apostrophe continues a word (don't); other keycaps end it.
@@ -444,7 +435,6 @@ final class KeyboardInputHandler {
 
     func insertQuickAccess(_ text: String) {
         guard romanBuffer.isEmpty else { return }
-        trailingSpace = false
         proxy.insertText(text)
     }
 
@@ -503,8 +493,9 @@ final class KeyboardInputHandler {
             refreshEnglishSuggestions()
             return
         }
+        // Khmer is written without spaces between words: Space while a word is typed commits it
+        // and adds nothing; Space with nothing typed types a real space.
         // Delete roman immediately, then let session resolve the Khmer commit.
-        // Space is appended inside onMain so it always follows the committed Khmer.
         let hadRomanBuffer = !romanBuffer.isEmpty
         removeRomanFromField()
         romanBuffer = ""
@@ -523,9 +514,7 @@ final class KeyboardInputHandler {
                     self.proxy.insertText(khmerText)
                     if hadRomanBuffer { self.pendingAutoSpaceCheck = true }
                 }
-                self.proxy.insertText(" ")
-                self.trailingSpace = true
-                self.spaceCommittedWord = !khmerText.isEmpty
+                if !hadRomanBuffer { self.proxy.insertText(" ") }
                 self.onStripClear?()
                 self.landNextWordRow(row)
             }
@@ -561,16 +550,11 @@ final class KeyboardInputHandler {
             commitComposition()
             return
         }
-        if trailingSpace {
-            proxy.deleteBackward()
-            trailingSpace = false
-        }
         proxy.insertText("\n")
     }
 
     func backspaceHoldFired() {
         if isEnglishMode { proxy.deleteBackward(); _ = englishWord.popLast(); refreshEnglishSuggestions(); return }
-        trailingSpace = false
         if keyboardState == .charPick { proxy.deleteBackward(); return }
         if romanCursor != nil {
             // Mid-roman: the hold stops at the start of the roman.
@@ -628,7 +612,6 @@ final class KeyboardInputHandler {
         // forward/model render before it can restore the pre-Backspace candidate state.
         compositionRevision += 1
         refineTask?.cancel()
-        trailingSpace = false
         if keyboardState == .charPick {
             if let current = lastState, !current.candidates.isEmpty {
                 dispatcher.onSession { [weak self] in
@@ -732,7 +715,6 @@ final class KeyboardInputHandler {
         proxy.adjustTextPosition(byCharacterOffset: offset)
         caretPlan.append(caret + offset)
         // The caret left the end of the text, so Return must not strip the user's space.
-        trailingSpace = false
         if isEnglishMode {
             englishWord = Self.currentEnglishWord(String(decoding: units[..<(caret + offset)], as: UTF16.self))
             refreshEnglishSuggestions()
@@ -761,7 +743,6 @@ final class KeyboardInputHandler {
         }
         removeRomanFromField()
         romanBuffer = ""
-        trailingSpace = false
         dispatcher.onSession { [weak self] in
             guard let self else { return }
             _ = self.session.enterCharPick()
@@ -895,15 +876,10 @@ final class KeyboardInputHandler {
         }
     }
 
-    // The person tapped `word` in the row. The space the last Space added after a committed word
-    // goes first, so the words join; then the word goes in, the session learns it, and the row
+    // The person tapped `word` in the row: the word goes in, the session learns it, and the row
     // after it is emitted. Ignored while composing or while a commit is on its way.
     func acceptPrediction(_ word: String) {
         guard isNextWordIdle, commitsInFlight == 0 else { return }
-        if trailingSpace, spaceCommittedWord, (proxy.documentContextBeforeInput ?? "").hasSuffix(" ") {
-            proxy.deleteBackward()
-        }
-        trailingSpace = false
         proxy.insertText(word)
         dispatcher.onSession { [weak self] in
             guard let self else { return }
@@ -1097,7 +1073,6 @@ final class KeyboardInputHandler {
                     self.proxy.insertText(committed)
                     if hadRomanBuffer { self.pendingAutoSpaceCheck = true }
                     self.romanBuffer = ""
-                    self.trailingSpace = false
                     self.onStripClear?()
                 } else {
                     self.render(state)

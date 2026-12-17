@@ -26,7 +26,6 @@ class KhmerInputHandler(
     // ⌫ there is the plain field edit. Mirrors the session's roman cursor.
     var romanCursor: Int? = null
         private set
-    private var trailingSpace = false
     private var lastState: KhmerRenderState? = null
 
     // Debounced, off-hot-path model refine (Smart mode only). Renders through the
@@ -167,12 +166,10 @@ class KhmerInputHandler(
     // routing them through Roman transliteration would incorrectly start a composition.
     fun insertQuickAccess(text: String) {
         if (romanBuffer.isNotEmpty()) return
-        trailingSpace = false
         afterPendingCommits { proxy.insertText(text) }
     }
 
     fun sendLiteralKeycap(text: String) {
-        trailingSpace = false
         if (keyboardState == KeyboardState.English ||
             keyboardState == KeyboardState.SuggestCharacter ||
             romanBuffer.isEmpty()
@@ -204,7 +201,6 @@ class KhmerInputHandler(
             return
         }
         if (keyboardState == KeyboardState.Panel) transitionTo(KeyboardState.Qwerty)
-        trailingSpace = false
         if (lastState?.segmentEditActive == true) {
             // Segment Edit Mode rewrites one segment inside the composition, so the key
             // is not appended to the field; render() puts the session's roman there. The
@@ -290,7 +286,6 @@ class KhmerInputHandler(
             }
             return
         }
-        trailingSpace = false
         if (keyboardState == KeyboardState.SuggestCharacter) {
             val current = lastState
             if (current != null && current.candidates.isNotEmpty()) {
@@ -334,7 +329,6 @@ class KhmerInputHandler(
             }
             return
         }
-        trailingSpace = false
         if (keyboardState == KeyboardState.SuggestCharacter) {
             proxy.deleteBackward()
             return
@@ -372,13 +366,16 @@ class KhmerInputHandler(
             }
             return
         }
+        // Khmer is written without spaces between words: Space while a word is typed commits it
+        // and adds nothing; Space with nothing typed types a real space.
         if (keyboardState == KeyboardState.SuggestCharacter) {
             // Nothing composes here; the space goes straight in.
             afterPendingCommits { proxy.insertText(" ") }
+        } else if (romanBuffer.isNotEmpty()) {
+            commitComposition()
         } else {
             commitComposition(suffix = " ")
         }
-        trailingSpace = true
     }
 
     fun sendReturn() {
@@ -407,13 +404,8 @@ class KhmerInputHandler(
     }
 
     // Enter with nothing left to commit: perform the field's Editor Action, or
-    // insert a newline when the field has none / is multiline. Strips an
-    // auto-inserted trailing space first so a search query has no stray space.
+    // insert a newline when the field has none / is multiline.
     private fun performEnterTerminal() {
-        if (trailingSpace) {
-            proxy.deleteBackward()
-            trailingSpace = false
-        }
         when (val behavior = enterBehavior) {
             is EnterBehavior.PerformAction -> proxy.performEditorAction(behavior.actionId)
             EnterBehavior.SendEnterKey -> proxy.sendEnterKey()
@@ -434,7 +426,6 @@ class KhmerInputHandler(
                 deleteRomanInField()
                 romanBuffer = ""
                 romanCursor = null
-                trailingSpace = false
                 session.enterCharPick()
                 lastState = null
                 transitionTo(KeyboardState.SuggestCharacter)
@@ -500,7 +491,6 @@ class KhmerInputHandler(
                 moveCaretToRomanEnd()
                 if (commitsInFlight > 0 && romanBuffer.isNotEmpty()) leftAsText.addLast(commitsIssued to romanBuffer)
                 romanBuffer = ""
-                trailingSpace = false
                 transitionTo(KeyboardState.English)
             }
         }
@@ -566,8 +556,6 @@ class KhmerInputHandler(
         }
         if (step == 0) return false
         proxy.moveCaretOneCluster(if (direction < 0) -step else step)
-        // The caret left the end of the text, so Return must not strip the user's space.
-        trailingSpace = false
         refreshEnglishSuggestions()
         return true
     }
@@ -620,7 +608,6 @@ class KhmerInputHandler(
                     proxy.insertText(committed)
                     romanBuffer = ""
                     romanCursor = null
-                    trailingSpace = false
                 }
                 render(state)
             }
@@ -646,8 +633,6 @@ class KhmerInputHandler(
     // Runs on the session queue behind every keystroke and lands in the field like a commit.
     fun acceptPrediction(word: String) {
         if (romanBuffer.isNotEmpty()) return
-        val joinsPrevious = trailingSpace
-        trailingSpace = false
         commitsInFlight++
         val commit = ++commitsIssued
         dispatcher.onSession {
@@ -656,7 +641,7 @@ class KhmerInputHandler(
                 row = session.acceptPrediction(word)
             } finally {
                 val landed = row
-                dispatcher.onMain { landPrediction(commit, word, joinsPrevious, landed) }
+                dispatcher.onMain { landPrediction(commit, word, landed) }
             }
         }
     }
@@ -710,7 +695,6 @@ class KhmerInputHandler(
         deleteRomanInField()
         romanBuffer = ""
         romanCursor = null
-        trailingSpace = false
         // The old composition's state must not steer keys typed before the commit lands.
         lastState = null
         commitsInFlight++
@@ -758,14 +742,12 @@ class KhmerInputHandler(
         if (row != null) emitNextWordRow(row)
     }
 
-    // Accepted prediction number `commit` lands: the keyboard's space before it goes when
-    // `joinsPrevious`, then `word` goes in before the text typed since; `row` is null when the
-    // session failed.
-    private fun landPrediction(commit: Int, word: String, joinsPrevious: Boolean, row: NextWordRow?) {
+    // Accepted prediction number `commit` lands: `word` goes in before the text typed since; `row`
+    // is null when the session failed.
+    private fun landPrediction(commit: Int, word: String, row: NextWordRow?) {
         commitsInFlight--
         val typedSince = leftAsText.joinToString("") { it.second } + romanBuffer
         if (typedSince.isNotEmpty()) proxy.deleteBackward(typedSince.length)
-        if (joinsPrevious && proxy.textBeforeCursor?.endsWith(" ") == true) proxy.deleteBackward()
         proxy.insertText(word)
         if (typedSince.isNotEmpty()) proxy.insertText(typedSince)
         leftAsText.removeAll { it.first <= commit }
