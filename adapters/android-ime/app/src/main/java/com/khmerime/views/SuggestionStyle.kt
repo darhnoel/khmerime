@@ -8,7 +8,9 @@ enum class SuggestionStyle(val textSizeSp: Float, val bold: Boolean, private val
     Selected(18f, bold = true, muted = false),
     Muted(18f, bold = false, muted = true),
     Plain(18f, bold = false, muted = false),
-    Phrase(20f, bold = false, muted = false);
+    Phrase(20f, bold = false, muted = false),
+    // Emoji search results: near the emoji grid's size.
+    Emoji(26f, bold = false, muted = false);
 
     fun textColor(isDark: Boolean): Int = when {
         muted && isDark -> 0x99EBEBF5.toInt()

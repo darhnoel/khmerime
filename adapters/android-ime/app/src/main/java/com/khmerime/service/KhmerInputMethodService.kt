@@ -1,6 +1,20 @@
 package com.khmerime.service
 
 import com.khmerime.views.GlassColorSpec
+import com.khmerime.emoji.EmojiCatalog
+import com.khmerime.emoji.EmojiGrid
+import com.khmerime.emoji.EmojiPanelEvent
+import com.khmerime.emoji.EmojiPanelFlow
+import com.khmerime.emoji.EmojiPanelKey
+import com.khmerime.emoji.EmojiPanelMode
+import com.khmerime.emoji.EmojiPanelSpec
+import com.khmerime.emoji.EmojiRecents
+import com.khmerime.emoji.EmojiRecentsPreference
+import com.khmerime.emoji.EmojiSearchInput
+import com.khmerime.input.RoutingTextProxy
+import com.khmerime.views.ChevronBackView
+import com.khmerime.views.EmojiPanelView
+import com.khmerime.views.EmojiSearchFieldView
 import android.app.TaskStackBuilder
 import android.content.Context
 import android.content.Intent
@@ -69,6 +83,7 @@ import com.khmerime.views.TouchRegionForwarder
 import com.khmerime.views.ViewPool
 import com.khmerime.R
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.drawable.ColorDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Build
@@ -119,6 +134,21 @@ class KhmerInputMethodService : InputMethodService() {
     private var candidateScroll: View? = null
     private var englishToolPill: IdleToolPillView? = null
     private var showingIdleKhmerTray = false
+
+    // The emoji panel (☺) and its search. `router` is the handler's proxy: the app's field, or the
+    // search buffer while searching. The catalog loads on the first ☺ tap, off the main thread.
+    private var router: RoutingTextProxy? = null
+    private var emojiSearch: EmojiSearchInput? = null
+    private var emojiMode = EmojiPanelMode.Closed
+    private var emojiCatalog: EmojiCatalog? = null
+    private var emojiCatalogLoading = false
+    private val emojiRecents by lazy { EmojiRecentsPreference.get(this).toMutableList() }
+    private var emojiPanel: EmojiPanelView? = null
+    private var emojiSearchTop: View? = null
+    private var emojiSearchQuery: EmojiSearchFieldView? = null
+    private var emojiSearchBar: EmojiSearchFieldView? = null
+    // The handler's last render while searching: its candidates are the spellings row 2 searches.
+    private var emojiSearchState: KhmerRenderState? = null
 
     // A word is being typed: the ✦ key rests (dimmed) and its area types A (top half) and Z
     // (bottom half). The keys of the QWERTY layer that is showing.
@@ -178,8 +208,9 @@ class KhmerInputMethodService : InputMethodService() {
     override fun onStartInput(info: EditorInfo, restarting: Boolean) {
         super.onStartInput(info, restarting)
         // A restart (same view, new field state) skips onFinishInput/onFinishInputView, so spell
-        // mode is closed here too.
+        // mode is closed here too, and so is the emoji panel.
         leaveSpellMode()
+        emojiEvent(EmojiPanelEvent.InputRestarted)
         // Wire the handler when the shared session is ready. If it's already built
         // (the common case after first launch) this runs synchronously; on the very
         // first open it defers until the background build lands — the keyboard shows
@@ -193,7 +224,10 @@ class KhmerInputMethodService : InputMethodService() {
             // A file that changed (learned openers on a first look, a Settings clear) redraws the
             // row once the session holds it.
             learnedWords.load(s) { handler?.refreshNextWordRow() }
-            val proxy = InputConnectionProxy(ic)
+            val proxy = RoutingTextProxy(InputConnectionProxy(ic))
+            proxy.buffer.onChange = ::renderEmojiSearch
+            router = proxy
+            val learningAllowed = LearningPolicy.allowsLearning(info.inputType, info.imeOptions)
             handler = KhmerInputHandler(proxy, s, sessionDispatcher).also { h ->
                 h.enterBehavior = resolveEnterBehavior(info.imeOptions, info.inputType)
                 h.onRender = ::renderState
@@ -203,8 +237,9 @@ class KhmerInputMethodService : InputMethodService() {
                 h.onShiftChange = { relabelKeyboardLayer() }
                 h.onEnglishSuggestions = ::renderEnglishSuggestions
                 h.onNextWordRow = ::storeNextWordRow
-                h.setLearningEnabled(LearningPolicy.allowsLearning(info.inputType, info.imeOptions))
+                h.setLearningEnabled(learningAllowed)
                 h.focusIn()
+                emojiSearch = EmojiSearchInput(h, proxy, learningAllowed)
             }
             syncPersonalWords()
         }, mainHandler)
@@ -215,6 +250,7 @@ class KhmerInputMethodService : InputMethodService() {
 
     override fun onFinishInput() {
         leaveSpellMode()
+        emojiEvent(EmojiPanelEvent.InputRestarted)
         handler?.focusOut()
         handler = null
         saveLearnedWords()
@@ -246,6 +282,7 @@ class KhmerInputMethodService : InputMethodService() {
         // chips to the new candidate strip instead of leaving them on the old.
         candidateChipPool.clear()
         closeSpelling()
+        dropEmojiPanel()
         forgetFlow.reset()
         applyWindowBlur()
         // Every keyboard view is built from a context in the light/dark mode the user chose
@@ -274,6 +311,12 @@ class KhmerInputMethodService : InputMethodService() {
             pill.onGlobeLongPress = ::showKeyboardPicker
         }
         keyboardLayer = root.findViewById(R.id.keyboard_layer)
+        emojiSearchTop = root.findViewById(R.id.emoji_search_top)
+        root.findViewById<ChevronBackView>(R.id.emoji_search_back).onTap = { emojiEvent(EmojiPanelEvent.Back) }
+        emojiSearchQuery = root.findViewById(R.id.emoji_search_query)
+        emojiSearchBar = root.findViewById<EmojiSearchFieldView>(R.id.emoji_search_bar).also { bar ->
+            bar.onTap = { emojiEvent(EmojiPanelEvent.SearchBar) }
+        }
         keyPreviewPopup?.hideImmediately()
         keyPreviewPopup = KeyPreviewPopup(keyboardContext)
         systemBottomSpacer = root.findViewById(R.id.system_bottom_spacer)
@@ -331,7 +374,7 @@ class KhmerInputMethodService : InputMethodService() {
     // The idle Khmer tray shows the row's words, so a new row redraws it. English, Suggest
     // Character and spell mode keep what they show.
     private fun redrawIdleKhmerTray() {
-        if (!showingIdleKhmerTray || spelling != null) return
+        if (!showingIdleKhmerTray || spelling != null || emojiMode != EmojiPanelMode.Closed) return
         val presentation = KhmerInputChrome.presentation(handler?.keyboardState, "", KhmerRenderState())
         if (presentation == KhmerInputChromePresentation.QuickAccess) renderIdleKhmerTray()
     }
@@ -412,6 +455,7 @@ class KhmerInputMethodService : InputMethodService() {
     override fun onFinishInputView(finishingInput: Boolean) {
         forgetFlow.reset()
         leaveSpellMode()
+        emojiEvent(EmojiPanelEvent.InputRestarted)
         keyPreviewPopup?.hideImmediately()
         super.onFinishInputView(finishingInput)
     }
@@ -502,7 +546,7 @@ class KhmerInputMethodService : InputMethodService() {
     // English Shift changed: update keycaps in place rather than rebuilding, so a
     // second finger already down (fast typing) is not cut off mid-tap.
     private fun relabelKeyboardLayer() {
-        if (keyboardLayer == null) return
+        if (keyboardLayer == null || emojiMode == EmojiPanelMode.Panel) return
         val state = handler?.keyboardState ?: KeyboardState.Qwerty
         val shift = handler?.shiftState ?: ShiftState.Off
         val pairs = keyViews(KeyboardLayerSpec.rows(currentLayer, KeyboardPresentationSpec.layoutShift(state, shift)))
@@ -654,16 +698,20 @@ class KhmerInputMethodService : InputMethodService() {
             KeyboardKeyAction.Backspace -> handler?.sendBackspace()
             KeyboardKeyAction.Space -> handler?.sendSpace()
             KeyboardKeyAction.Return -> handler?.sendReturn()
-            KeyboardKeyAction.SwitchToQwerty -> renderKeyboardLayer(KeyboardLayer.Qwerty)
+            // The panel's ABC closes the panel; elsewhere ABC leaves the 123 / #+= layer.
+            KeyboardKeyAction.SwitchToQwerty ->
+                if (emojiMode == EmojiPanelMode.Panel) emojiEvent(EmojiPanelEvent.Abc) else renderKeyboardLayer(KeyboardLayer.Qwerty)
             KeyboardKeyAction.SwitchToNumeric ->
                 if (!KeyboardPresentationSpec.isKeyResting(key, smartKeyResting)) renderKeyboardLayer(KeyboardLayer.Numeric)
             KeyboardKeyAction.SwitchToSymbols -> renderKeyboardLayer(KeyboardLayer.Symbols)
-            KeyboardKeyAction.TogglePanel -> handler?.toggleSuggestCharacter()
+            // Suggest Character has no place in the emoji search: ✦ rests there.
+            KeyboardKeyAction.TogglePanel -> if (emojiMode == EmojiPanelMode.Closed) handler?.toggleSuggestCharacter()
             KeyboardKeyAction.Shift -> handler?.tapShift(SystemClock.uptimeMillis())
             KeyboardKeyAction.ToggleEnglish ->
                 if (!KeyboardPresentationSpec.isKeyResting(key, smartKeyResting)) handler?.toggleEnglish()
             KeyboardKeyAction.NextKeyboard -> switchToNextKeyboard()
-            KeyboardKeyAction.Emoji -> Unit // the emoji panel comes with kb/emoji
+            KeyboardKeyAction.Emoji ->
+                if (!KeyboardPresentationSpec.isKeyResting(key, smartKeyResting)) openEmojiFromKey()
         }
     }
 
@@ -703,6 +751,9 @@ class KhmerInputMethodService : InputMethodService() {
 
         // keyboard.xml: the key layer and the candidate row heights.
         const val KEY_LAYER_DP = 216
+        const val KEY_ROWS = 4
+        // The emoji panel's data, from data/emoji (an extra assets dir).
+        const val EMOJI_ASSET = "emoji-km.tsv"
         const val CANDIDATE_ROW_DP = 52
 
         // Process-wide session singleton, built ONCE on a BACKGROUND thread.
@@ -743,6 +794,12 @@ class KhmerInputMethodService : InputMethodService() {
     }
 
     private fun renderKeyboardState(state: KeyboardState) {
+        // The emoji panel owns the key area; the search keeps its own rows and follows the layer.
+        if (emojiMode == EmojiPanelMode.Panel) return
+        if (emojiMode == EmojiPanelMode.Search) {
+            renderKeyboardLayer(KeyboardPresentationSpec.keyboardLayerForState(state))
+            return
+        }
         closeSpelling()
         renderKeyboardLayer(KeyboardPresentationSpec.keyboardLayerForState(state))
         preeditStrip?.clear()
@@ -761,9 +818,7 @@ class KhmerInputMethodService : InputMethodService() {
     }
 
     private fun applyChrome(presentation: KhmerInputChromePresentation) {
-        smartKeyResting = SmartKeyTouchRule.rests(presentation)
-        smartKeyView?.resting = smartKeyResting
-        restComposingKeys()
+        restKeys(presentation)
         preeditStrip?.visibility = when (presentation) {
             KhmerInputChromePresentation.QuickAccess,
             KhmerInputChromePresentation.Composition -> View.VISIBLE
@@ -776,7 +831,15 @@ class KhmerInputMethodService : InputMethodService() {
         if (presentation != KhmerInputChromePresentation.EnglishIdle) englishToolPill?.hide()
     }
 
+    // ✦, En, 123 and ☺ rest while a word is typed.
+    private fun restKeys(presentation: KhmerInputChromePresentation) {
+        smartKeyResting = SmartKeyTouchRule.rests(presentation)
+        smartKeyView?.resting = smartKeyResting
+        restComposingKeys()
+    }
+
     private fun resetSuggestCharacterSuggestions() {
+        if (emojiMode != EmojiPanelMode.Closed) return
         showingIdleKhmerTray = false
         preeditStrip?.clear()
         candidateChipPool.sync(0)
@@ -790,7 +853,12 @@ class KhmerInputMethodService : InputMethodService() {
     // so keep both last-decoded suggestion rows visible. Their stale tap targets stay
     // disabled until renderState replaces them with the new composition's choices.
     private fun renderPendingDecode(roman: String) {
-        if (spelling != null) return
+        if (spelling != null || emojiMode == EmojiPanelMode.Panel) return
+        // The search field keeps the last spelling until the decode lands; the keys follow the typing.
+        if (emojiMode == EmojiPanelMode.Search) {
+            restKeys(KhmerInputChromePresentation.Composition)
+            return
+        }
         if (showingIdleKhmerTray) {
             candidateChipPool.sync(0)
             showingIdleKhmerTray = false
@@ -804,6 +872,19 @@ class KhmerInputMethodService : InputMethodService() {
     }
 
     private fun renderState(state: KhmerRenderState) {
+        if (emojiMode == EmojiPanelMode.Panel) return
+        if (emojiMode == EmojiPanelMode.Search) {
+            val keyboardState = handler?.keyboardState
+            restKeys(
+                KhmerInputChrome.presentation(
+                    keyboardState, KeyboardPresentationSpec.preeditText(keyboardState, state), state,
+                    typingEnglishWord = handler?.isTypingEnglishWord == true,
+                ),
+            )
+            emojiSearchState = state
+            renderEmojiSearch()
+            return
+        }
         // Spell mode owns the strip and the keys; leaving it redraws the composition. If the
         // composition was cleared under it (the host emptied the field), spell mode closes and
         // the empty state draws.
@@ -890,7 +971,7 @@ class KhmerInputMethodService : InputMethodService() {
     // A tap replaces the word being typed and adds a space.
     // Between words the row holds the tool pill instead (showEnglishIdle).
     private fun renderEnglishSuggestions(words: List<String>) {
-        if (handler?.keyboardState != KeyboardState.English || spelling != null) return
+        if (handler?.keyboardState != KeyboardState.English || spelling != null || emojiMode != EmojiPanelMode.Closed) return
         if (handler?.isTypingEnglishWord != true) {
             applyChrome(KhmerInputChromePresentation.EnglishIdle)
             showEnglishIdle()
@@ -970,6 +1051,8 @@ class KhmerInputMethodService : InputMethodService() {
     private fun applyAppearance(appearance: KeyboardAppearance) {
         KeyboardAppearancePreference.set(this, appearance)
         val layer = currentLayer
+        // ◐ in the emoji panel's row 1: the panel comes back in the new look.
+        val reopenEmoji = emojiMode == EmojiPanelMode.Panel
         setInputView(onCreateInputView())
         renderKeyboardLayer(KeyboardPresentationSpec.layerAfterRebuild(layer, handler?.keyboardState))
         if (handler?.keyboardState == KeyboardState.English) {
@@ -978,6 +1061,7 @@ class KhmerInputMethodService : InputMethodService() {
         } else {
             renderIdleKhmerTray()
         }
+        if (reopenEmoji) emojiEvent(EmojiPanelEvent.EmojiKey)
     }
 
     private fun openApp(action: IdleToolAction) {
@@ -999,6 +1083,152 @@ class KhmerInputMethodService : InputMethodService() {
         return chips
     }
 
+    // ── Emoji panel ────────────────────────────────────────────────────────────
+
+    // ☺: Suggest Character makes way for the panel (its keys would type into char-pick), then
+    // the panel opens, or search goes back to it.
+    private fun openEmojiFromKey() {
+        val h = handler
+        if (emojiMode == EmojiPanelMode.Closed && h?.keyboardState == KeyboardState.SuggestCharacter) {
+            h.toggleSuggestCharacter()
+        }
+        emojiEvent(EmojiPanelEvent.EmojiKey)
+    }
+
+    private fun emojiEvent(event: EmojiPanelEvent) {
+        val from = emojiMode
+        val to = EmojiPanelFlow.next(from, event)
+        if (from == to) return
+        emojiMode = to
+        if (from == EmojiPanelMode.Search) leaveEmojiSearch()
+        when (to) {
+            EmojiPanelMode.Closed -> closeEmojiPanel()
+            EmojiPanelMode.Panel -> showEmojiPanel()
+            EmojiPanelMode.Search -> showEmojiSearch()
+        }
+    }
+
+    // The input view is being rebuilt: its emoji views go with it.
+    private fun dropEmojiPanel() {
+        if (emojiMode == EmojiPanelMode.Search) emojiSearch?.leave()
+        emojiMode = EmojiPanelMode.Closed
+        emojiPanel = null
+    }
+
+    // Row 1 keeps the idle tools, row 2 is the search bar, the key area holds the grid over
+    // ABC · sections · ⌫.
+    private fun showEmojiPanel() {
+        val layer = keyboardLayer ?: return
+        forgetFlow.reset()
+        keyPreviewPopup?.hideImmediately()
+        showingIdleKhmerTray = false
+        smartKeyView = null
+        englishToolPill?.hide()
+        emojiSearchTop?.visibility = View.GONE
+        preeditStrip?.visibility = View.VISIBLE
+        preeditStrip?.showIdleTools(KeyboardAppearancePreference.get(this), ::onIdleTool)
+        candidateChipPool.sync(0)
+        candidateScroll?.visibility = View.GONE
+        emojiSearchBar?.apply {
+            show("", null)
+            visibility = View.VISIBLE
+        }
+
+        val panel = EmojiPanelView(keyboardContext, (KEY_LAYER_DP / KEY_ROWS).dp())
+        panel.onEmoji = ::typeEmoji
+        val factory = GlassKeyViewFactory(handler?.keyboardState ?: KeyboardState.Qwerty, handler?.shiftState ?: ShiftState.Off)
+        EmojiPanelSpec.bottomRow().forEach { place ->
+            when (place) {
+                is EmojiPanelKey.Key -> panel.bottomRow.addView(gridKeyView(factory, place.key, EmojiPanelSpec.weightFor(place)))
+                is EmojiPanelKey.Section -> panel.addSectionButton(place.kind, EmojiPanelSpec.weightFor(place))
+            }
+        }
+        layer.removeAllViews()
+        layer.addView(panel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
+        emojiPanel = panel
+        val catalog = emojiCatalog
+        if (catalog == null) loadEmojiCatalog() else panel.show(EmojiGrid(catalog.sections(emojiRecents)))
+    }
+
+    // Row 1 is ‹ and the query, row 2 the matching emoji, the key area the letter keys; the
+    // handler types into the search buffer.
+    private fun showEmojiSearch() {
+        emojiPanel = null
+        emojiSearchBar?.visibility = View.GONE
+        preeditStrip?.visibility = View.GONE
+        emojiSearchTop?.visibility = View.VISIBLE
+        candidateScroll?.visibility = View.VISIBLE
+        emojiSearchState = null
+        emojiSearch?.enter()
+        renderKeyboardLayer(KeyboardPresentationSpec.keyboardLayerForState(handler?.keyboardState))
+        renderEmojiSearch()
+    }
+
+    // Back to the app's field: the word being typed goes into the query first.
+    private fun leaveEmojiSearch() {
+        emojiSearch?.leave()
+        emojiSearchTop?.visibility = View.GONE
+        candidateChipPool.sync(0)
+    }
+
+    private fun closeEmojiPanel() {
+        emojiPanel = null
+        emojiSearchBar?.visibility = View.GONE
+        emojiSearchTop?.visibility = View.GONE
+        renderKeyboardState(handler?.keyboardState ?: KeyboardState.Qwerty)
+    }
+
+    // The query or the handler's render changed: redraw the field and its results.
+    private fun renderEmojiSearch() {
+        if (emojiMode != EmojiPanelMode.Search) return
+        val search = emojiSearch ?: return
+        val field = search.field(emojiSearchState)
+        emojiSearchQuery?.show(field.text, field.caret, field.roman)
+        val results = emojiCatalog?.let { search.results(it, emojiSearchState) }.orEmpty()
+        val chips = syncCandidateChips(results.size)
+        results.forEachIndexed { index, emoji ->
+            chips[index].update(text = emoji, style = SuggestionStyle.Emoji, onClick = { typeEmoji(emoji) })
+        }
+        setCandidateInteractionEnabled(true)
+        candidateScroll?.scrollTo(0, 0)
+    }
+
+    // An emoji goes into the app and to the front of Recent. The grid keeps its place; Recent
+    // shows the change the next time the panel opens.
+    private fun typeEmoji(emoji: String) {
+        emojiSearch?.typeEmoji(emoji) ?: return
+        val recents = EmojiRecents.adding(emoji, emojiRecents)
+        emojiRecents.clear()
+        emojiRecents.addAll(recents)
+        EmojiRecentsPreference.set(this, recents)
+    }
+
+    // Reads and filters the catalog off the main thread; the panel or the search shows it when
+    // it lands.
+    private fun loadEmojiCatalog() {
+        if (emojiCatalogLoading) return
+        emojiCatalogLoading = true
+        val assets = assets
+        Thread({
+            val catalog = try {
+                val text = assets.open(EMOJI_ASSET).bufferedReader().use { it.readText() }
+                val paint = Paint()
+                EmojiCatalog.parse(text).supported { paint.hasGlyph(it) }
+            } catch (_: java.io.IOException) {
+                null
+            }
+            mainHandler.post {
+                emojiCatalogLoading = false
+                emojiCatalog = catalog ?: return@post
+                when (emojiMode) {
+                    EmojiPanelMode.Panel -> emojiPanel?.show(EmojiGrid(catalog.sections(emojiRecents)))
+                    EmojiPanelMode.Search -> renderEmojiSearch()
+                    EmojiPanelMode.Closed -> Unit
+                }
+            }
+        }, "emoji-catalog").apply { isDaemon = true }.start()
+    }
+
     // ── Spell mode (personal words) ───────────────────────────────────────────
 
     // ✎: spell the guess for the segment the person tapped (highlighted, or open in Segment Edit
@@ -1006,7 +1236,7 @@ class KhmerInputMethodService : InputMethodService() {
     // grows by the candidate row's height so the keyboard keeps its size.
     private fun openSpellMode() {
         val h = handler ?: return
-        if (spelling != null) return
+        if (spelling != null || emojiMode != EmojiPanelMode.Closed) return
         forgetFlow.reset()
         h.spellTarget { target ->
             // Nothing to spell any more: the composition went away, the field changed, or the

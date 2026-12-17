@@ -113,6 +113,39 @@ final class KeyboardResourceTeardownTests: XCTestCase {
         XCTAssertNil(handler.onSpellChanged)
         XCTAssertNil(handler.onNextWordRow)
     }
+
+    // The emoji views built on the first ☺ tap drop their callbacks with the rest.
+    func test_releaseInteractionsClearsTheEmojiViewsCallbacks() {
+        let root = UIView()
+        let panel = EmojiPanelView(metrics: KeyboardLayoutMetrics(device: .phone), isIPad: false)
+        panel.onEmoji = { _ in }
+        panel.onABC = {}
+        panel.backspaceKey.onTap = {}
+        let bar = EmojiSearchBarView()
+        bar.onTap = {}
+        let field = EmojiSearchFieldView()
+        field.onBack = {}
+        [panel, bar, field].forEach { root.addSubview($0) }
+
+        KeyboardResourceTeardown.releaseInteractions(in: root)
+
+        XCTAssertNil(panel.onEmoji)
+        XCTAssertNil(panel.onABC)
+        XCTAssertNil(panel.backspaceKey.onTap)
+        XCTAssertNil(bar.onTap)
+        XCTAssertNil(field.onBack)
+    }
+
+    func test_releaseCallbacksClearsTheEmojiFlowsCallbacks() {
+        let flow = EmojiFlow(router: RoutingTextProxy(app: MockTextProxy()), loader: { $0(nil) }, schedule: { $0() })
+        flow.onChange = {}
+        flow.currentDocument = { "field" }
+
+        KeyboardResourceTeardown.releaseCallbacks(of: flow)
+
+        XCTAssertNil(flow.onChange)
+        XCTAssertNil(flow.currentDocument())
+    }
 }
 
 private final class TeardownTarget: NSObject {

@@ -210,7 +210,7 @@ private final class Target: NSObject {
         letter: #selector(tapped(_:)), literal: #selector(tapped(_:)), backspace: #selector(plain),
         space: #selector(plain), returnKey: #selector(plain), togglePanel: #selector(plain),
         shift: #selector(plain), toggleEnglish: #selector(plain), numeric: #selector(plain),
-        symbols: #selector(plain), abc: #selector(plain)
+        symbols: #selector(plain), abc: #selector(plain), emoji: #selector(plain)
     )
     @objc func tapped(_ sender: UIButton) {}
     @objc func plain() {}

@@ -105,7 +105,7 @@ final class CandidateRowView: UIView, KeyboardCandidateRowDisplaying {
         for (index, label) in visible.enumerated() {
             let item = items[index]
             label.text = item.displayText
-            label.font = .systemFont(ofSize: 18, weight: .regular)
+            label.font = .systemFont(ofSize: item.fontSize ?? 18, weight: .regular)
             label.textColor = .label
             label.accessibilityLabel = item.accessibilityLabel ?? item.displayText
         }

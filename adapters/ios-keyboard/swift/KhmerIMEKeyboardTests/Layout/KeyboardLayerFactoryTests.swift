@@ -230,7 +230,7 @@ final class KeyboardLayerFactoryTests: XCTestCase {
         XCTAssertEqual(actionNames(on: buttons[4]), ["returnTapped"])
     }
 
-    // ☺ is an icon key labelled for VoiceOver; the emoji panel it opens comes later.
+    // ☺ is an icon key labelled for VoiceOver.
     func test_emojiKeyShowsTheSmileIcon() {
         let row = factory.makeBottomRow(leftLabel: "123", leftAction: ActionTarget.actions.numeric, includePeriod: true)
         let emoji = row.arrangedSubviews.compactMap { $0 as? UIButton }[1]
@@ -238,6 +238,14 @@ final class KeyboardLayerFactoryTests: XCTestCase {
         XCTAssertNotNil(emoji.image(for: .normal))
         XCTAssertNil(emoji.title(for: .normal))
         XCTAssertEqual(emoji.accessibilityLabel, "Emoji")
+    }
+
+    // A tap on ☺ opens the emoji panel.
+    func test_emojiKeyOpensTheEmojiPanel() {
+        let row = factory.makeBottomRow(leftLabel: "123", leftAction: ActionTarget.actions.numeric, includePeriod: true)
+        let emoji = row.arrangedSubviews.compactMap { $0 as? UIButton }[1]
+
+        XCTAssertEqual(actionNames(on: emoji), ["emojiTapped"])
     }
 
     // Balanced row: the four side keys share one width, so the space bar sits in the middle.
@@ -390,7 +398,8 @@ private final class ActionTarget: NSObject {
         toggleEnglish: #selector(toggleEnglishTapped),
         numeric: #selector(numericTapped),
         symbols: #selector(symbolsTapped),
-        abc: #selector(abcTapped)
+        abc: #selector(abcTapped),
+        emoji: #selector(emojiTapped)
     )
 
     @objc func letterTapped(_ sender: UIButton) {}
@@ -406,4 +415,5 @@ private final class ActionTarget: NSObject {
     @objc func numericTapped() {}
     @objc func symbolsTapped() {}
     @objc func abcTapped() {}
+    @objc func emojiTapped() {}
 }

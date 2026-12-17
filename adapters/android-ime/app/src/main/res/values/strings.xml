@@ -88,4 +88,8 @@
     <string name="support_body">KhmerIME ជាគម្រោងស្ម័គ្រចិត្ត។ ការគាំទ្ររបស់អ្នកជួយឲ្យក្រុមការងារយើងខ្ញុំអាចបន្តការអភិវឌ្ឍ ការរចនា និងការថែទាំជាបន្តបន្ទាប់។</string>
     <string name="support_qr_caption">ABA Mobile</string>
     <string name="support_qr_description">អ្នកអាចចូលរួមដោយការបរិច្ចាគតាមរយៈ QR កូដ ABA</string>
+
+    <!-- Emoji panel accessibility labels (English for now; Khmer wording to be confirmed). -->
+    <string name="emoji_search">Search emoji</string>
+    <string name="emoji_back">Back</string>
 </resources>

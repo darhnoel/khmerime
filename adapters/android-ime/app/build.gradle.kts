@@ -52,6 +52,13 @@ android {
             signingConfig = signingConfigs.findByName("release")
         }
     }
+    // The emoji panel's data and its Unicode licence ship from data/emoji (emoji-km.tsv,
+    // LICENSE-UNICODE.txt, pins-km.tsv) as assets.
+    sourceSets {
+        getByName("main") {
+            assets.directories.add("../../../data/emoji")
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11

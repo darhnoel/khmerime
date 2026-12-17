@@ -210,7 +210,7 @@ final class KeyboardInputHandler {
     // MARK: - Lifecycle
 
     // The learning gate last pushed to the session.
-    private var learningAllowed = true
+    private(set) var learningAllowed = true
 
     func focusIn() {
         let state = session.focusIn()
@@ -863,6 +863,31 @@ final class KeyboardInputHandler {
         guard force || allowed != learningAllowed else { return }
         learningAllowed = allowed
         dispatcher.onSession { [weak self] in self?.session.setLearningEnabled(allowed) }
+    }
+
+    // MARK: - Text target (emoji search)
+
+    // The proxy now edits other text (the emoji search field took over, or gave the app back):
+    // what was remembered about the old text no longer holds, and learning follows the new one.
+    func textTargetChanged() {
+        pendingAutoSpaceCheck = false
+        pendingEnglishDoubleSpaceCheck = false
+        caretPlan = []
+        caretTextLength = -1
+        applyLearningGate()
+        if isEnglishMode {
+            englishWord = Self.currentEnglishWord(proxy.documentContextBeforeInput ?? "")
+            refreshEnglishSuggestions()
+        }
+        refreshNextWordRow()
+    }
+
+    // Commits the word being typed, if any, to the text the proxy points at now, then runs `done`
+    // on main once that commit has landed (the session queue and main run in order).
+    func commitPendingComposition(then done: @escaping () -> Void) {
+        if !romanBuffer.isEmpty, keyboardState != .charPick { commitComposition() }
+        let dispatcher = dispatcher
+        dispatcher.onSession { dispatcher.onMain(done) }
     }
 
     // Recomputes the row from the text before the caret and emits it.

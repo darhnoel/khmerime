@@ -49,4 +49,41 @@ final class KeyboardLayerVisibilityTests: XCTestCase {
         XCTAssertFalse(visibility.showsCandidateRow)
         XCTAssertTrue(visibility.showsSpell)
     }
+
+    // The emoji panel covers the key layers and the candidate row (its search bar sits there);
+    // the strip keeps the tool pill.
+    func test_emojiPanelHidesTheKeyLayersAndTheCandidateRow() {
+        let visibility = KeyboardLayerVisibility(state: .qwerty, emoji: .panel)
+
+        XCTAssertFalse(visibility.showsQwerty)
+        XCTAssertFalse(visibility.showsNumeric)
+        XCTAssertFalse(visibility.showsSymbols)
+        XCTAssertFalse(visibility.showsCandidateRow)
+        XCTAssertTrue(visibility.showsStrip)
+        XCTAssertTrue(visibility.showsEmojiPanel)
+        XCTAssertTrue(visibility.showsEmojiSearchBar)
+        XCTAssertFalse(visibility.showsEmojiSearchField)
+    }
+
+    // Emoji search: the letter keys edit the query, the search field takes the strip's row and
+    // the results the candidate row.
+    func test_emojiSearchShowsTheLetterKeysUnderTheSearchField() {
+        let visibility = KeyboardLayerVisibility(state: .qwerty, emoji: .search)
+
+        XCTAssertTrue(visibility.showsQwerty)
+        XCTAssertTrue(visibility.showsCandidateRow)
+        XCTAssertFalse(visibility.showsStrip)
+        XCTAssertFalse(visibility.showsEmojiPanel)
+        XCTAssertFalse(visibility.showsEmojiSearchBar)
+        XCTAssertTrue(visibility.showsEmojiSearchField)
+    }
+
+    func test_closedEmojiShowsNoEmojiViews() {
+        let visibility = KeyboardLayerVisibility(state: .qwerty)
+
+        XCTAssertTrue(visibility.showsStrip)
+        XCTAssertFalse(visibility.showsEmojiPanel)
+        XCTAssertFalse(visibility.showsEmojiSearchBar)
+        XCTAssertFalse(visibility.showsEmojiSearchField)
+    }
 }

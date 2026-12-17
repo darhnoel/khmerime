@@ -40,6 +40,7 @@ struct KeyboardLayerActions {
     let numeric: Selector
     let symbols: Selector
     let abc: Selector
+    let emoji: Selector
 }
 
 struct KeyboardLayerFactory {
@@ -205,8 +206,7 @@ struct KeyboardLayerFactory {
         return row
     }
 
-    // ☺: an icon key next to 123. The emoji panel it opens comes with kb/emoji; until then a tap
-    // does nothing.
+    // ☺: an icon key next to 123; a tap opens the emoji panel.
     private func makeEmojiKey() -> UIButton {
         let key = GlassKeyButton(frame: .zero)
         KeyStyle.applySpecial(key, isIPad: isIPad)
@@ -215,6 +215,7 @@ struct KeyboardLayerFactory {
         key.accessibilityLabel = "Emoji"
         key.tag = Self.emojiKeyTag
         key.widthAnchor.constraint(equalToConstant: specialKeyW).isActive = true
+        key.addTarget(target, action: actions.emoji, for: .touchUpInside)
         return key
     }
 

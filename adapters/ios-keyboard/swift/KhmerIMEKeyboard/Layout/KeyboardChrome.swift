@@ -4,11 +4,14 @@ struct QuickAccessItem: Equatable {
     let displayText: String
     let commitText: String
     let accessibilityLabel: String?
+    // The chip's point size; nil = the row's usual size (emoji results show larger).
+    let fontSize: CGFloat?
 
-    init(_ displayText: String, commitText: String? = nil, accessibilityLabel: String? = nil) {
+    init(_ displayText: String, commitText: String? = nil, accessibilityLabel: String? = nil, fontSize: CGFloat? = nil) {
         self.displayText = displayText
         self.commitText = commitText ?? displayText
         self.accessibilityLabel = accessibilityLabel
+        self.fontSize = fontSize
     }
 }
 
@@ -57,6 +60,11 @@ enum KeyboardChrome {
         case composition
         // Spell mode: the spelling strip and the tab row fill both rows.
         case spell
+        // The emoji panel: the tool pill and the search bar.
+        case emojiPanel
+        // Emoji search: the search field and the results. `composing`: a word of the query is
+        // being typed, so ✦, 123, EN and ☺ rest as in a composition.
+        case emojiSearch(composing: Bool)
 
         var rowCount: Int {
             switch self {
@@ -64,7 +72,7 @@ enum KeyboardChrome {
                 return 0
             case .charPickQuickAccess, .charPickCandidates, .englishSuggestions, .englishIdle:
                 return 1
-            case .quickAccess, .composition, .spell:
+            case .quickAccess, .composition, .spell, .emojiPanel, .emojiSearch:
                 return 2
             }
         }
@@ -75,7 +83,7 @@ enum KeyboardChrome {
                 return .none
             case .charPickQuickAccess, .charPickCandidates, .englishSuggestions, .englishIdle:
                 return .candidateOnly
-            case .quickAccess, .composition, .spell:
+            case .quickAccess, .composition, .spell, .emojiPanel, .emojiSearch:
                 return .stripAndCandidate
             }
         }
@@ -86,14 +94,20 @@ enum KeyboardChrome {
         typingEnglishWord: Bool = false,
         keyboardState: KeyboardState,
         romanHint: String,
-        state: IosRenderState
+        state: IosRenderState,
+        emoji: EmojiMode = .closed
     ) -> Presentation {
         if keyboardState == .spell { return .spell }
+        let isComposing = !romanHint.isEmpty || !state.segments.isEmpty || !state.preedit.isEmpty
+        switch emoji {
+        case .panel: return .emojiPanel
+        case .search: return .emojiSearch(composing: isComposing && !isEnglish && keyboardState != .charPick)
+        case .closed: break
+        }
         if isEnglish { return typingEnglishWord ? .englishSuggestions : .englishIdle }
         if keyboardState == .charPick {
             return state.candidates.isEmpty ? .charPickQuickAccess : .charPickCandidates
         }
-        let isComposing = !romanHint.isEmpty || !state.segments.isEmpty || !state.preedit.isEmpty
         return isComposing ? .composition : .quickAccess
     }
 
@@ -107,8 +121,9 @@ enum KeyboardChrome {
 }
 
 extension SmartKeyTouchRule {
-    /// True when the ✦ key shows its resting (dimmed) look: a Composition is active.
+    /// True when the ✦ key shows its resting (dimmed) look: a Composition is active (in the app
+    /// or in the emoji search).
     static func rests(_ presentation: KeyboardChrome.Presentation) -> Bool {
-        presentation == .composition
+        presentation == .composition || presentation == .emojiSearch(composing: true)
     }
 }

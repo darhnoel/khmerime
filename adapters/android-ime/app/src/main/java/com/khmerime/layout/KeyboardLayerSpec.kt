@@ -133,7 +133,7 @@ object KeyboardLayerSpec {
         KeyboardKey(label, action)
 
     // ☺ next to the layer key, a monochrome icon like the globe. "Emoji" is the accessibility
-    // label. The emoji panel it opens comes with kb/emoji; until then a tap does nothing.
+    // label. A tap opens the emoji panel (EmojiPanelFlow).
     private fun emojiKey(): KeyboardKey =
         KeyboardKey("Emoji", KeyboardKeyAction.Emoji, iconRes = R.drawable.ic_emoji)
 }

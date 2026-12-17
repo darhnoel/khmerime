@@ -36,6 +36,14 @@ final class KeyboardRootView: UIView {
     // English between words: the idle tool pill, centred over the candidate row (the one
     // English row), so the globe is there in English too. Hidden in every other presentation.
     let englishToolPill = IdleToolPillView()
+    // The emoji views, built on the first ☺ tap (installEmojiViews): the panel over the key
+    // area, its search bar over row 2, and the search field over row 1.
+    private(set) var emojiPanelView: EmojiPanelView?
+    private(set) var emojiSearchBarView: EmojiSearchBarView?
+    private(set) var emojiSearchFieldView: EmojiSearchFieldView?
+    private(set) var emojiMode: EmojiMode = .closed
+    private var keyboardState: KeyboardState = .qwerty
+    private let keyAreaHeight: CGFloat
 
     // Height constraints for the two chrome rows. Driven by KeyboardChrome.Rows
     // so roman composition can reserve both rows while CharPick reserves only
@@ -68,6 +76,7 @@ final class KeyboardRootView: UIView {
         // The key area never changes size — it equals the keyboard height with the
         // chrome collapsed. Keys are bottom-pinned to this fixed height.
         let keyAreaHeight = metrics.idleKeyboardHeight
+        self.keyAreaHeight = keyAreaHeight
         super.init(frame: .zero)
 
         backgroundColor = .clear
@@ -166,15 +175,72 @@ final class KeyboardRootView: UIView {
     }
 
     func apply(_ state: KeyboardState) {
-        let visibility = KeyboardLayerVisibility(state: state)
+        keyboardState = state
+        let visibility = KeyboardLayerVisibility(state: state, emoji: emojiMode)
         qwertyView.isHidden = !visibility.showsQwerty
         numericView.isHidden = !visibility.showsNumeric
         symbolsView.isHidden = !visibility.showsSymbols
         candidateRowView.isHidden = !visibility.showsCandidateRow
-        stripView.isHidden = visibility.showsSpell
+        stripView.isHidden = !visibility.showsStrip
         spellStripView.isHidden = !visibility.showsSpell
         spellKeyAreaView.isHidden = !visibility.showsSpell
-        if visibility.showsSpell { hideKeyPreview() }
+        emojiPanelView?.isHidden = !visibility.showsEmojiPanel
+        emojiSearchBarView?.isHidden = !visibility.showsEmojiSearchBar
+        emojiSearchFieldView?.isHidden = !visibility.showsEmojiSearchField
+        if visibility.showsSpell || visibility.showsEmojiPanel { hideKeyPreview() }
+    }
+
+    // MARK: - Emoji
+
+    // Adds the emoji views (once): the panel bottom-pinned over the key area, the search bar over
+    // row 2, the search field over row 1. Below the Forget card and the key preview.
+    func installEmojiViews(panel: EmojiPanelView, searchBar: EmojiSearchBarView, searchField: EmojiSearchFieldView) {
+        guard emojiPanelView == nil else { return }
+        emojiPanelView = panel
+        emojiSearchBarView = searchBar
+        emojiSearchFieldView = searchField
+        for view in [panel, searchBar, searchField] as [UIView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            insertSubview(view, belowSubview: englishToolPill)
+        }
+        NSLayoutConstraint.activate([
+            panel.heightAnchor.constraint(equalToConstant: keyAreaHeight),
+            panel.leadingAnchor.constraint(equalTo: leadingAnchor),
+            panel.trailingAnchor.constraint(equalTo: trailingAnchor),
+            panel.bottomAnchor.constraint(equalTo: bottomAnchor),
+
+            searchBar.topAnchor.constraint(equalTo: candidateRowView.topAnchor),
+            searchBar.bottomAnchor.constraint(equalTo: candidateRowView.bottomAnchor),
+            searchBar.leadingAnchor.constraint(equalTo: leadingAnchor),
+            searchBar.trailingAnchor.constraint(equalTo: trailingAnchor),
+
+            searchField.topAnchor.constraint(equalTo: stripView.topAnchor),
+            searchField.bottomAnchor.constraint(equalTo: stripView.bottomAnchor),
+            searchField.leadingAnchor.constraint(equalTo: leadingAnchor),
+            searchField.trailingAnchor.constraint(equalTo: trailingAnchor),
+        ])
+        apply(keyboardState)
+    }
+
+    func setEmojiMode(_ mode: EmojiMode) {
+        emojiMode = mode
+        apply(keyboardState)
+    }
+
+    // The emoji panel's chrome: row 1 keeps the idle tool pill; the search bar covers row 2.
+    func showEmojiPanelChrome(appearance: KeyboardAppearance, onTool: @escaping (IdleTool) -> Void) {
+        englishToolPill.isHidden = true
+        stripDisplay.showIdleTools(appearance: appearance, active: nil, onTap: onTool)
+        candidateRowDisplay.clear()
+    }
+
+    // Emoji search: the query in the search field (row 1), the matching emoji in row 2.
+    func showEmojiSearch(query: EmojiQueryDisplay, results: [String], onSelected: @escaping (String) -> Void) {
+        englishToolPill.isHidden = true
+        emojiSearchFieldView?.show(query)
+        // Always the chip row (empty when nothing matches): never the phrase wheel.
+        let items = results.map { QuickAccessItem($0, fontSize: 28) }
+        candidateRowDisplay.showQuickAccess(items) { onSelected($0.commitText) }
     }
 
     // Spell mode: draws the word being spelled in the spelling strip and keys.

@@ -26,6 +26,9 @@ class KhmerInputHandler(
     // ⌫ there is the plain field edit. Mirrors the session's roman cursor.
     var romanCursor: Int? = null
         private set
+
+    // The roman of the word being typed; empty when nothing is composing.
+    val composingRoman: String get() = romanBuffer
     private var lastState: KhmerRenderState? = null
 
     // Debounced, off-hot-path model refine (Smart mode only). Renders through the
@@ -672,6 +675,13 @@ class KhmerInputHandler(
     // Off for fields that must not teach the keyboard (see LearningPolicy).
     fun setLearningEnabled(enabled: Boolean) {
         dispatcher.onSession { session.setLearningEnabled(enabled) }
+    }
+
+    // Commits the word being typed, if any, then runs `then` once every commit on its way has
+    // landed (the emoji search leaves its buffer only after the query's last word is in it).
+    fun commitThen(then: () -> Unit) {
+        if (romanBuffer.isNotEmpty()) commitComposition()
+        afterPendingCommits(then)
     }
 
     // Draw the last state again (spell mode closed without a change).
