@@ -93,7 +93,7 @@ struct KeyboardLayerFactory {
     static let shiftSlotKeyTag = SmartKeyTags.shiftSlot
     // The space key of every main layer; the controller adds the slide gesture to these.
     static let spaceKeyTag = 995
-    static let emojiKeyTag = 994
+    static let emojiKeyTag = SmartKeyTags.emoji
 
     // The Khmer top row carries the Khmer digits as hints: a hold on Q–P inserts the digit.
     static let topLetters = ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"]

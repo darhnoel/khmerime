@@ -43,7 +43,7 @@ final class KeyAreaView: UIView {
 
     private var restingKeys: [GlassKeyButton] {
         allDescendants(ofType: GlassKeyButton.self).filter {
-            ["EN", "123"].contains($0.title(for: .normal)) || $0.tag == KeyboardLayerFactory.emojiKeyTag
+            ["EN", "123"].contains($0.title(for: .normal)) || $0.tag == SmartKeyTags.emoji
         }
     }
 
