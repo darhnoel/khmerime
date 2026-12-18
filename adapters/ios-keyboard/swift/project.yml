@@ -165,7 +165,6 @@ targets:
       - path: KhmerIMEKeyboard/Input/TextProxy.swift
       - path: KhmerIMEKeyboard/Emoji/EmojiCatalog.swift
       - path: KhmerIMEKeyboard/Emoji/EmojiSupport.swift
-      - path: KhmerIMEKeyboard/Emoji/EmojiRecents.swift
       - path: KhmerIMEKeyboard/Emoji/EmojiSearchBuffer.swift
       - path: KhmerIMEKeyboard/Emoji/RoutingTextProxy.swift
       - path: KhmerIMEKeyboard/Emoji/EmojiFlow.swift

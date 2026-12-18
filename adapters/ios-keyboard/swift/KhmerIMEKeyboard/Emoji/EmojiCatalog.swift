@@ -47,12 +47,11 @@ struct EmojiEntry: Equatable {
     var englishWords: [String] = []
 }
 
-/// A run of the grid: Recent, or one category. `all` is the order of the panel's section buttons.
+/// A run of the grid: one category. `all` is the order of the panel's section buttons.
 enum EmojiSectionKind: Hashable {
-    case recent
     case category(EmojiCategory)
 
-    static let all: [EmojiSectionKind] = [.recent] + EmojiCategory.allCases.map { .category($0) }
+    static let all: [EmojiSectionKind] = EmojiCategory.allCases.map { .category($0) }
 }
 
 struct EmojiSection: Equatable {
@@ -115,14 +114,13 @@ struct EmojiCatalog {
         return EmojiCatalog(entries: kept, pins: pins.mapValues { $0.filter(drawable.contains) })
     }
 
-    /// The grid's sections: Recent first when there are recents, then each category in panel order.
-    func sections(recents: [String]) -> [EmojiSection] {
+    /// The grid's sections: each category in panel order.
+    func sections() -> [EmojiSection] {
         var byCategory: [EmojiCategory: [String]] = [:]
         for entry in entries { byCategory[entry.category, default: []].append(entry.emoji) }
-        let categories = EmojiCategory.allCases.compactMap { category in
+        return EmojiCategory.allCases.compactMap { category in
             byCategory[category].map { EmojiSection(kind: .category(category), emoji: $0) }
         }
-        return recents.isEmpty ? categories : [EmojiSection(kind: .recent, emoji: recents)] + categories
     }
 
     /// Emoji for `query`, best first, at most `limit`: the pins for the exact query, then emoji with

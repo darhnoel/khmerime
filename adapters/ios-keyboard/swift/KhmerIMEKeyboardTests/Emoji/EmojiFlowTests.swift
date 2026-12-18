@@ -14,8 +14,6 @@ final class EmojiFlowTests: XCTestCase {
         return EmojiCatalog(tsv: try! String(contentsOf: url, encoding: .utf8))
     }()
 
-    private var suite = ""
-    private var defaults: UserDefaults!
     private var app: MockTextProxy!
     private var router: RoutingTextProxy!
     private var handler: KeyboardInputHandler!
@@ -26,15 +24,12 @@ final class EmojiFlowTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        suite = "test.emoji-flow.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
         app = MockTextProxy()
         router = RoutingTextProxy(app: app)
         handler = KeyboardInputHandler(proxy: router, session: KeyboardSession(), dispatcher: SynchronousDispatcher())
         handler.focusIn()
         flow = EmojiFlow(
             router: router,
-            recentsStore: EmojiRecentsStore(defaults: defaults),
             loader: { [unowned self] done in
                 self.loads += 1
                 done(Self.catalog)
@@ -44,11 +39,6 @@ final class EmojiFlowTests: XCTestCase {
         flow.handler = handler
         flow.currentDocument = { [unowned self] in self.document }
         flow.onChange = { [unowned self] in self.changes += 1 }
-    }
-
-    override func tearDown() {
-        defaults.removePersistentDomain(forName: suite)
-        super.tearDown()
     }
 
     // MARK: - Opening
@@ -64,7 +54,7 @@ final class EmojiFlowTests: XCTestCase {
         XCTAssertEqual(flow.mode, .panel)
         XCTAssertGreaterThan(changes, 0)
         XCTAssertEqual(loads, 1)
-        XCTAssertEqual(flow.sections.first?.kind, .category(.smileys), "no Recent section while it is empty")
+        XCTAssertEqual(flow.sections.first?.kind, .category(.smileys), "the panel opens on Smileys & People")
 
         flow.abcTapped()
         flow.emojiKeyTapped()
@@ -243,13 +233,11 @@ final class EmojiFlowTests: XCTestCase {
 
     // MARK: - Choosing an emoji
 
-    func test_select_inThePanel_typesIntoTheApp_andGoesFirstInRecent() {
+    func test_select_inThePanel_typesIntoTheApp() {
         flow.emojiKeyTapped()
         flow.select("🔥")
         flow.select("😀")
         XCTAssertEqual(app.text, "🔥😀")
-        XCTAssertEqual(flow.recents, ["😀", "🔥"])
-        XCTAssertEqual(EmojiRecentsStore(defaults: defaults).load(), ["😀", "🔥"])
     }
 
     func test_select_inSearch_typesIntoTheApp_andKeepsTheQuery() {
@@ -260,13 +248,5 @@ final class EmojiFlowTests: XCTestCase {
         XCTAssertEqual(app.text, "😂")
         XCTAssertEqual(flow.query, Self.laugh)
         XCTAssertEqual(flow.mode, .search)
-    }
-
-    func test_recent_isTheFirstSectionOnTheNextOpen() {
-        flow.emojiKeyTapped()
-        flow.select("🔥")
-        flow.abcTapped()
-        flow.emojiKeyTapped()
-        XCTAssertEqual(flow.sections.first, EmojiSection(kind: .recent, emoji: ["🔥"]))
     }
 }

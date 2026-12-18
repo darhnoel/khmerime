@@ -38,10 +38,8 @@ final class EmojiFlow {
 
     private(set) var mode: EmojiMode = .closed
     private(set) var catalog: EmojiCatalog?
-    private(set) var recents: [String] = []
     private(set) var sections: [EmojiSection] = []
 
-    private let recentsStore: EmojiRecentsStore
     private let loader: CatalogLoader
     private let schedule: (@escaping () -> Void) -> Void
     private var isLoading = false
@@ -54,12 +52,10 @@ final class EmojiFlow {
 
     init(
         router: RoutingTextProxy,
-        recentsStore: EmojiRecentsStore = EmojiRecentsStore(),
         loader: @escaping CatalogLoader = EmojiFlow.bundledLoader(),
         schedule: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
     ) {
         self.router = router
-        self.recentsStore = recentsStore
         self.loader = loader
         self.schedule = schedule
         // Each edit of the query redraws once, after the handler's run of edits (a commit deletes
@@ -184,23 +180,19 @@ final class EmojiFlow {
         close()
     }
 
-    /// An emoji from the grid or the results: typed into the app, first in Recent. The grid keeps
-    /// its order until it is shown again, so nothing moves under the finger.
+    /// An emoji from the grid or the results: typed into the app. The grid keeps its place.
     func select(_ emoji: String) {
         if router.target == .app, let handler {
             handler.insertQuickAccess(emoji)
         } else {
             router.app.insertText(emoji)
         }
-        recents = EmojiRecents.adding(emoji, to: recents)
-        recentsStore.save(recents)
     }
 
     // MARK: - Private
 
     private func open() {
         openedDocument = currentDocument()
-        recents = recentsStore.load()
         bringLetterKeysBack()
         mode = .panel
         refreshSections()
@@ -237,7 +229,7 @@ final class EmojiFlow {
     }
 
     private func refreshSections() {
-        sections = catalog?.sections(recents: recents) ?? []
+        sections = catalog?.sections() ?? []
     }
 
     private func loadCatalogIfNeeded() {

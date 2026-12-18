@@ -12,15 +12,15 @@ class EmojiPanelSpecTest {
     private val row = EmojiPanelSpec.bottomRow()
 
     @Test
-    fun bottomRow_isAbc_nineSections_backspace() {
-        assertEquals(11, row.size)
+    fun bottomRow_isAbc_eightSections_backspace() {
+        assertEquals(10, row.size)
         val abc = row.first() as EmojiPanelKey.Key
         assertEquals("ABC", abc.key.label)
         assertEquals(KeyboardKeyAction.SwitchToQwerty, abc.key.action)
         val backspace = row.last() as EmojiPanelKey.Key
         assertEquals(KeyboardKeyAction.Backspace, backspace.key.action)
         assertEquals(
-            listOf("🕘", "😀", "🐻", "🍔", "⚽", "🚗", "💡", "❤️", "🏳️"),
+            listOf("😀", "🐻", "🍔", "⚽", "🚗", "💡", "❤️", "🏳️"),
             row.drop(1).dropLast(1).map { (it as EmojiPanelKey.Section).kind.icon },
         )
     }
@@ -29,7 +29,7 @@ class EmojiPanelSpecTest {
     fun sections_followTheGridOrder_withEnglishLabels() {
         assertEquals(
             listOf(
-                "Recent", "Smileys & People", "Animals", "Food", "Activities", "Travel",
+                "Smileys & People", "Animals", "Food", "Activities", "Travel",
                 "Objects", "Symbols", "Flags",
             ),
             row.filterIsInstance<EmojiPanelKey.Section>().map { it.kind.label },
