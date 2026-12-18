@@ -14,7 +14,7 @@ sealed interface EmojiPanelKey {
 
 // EmojiPanelSpec
 // ==============
-// The panel's bottom row: ABC (the 123 key's frame) · the nine section buttons · ⌫ (the return
+// The panel's bottom row: ABC (the 123 key's frame) · the eight section buttons · ⌫ (the return
 // key's frame, with the normal ⌫ tap and hold-repeat).
 object EmojiPanelSpec {
     fun bottomRow(): List<EmojiPanelKey> =

@@ -3,7 +3,7 @@ import XCTest
 @testable import KhmerIMEKeyboard
 
 // The emoji panel over the key area: an 8-column grid in the top three key rows and a bottom row of
-// ABC · 9 section buttons · ⌫. Its search bar (row 2) and search field (row 1) are tested below.
+// ABC · 8 section buttons · ⌫. Its search bar (row 2) and search field (row 1) are tested below.
 final class EmojiPanelViewTests: XCTestCase {
 
     private let metrics = KeyboardLayoutMetrics(device: .phone)
@@ -43,7 +43,7 @@ final class EmojiPanelViewTests: XCTestCase {
 
     // MARK: - Bottom row
 
-    func test_bottomRow_isABC_nineSections_backspace_leftToRight() {
+    func test_bottomRow_isABC_eightSections_backspace_leftToRight() {
         let panel = makePanel()
         let abc = panel.abcKey.convert(panel.abcKey.bounds, to: panel)
         let backspace = panel.backspaceKey.convert(panel.backspaceKey.bounds, to: panel)
@@ -51,12 +51,12 @@ final class EmojiPanelViewTests: XCTestCase {
 
         XCTAssertEqual(panel.abcKey.title(for: .normal), "ABC")
         XCTAssertEqual(panel.backspaceKey.title(for: .normal), "⌫")
-        XCTAssertEqual(panel.sectionButtons.count, 9)
+        XCTAssertEqual(panel.sectionButtons.count, 8)
         XCTAssertLessThan(abc.maxX, buttons[0].minX)
         for (left, right) in zip(buttons, buttons.dropFirst()) {
             XCTAssertLessThanOrEqual(left.maxX, right.minX)
         }
-        XCTAssertLessThan(buttons[8].maxX, backspace.minX)
+        XCTAssertLessThan(buttons[7].maxX, backspace.minX)
         XCTAssertEqual(abc.midY, backspace.midY, accuracy: 0.5)
         XCTAssertEqual(abc.maxY, metrics.idleKeyboardHeight - metrics.keyBottomInset, accuracy: 0.5)
     }
@@ -73,11 +73,11 @@ final class EmojiPanelViewTests: XCTestCase {
         let panel = makePanel()
         XCTAssertEqual(
             panel.sectionButtons.map { $0.title(for: .normal) },
-            ["🕘", "😀", "🐻", "🍔", "⚽", "🚗", "💡", "❤️", "🏳️"]
+            ["😀", "🐻", "🍔", "⚽", "🚗", "💡", "❤️", "🏳️"]
         )
         XCTAssertEqual(
             panel.sectionButtons.map(\.accessibilityLabel),
-            ["Recent", "Smileys & People", "Animals", "Food", "Activities", "Travel", "Objects", "Symbols", "Flags"]
+            ["Smileys & People", "Animals", "Food", "Activities", "Travel", "Objects", "Symbols", "Flags"]
         )
         XCTAssertEqual(panel.sectionButtons.map(\.kind), EmojiSectionKind.all)
     }
@@ -120,30 +120,22 @@ final class EmojiPanelViewTests: XCTestCase {
 
     // MARK: - Section buttons
 
-    func test_sections_highlightTheFirstAndDisableRecentWhenEmpty() {
+    func test_sections_highlightTheFirst() {
         let panel = makePanel()
         panel.show(sections)
         XCTAssertEqual(panel.currentSection, .category(.smileys))
-        XCTAssertTrue(panel.sectionButtons[1].isCurrent)
-        XCTAssertFalse(panel.sectionButtons[2].isCurrent)
-        XCTAssertFalse(panel.sectionButtons[0].isEnabled, "no Recent section to go to")
-        XCTAssertFalse(panel.sectionButtons[3].isEnabled, "no Food section in this data")
+        XCTAssertTrue(panel.sectionButtons[0].isCurrent)
+        XCTAssertFalse(panel.sectionButtons[1].isCurrent)
+        XCTAssertFalse(panel.sectionButtons[2].isEnabled, "no Food section in this data")
     }
 
     func test_sectionTap_jumpsAndHighlights() {
         let panel = makePanel()
         panel.show(sections)
-        panel.sectionButtons[2].sendActions(for: .touchUpInside)
+        panel.sectionButtons[1].sendActions(for: .touchUpInside)
         XCTAssertEqual(panel.currentSection, .category(.animals))
-        XCTAssertTrue(panel.sectionButtons[2].isCurrent)
-        XCTAssertFalse(panel.sectionButtons[1].isCurrent)
-    }
-
-    func test_recentSection_enablesItsButton() {
-        let panel = makePanel()
-        panel.show([EmojiSection(kind: .recent, emoji: ["🔥"])] + sections)
-        XCTAssertTrue(panel.sectionButtons[0].isEnabled)
-        XCTAssertEqual(panel.currentSection, .recent)
+        XCTAssertTrue(panel.sectionButtons[1].isCurrent)
+        XCTAssertFalse(panel.sectionButtons[0].isCurrent)
     }
 
     // MARK: - Search bar and field

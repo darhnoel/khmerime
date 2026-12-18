@@ -7,8 +7,8 @@ import org.junit.Test
 class EmojiGridTest {
 
     private val sections = listOf(
-        EmojiSection(EmojiSectionKind.Recent, listOf("a", "b", "c")),
         EmojiSection(EmojiSectionKind.Smileys, (1..10).map { "s$it" }),
+        EmojiSection(EmojiSectionKind.Animals, listOf("a", "b", "c")),
         EmojiSection(EmojiSectionKind.Flags, listOf("f")),
     )
 
@@ -16,13 +16,13 @@ class EmojiGridTest {
     fun eachSection_startsOnANewRow() {
         val grid = EmojiGrid(sections, columns = 8)
 
-        assertEquals(0, grid.startOf(EmojiSectionKind.Recent))
-        assertEquals(8, grid.startOf(EmojiSectionKind.Smileys))
+        assertEquals(0, grid.startOf(EmojiSectionKind.Smileys))
+        assertEquals(16, grid.startOf(EmojiSectionKind.Animals))
         assertEquals(24, grid.startOf(EmojiSectionKind.Flags))
         assertEquals(32, grid.cells.size)
-        assertEquals("a", grid.cells[0])
-        assertNull("padding after a short section", grid.cells[3])
-        assertEquals("s10", grid.cells[17])
+        assertEquals("s1", grid.cells[0])
+        assertNull("padding after a short section", grid.cells[19])
+        assertEquals("s10", grid.cells[9])
         assertEquals("f", grid.cells[24])
     }
 
@@ -30,9 +30,10 @@ class EmojiGridTest {
     fun sectionAt_namesTheSectionOfAPosition() {
         val grid = EmojiGrid(sections, columns = 8)
 
-        assertEquals(EmojiSectionKind.Recent, grid.sectionAt(5))
-        assertEquals(EmojiSectionKind.Smileys, grid.sectionAt(8))
-        assertEquals(EmojiSectionKind.Smileys, grid.sectionAt(23))
+        assertEquals(EmojiSectionKind.Smileys, grid.sectionAt(5))
+        assertEquals(EmojiSectionKind.Smileys, grid.sectionAt(15))
+        assertEquals(EmojiSectionKind.Animals, grid.sectionAt(16))
+        assertEquals(EmojiSectionKind.Animals, grid.sectionAt(23))
         assertEquals(EmojiSectionKind.Flags, grid.sectionAt(31))
     }
 
@@ -40,7 +41,7 @@ class EmojiGridTest {
     fun startOf_aMissingSection_isNull() {
         val grid = EmojiGrid(sections.drop(1), columns = 8)
 
-        assertNull(grid.startOf(EmojiSectionKind.Recent))
-        assertEquals(EmojiSectionKind.Smileys, grid.sectionAt(0))
+        assertNull(grid.startOf(EmojiSectionKind.Smileys))
+        assertEquals(EmojiSectionKind.Animals, grid.sectionAt(0))
     }
 }

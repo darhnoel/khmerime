@@ -8,14 +8,14 @@ The ☺ key balances the bottom row and rests while a word is typed, but it open
 
 ## Decision
 
-- ☺ turns the key area into an emoji grid. Row 1 keeps its tools, row 2 becomes a search bar, and the panel's bottom row is ABC, nine section buttons (Recent, Smileys & People, Animals, Food, Activities, Travel, Objects, Symbols, Flags) and ⌫.
+- ☺ turns the key area into an emoji grid. Row 1 keeps its tools, row 2 becomes a search bar, and the panel's bottom row is ABC, eight section buttons (Smileys & People, Animals, Food, Activities, Travel, Objects, Symbols, Flags) and ⌫.
 - Tapping the search bar brings back the letter keys. Typing goes into the search field through the normal composition flow. The field shows the Khmer with the typed roman small and grey beside it, and the matching emoji fill row 2. ‹ or ☺ returns to the grid; ABC returns to the keys.
 - Emoji always land in the app's text; search text never does. Learning is off while searching.
 - Data: `data/emoji/emoji-km.tsv`, built by `scripts/data/emoji/build_emoji_data.py` from Unicode emoji 18.0 and CLDR `km` and `en` annotations at a pinned commit, with hand-picked first results in `data/emoji/pins-km.tsv`. Both apps ship it with `LICENSE-UNICODE.txt`.
 - Results search every Khmer spelling the engine offers for the typed word, because its first spelling is often a variant missing from CLDR (*srolanh* gives ស្រលាញ់ first and ស្រឡាញ់ second). Within each spelling, pinned emoji come first, then an exact word, a word that starts with the query, and a word that contains it, each in panel order.
 - The typed roman also searches the CLDR English words, so *love* or *haha* work too. English results follow all Khmer results.
 - Each phone shows only emoji it can draw: iOS by OS version, Android by asking the font.
-- Recent holds the last 24 emoji on the phone.
+- The panel opens on Smileys & People. The keyboard stores nothing about the emoji typed.
 
 ## Consequences
 

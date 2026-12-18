@@ -38,14 +38,12 @@ class EmojiCatalog(
         return EmojiCatalog(kept, pins.mapValues { (_, emoji) -> emoji.filter { it in known } })
     }
 
-    // The grid's sections: Recent first when there are recents, then each category in panel order
-    // (a category with no emoji is left out).
-    fun sections(recents: List<String>): List<EmojiSection> {
+    // The grid's sections: each category in panel order (a category with no emoji is left out).
+    fun sections(): List<EmojiSection> {
         val byKind = entries.groupBy({ it.section }, { it.emoji })
-        val categories = EmojiSectionKind.categories.mapNotNull { kind ->
+        return EmojiSectionKind.categories.mapNotNull { kind ->
             byKind[kind]?.let { EmojiSection(kind, it) }
         }
-        return if (recents.isEmpty()) categories else listOf(EmojiSection(EmojiSectionKind.Recent, recents)) + categories
     }
 
     // Emoji for a typed query, best first: the pins for the exact query, then emoji with a word

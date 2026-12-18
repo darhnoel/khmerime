@@ -89,21 +89,15 @@ final class EmojiCatalogTests: XCTestCase {
 
     // MARK: - Sections
 
-    func test_sections_categoriesInPanelOrderWithoutRecentWhenEmpty() {
-        let sections = EmojiCatalog(tsv: sample).sections(recents: [])
+    func test_sections_categoriesInPanelOrder() {
+        let sections = EmojiCatalog(tsv: sample).sections()
         XCTAssertEqual(sections.map(\.kind), [.category(.smileys), .category(.animals), .category(.flags)])
         XCTAssertEqual(sections[0].emoji, ["😀", "🫠"])
         XCTAssertEqual(sections[1].emoji, ["🐻", "🫎"])
     }
 
-    func test_sections_recentComesFirstWhenNonEmpty() {
-        let sections = EmojiCatalog(tsv: sample).sections(recents: ["🐻", "😀"])
-        XCTAssertEqual(sections.first, EmojiSection(kind: .recent, emoji: ["🐻", "😀"]))
-        XCTAssertEqual(sections.count, 4)
-    }
-
     func test_sections_bundledFileFollowsTheButtonOrder() {
-        let kinds = Self.bundled.sections(recents: ["😀"]).map(\.kind)
+        let kinds = Self.bundled.sections().map(\.kind)
         XCTAssertEqual(kinds, EmojiSectionKind.all)
     }
 

@@ -3,7 +3,7 @@ import UIKit
 // EmojiPanelView
 // ==============
 // Covers the key area while the emoji panel is open: the emoji grid (8 across, scrolling through
-// the sections) in the top three key rows, and the bottom row ABC · 9 section buttons · ⌫.
+// the sections) in the top three key rows, and the bottom row ABC · 8 section buttons · ⌫.
 // Built on the first ☺ tap; the grid is a reusing UICollectionView, so only the visible cells exist.
 // Knows nothing of the session: taps go out through the callbacks; the controller wires ⌫.
 
@@ -221,7 +221,7 @@ final class EmojiCell: UICollectionViewCell {
     }
 }
 
-/// One of the nine section buttons: the section's emoji, dimmed unless it is the current section,
+/// One of the eight section buttons: the section's emoji, dimmed unless it is the current section,
 /// which sits on a round grey backdrop.
 final class EmojiSectionButton: UIButton {
     let kind: EmojiSectionKind
@@ -269,7 +269,6 @@ extension EmojiSectionKind {
     /// The section button's glyph.
     var glyph: String {
         switch self {
-        case .recent: return "🕘"
         case .category(.smileys): return "😀"
         case .category(.animals): return "🐻"
         case .category(.food): return "🍔"
@@ -284,7 +283,6 @@ extension EmojiSectionKind {
     /// VoiceOver's name for the section (English for now; Khmer wording to be confirmed).
     var accessibilityName: String {
         switch self {
-        case .recent: return "Recent"
         case .category(.smileys): return "Smileys & People"
         case .category(.animals): return "Animals"
         case .category(.food): return "Food"

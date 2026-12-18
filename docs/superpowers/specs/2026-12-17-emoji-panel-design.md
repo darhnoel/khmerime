@@ -9,17 +9,17 @@ Branch: `kb/emoji` (from `kb/globe`). Platforms: iOS keyboard extension and Andr
    - row 1 (tool pill ◐ ⚙ ✎ / globe) stays as it is when idle;
    - row 2 (next-word row) becomes a **search bar**: a white rounded field with a magnifier, empty, no placeholder text;
    - the four key rows become an **emoji grid**: 8 columns, cells as tall as a key row, scrolling vertically through the
-     sections Recent (only when non-empty), Smileys & People, Animals, Food, Activities, Travel, Objects, Symbols, Flags;
-   - the panel's bottom row: **ABC** (same frame and style as the 123 key) · 9 **section buttons**
-     🕘 😀 🐻 🍔 ⚽ 🚗 💡 ❤️ 🏳️ (the current section is highlighted with a round grey backdrop; others dimmed to ~50%) ·
+     sections Smileys & People, Animals, Food, Activities, Travel, Objects, Symbols, Flags;
+   - the panel's bottom row: **ABC** (same frame and style as the 123 key) · 8 **section buttons**
+     😀 🐻 🍔 ⚽ 🚗 💡 ❤️ 🏳️ (the current section is highlighted with a round grey backdrop; others dimmed to ~50%) ·
      **⌫** (same frame as the return key, backspace glyph, same tap and hold-repeat behaviour as the normal ⌫).
-2. **Tap an emoji** → it is typed into the app and moved to the front of Recent.
+2. **Tap an emoji** → it is typed into the app. The grid keeps its place.
 3. **Tap the search bar** → search mode:
    - row 1 shows **‹** (back) and the search field holding the query, with a caret; the field shows the roman while it is
      being typed and the Khmer once committed (exactly what the normal typing flow would have put in a text field);
    - row 2 shows the **matching emoji** for the query in one horizontally scrollable row (empty when nothing matches);
    - the key area shows the **normal letter keys**; every key edits the query, never the app's text;
-   - tap a result → typed into the app, added to Recent; the query stays so more can be tapped;
+   - tap a result → typed into the app; the query stays so more can be tapped;
    - **‹** or ☺ → back to the panel (query cleared).
 4. **ABC** → back to the letter keys; the panel closes. The panel also closes when the keyboard hides, the field
    changes, or the app's text field loses focus.
@@ -47,15 +47,12 @@ Branch: `kb/emoji` (from `kb/globe`). Platforms: iOS keyboard extension and Andr
 - `supported(maxVersion / predicate)`: hide emoji the phone cannot draw.
   - iOS: by OS version → max emoji version: iOS 16.0 → 14.0, 16.4 → 15.0, 17.4 → 15.1, 18.4 → 16.0, 26.4 → 17.0.
   - Android: `Paint().hasGlyph(emoji)` predicate (inject it; tests pass a fake).
-- `sections(recents)` → ordered sections for the grid (Recent first when non-empty).
+- `sections()` → ordered sections for the grid, starting at Smileys & People.
 - `search(query, limit = 40)`: normalise the query (trim, NFC, drop U+200B/200C/200D/FEFF). Empty → nothing.
   Ranking tiers, each in panel order, no duplicates: (1) pins for the exact query, (2) a word equals the query,
   (3) a word starts with the query, (4) a word contains the query. Return emoji strings.
   Test cases (from the real data): `ស្រឡាញ់` → starts `❤️ 🥰 😍`; `សើច` → starts `😂 🤣 😆`; `ភ្លើង` → starts `🔥`;
   `កម្ពុជា` → contains `🇰🇭`; `"  "` → empty; a query with a U+200B inside matches the same as without.
-
-`EmojiRecents` — `adding(emoji, to list) -> list`: most recent first, no duplicates, at most 24 (3 grid rows).
-Persist the list in the keyboard's own preferences (iOS `UserDefaults` of the extension, Android `SharedPreferences`).
 
 ## Typing into the search field
 

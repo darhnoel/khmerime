@@ -8,8 +8,6 @@ import com.khmerime.emoji.EmojiPanelFlow
 import com.khmerime.emoji.EmojiPanelKey
 import com.khmerime.emoji.EmojiPanelMode
 import com.khmerime.emoji.EmojiPanelSpec
-import com.khmerime.emoji.EmojiRecents
-import com.khmerime.emoji.EmojiRecentsPreference
 import com.khmerime.emoji.EmojiSearchInput
 import com.khmerime.input.RoutingTextProxy
 import com.khmerime.views.ChevronBackView
@@ -142,7 +140,6 @@ class KhmerInputMethodService : InputMethodService() {
     private var emojiMode = EmojiPanelMode.Closed
     private var emojiCatalog: EmojiCatalog? = null
     private var emojiCatalogLoading = false
-    private val emojiRecents by lazy { EmojiRecentsPreference.get(this).toMutableList() }
     private var emojiPanel: EmojiPanelView? = null
     private var emojiSearchTop: View? = null
     private var emojiSearchQuery: EmojiSearchFieldView? = null
@@ -1147,7 +1144,7 @@ class KhmerInputMethodService : InputMethodService() {
         layer.addView(panel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
         emojiPanel = panel
         val catalog = emojiCatalog
-        if (catalog == null) loadEmojiCatalog() else panel.show(EmojiGrid(catalog.sections(emojiRecents)))
+        if (catalog == null) loadEmojiCatalog() else panel.show(EmojiGrid(catalog.sections()))
     }
 
     // Row 1 is ‹ and the query, row 2 the matching emoji, the key area the letter keys; the
@@ -1193,14 +1190,9 @@ class KhmerInputMethodService : InputMethodService() {
         candidateScroll?.scrollTo(0, 0)
     }
 
-    // An emoji goes into the app and to the front of Recent. The grid keeps its place; Recent
-    // shows the change the next time the panel opens.
+    // An emoji goes into the app. The grid keeps its place.
     private fun typeEmoji(emoji: String) {
-        emojiSearch?.typeEmoji(emoji) ?: return
-        val recents = EmojiRecents.adding(emoji, emojiRecents)
-        emojiRecents.clear()
-        emojiRecents.addAll(recents)
-        EmojiRecentsPreference.set(this, recents)
+        emojiSearch?.typeEmoji(emoji)
     }
 
     // Reads and filters the catalog off the main thread; the panel or the search shows it when
@@ -1221,7 +1213,7 @@ class KhmerInputMethodService : InputMethodService() {
                 emojiCatalogLoading = false
                 emojiCatalog = catalog ?: return@post
                 when (emojiMode) {
-                    EmojiPanelMode.Panel -> emojiPanel?.show(EmojiGrid(catalog.sections(emojiRecents)))
+                    EmojiPanelMode.Panel -> emojiPanel?.show(EmojiGrid(catalog.sections()))
                     EmojiPanelMode.Search -> renderEmojiSearch()
                     EmojiPanelMode.Closed -> Unit
                 }

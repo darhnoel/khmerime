@@ -52,7 +52,7 @@ class EmojiCatalogTest {
     fun parse_realData_hasEveryCategory() {
         val kinds = realData.entries.map { it.section }.toSet()
 
-        assertEquals(EmojiSectionKind.values().filter { it != EmojiSectionKind.Recent }.toSet(), kinds)
+        assertEquals(EmojiSectionKind.values().toSet(), kinds)
         assertTrue(realData.entries.size > 1000)
     }
 
@@ -76,8 +76,8 @@ class EmojiCatalogTest {
     // ── Sections ──────────────────────────────────────────────────────────────
 
     @Test
-    fun sections_withoutRecents_startAtSmileys_inSpecOrder() {
-        val sections = realData.sections(emptyList())
+    fun sections_startAtSmileys_inSpecOrder() {
+        val sections = realData.sections()
 
         assertEquals(
             listOf(
@@ -90,17 +90,8 @@ class EmojiCatalogTest {
     }
 
     @Test
-    fun sections_withRecents_putRecentFirst() {
-        val sections = EmojiCatalog.parse(sample).sections(listOf("🐻", "😀"))
-
-        assertEquals(EmojiSectionKind.Recent, sections.first().kind)
-        assertEquals(listOf("🐻", "😀"), sections.first().emoji)
-        assertEquals(listOf("😀", "🫠"), sections[1].emoji)
-    }
-
-    @Test
     fun sections_skipEmptyCategories() {
-        val sections = EmojiCatalog.parse(sample).sections(emptyList())
+        val sections = EmojiCatalog.parse(sample).sections()
 
         assertEquals(listOf(EmojiSectionKind.Smileys, EmojiSectionKind.Animals), sections.map { it.kind })
     }
