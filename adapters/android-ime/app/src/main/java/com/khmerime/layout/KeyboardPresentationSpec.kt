@@ -15,6 +15,12 @@ data class PhraseAlternative(
     val personal: Boolean = false,
 )
 
+// What the drawn keys show: the state that lights En or ✦, and the Shift their keycaps have.
+data class ShownKeys(val state: KeyboardState, val shift: ShiftState)
+
+// How the drawn keys catch up with a handler: nothing, new keycaps in place, or the whole state.
+enum class KeyRedraw { None, Relabel, State }
+
 object KeyboardPresentationSpec {
     fun suggestionCandidates(state: KhmerRenderState): List<String> = state.candidates
 
@@ -139,6 +145,15 @@ object KeyboardPresentationSpec {
         KeyboardState.English,
         null -> KeyboardLayer.Qwerty
         KeyboardState.Panel -> KeyboardLayer.Qwerty
+    }
+
+    // What the kept input view needs when a new field's handler takes over: its keys were drawn for
+    // the previous handler.
+    fun redrawAfterFocus(shown: ShownKeys?, state: KeyboardState, shift: ShiftState): KeyRedraw = when {
+        shown == null -> KeyRedraw.None
+        shown.state != state -> KeyRedraw.State
+        shown.shift != shift -> KeyRedraw.Relabel
+        else -> KeyRedraw.None
     }
 
     // The layer a rebuilt input view shows. The Khmer idle state keeps the layer the person was

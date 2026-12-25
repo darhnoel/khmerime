@@ -17,6 +17,8 @@ class KhmerInputHandler(
     // Shared by every handler on the same session, so session work stays in order across fields.
     private val dispatcher: KhmerDispatcher,
     private val englishCompletions: (String) -> List<String> = { EnglishSuggest.completions(it) },
+    // Shared by every handler in the process, so English stays on from one field to the next.
+    private val languageMode: LanguageMode = LanguageMode(),
 ) {
 
     private var romanBuffer = ""
@@ -72,7 +74,7 @@ class KhmerInputHandler(
     // every landing up to that commit moves it behind the Khmer.
     private val leftAsText = ArrayDeque<Pair<Int, String>>()
 
-    var keyboardState: KeyboardState = KeyboardState.Qwerty
+    var keyboardState: KeyboardState = if (languageMode.isEnglish) KeyboardState.English else KeyboardState.Qwerty
         private set
 
     // What Enter does in the current host field, set from the field's Editor
@@ -106,10 +108,15 @@ class KhmerInputHandler(
     // ── Lifecycle ─────────────────────────────────────────────────────────────
 
     fun focusIn() {
-        // Behind the previous field's work on the same session queue.
+        // Behind the previous field's work on the same session queue. The session is shared, so ✦
+        // left on in that field ends here.
         dispatcher.onSession {
+            session.exitCharPick()
             val state = session.focusIn()
-            dispatcher.onMain { render(state) }
+            dispatcher.onMain {
+                render(state)
+                refreshEnglishSuggestions()
+            }
         }
         refreshNextWordRow()
     }
@@ -149,7 +156,10 @@ class KhmerInputHandler(
             session.processEnter()               // flush/reset the session composition
             dispatcher.onMain {
                 render(KhmerRenderState())        // empty strip: no candidates/preedit/segments
-                if (keyboardState == KeyboardState.SuggestCharacter) transitionTo(KeyboardState.Qwerty)
+                if (keyboardState == KeyboardState.SuggestCharacter) {
+                    dispatcher.onSession { session.exitCharPick() }
+                    transitionTo(KeyboardState.Qwerty)
+                }
             }
         }
     }
@@ -199,7 +209,8 @@ class KhmerInputHandler(
         if (keyboardState == KeyboardState.SuggestCharacter) {
             dispatcher.onSession {
                 val state = session.processCharacter(ch)
-                dispatcher.onMain { render(state) }
+                // ✦ may have ended while the lookup ran.
+                dispatcher.onMain { if (keyboardState == KeyboardState.SuggestCharacter) render(state) }
             }
             return
         }
@@ -295,9 +306,10 @@ class KhmerInputHandler(
                 dispatcher.onSession {
                     session.enterCharPick()
                     dispatcher.onMain {
+                        // ✦ may have ended while the reset ran.
+                        if (keyboardState != KeyboardState.SuggestCharacter) return@onMain
                         lastState = null
                         onSuggestCharacterReset?.invoke()
-                        transitionTo(KeyboardState.SuggestCharacter)
                     }
                 }
             } else {
@@ -420,7 +432,7 @@ class KhmerInputHandler(
         when (keyboardState) {
             KeyboardState.Panel -> transitionTo(KeyboardState.Qwerty)
             KeyboardState.SuggestCharacter -> {
-                session.exitCharPick()
+                dispatcher.onSession { session.exitCharPick() }
                 lastState = null
                 transitionTo(KeyboardState.Qwerty)
             }
@@ -429,7 +441,7 @@ class KhmerInputHandler(
                 deleteRomanInField()
                 romanBuffer = ""
                 romanCursor = null
-                session.enterCharPick()
+                dispatcher.onSession { session.enterCharPick() }
                 lastState = null
                 transitionTo(KeyboardState.SuggestCharacter)
                 onSuggestCharacterReset?.invoke()
@@ -489,11 +501,15 @@ class KhmerInputHandler(
         when (keyboardState) {
             KeyboardState.English -> transitionTo(KeyboardState.Qwerty)
             else -> {
-                dispatcher.onSession { session.processEnter() }
+                dispatcher.onSession {
+                    session.exitCharPick()
+                    session.processEnter()
+                }
                 // The roman stays in the field as literal text, with the caret after it.
                 moveCaretToRomanEnd()
                 if (commitsInFlight > 0 && romanBuffer.isNotEmpty()) leftAsText.addLast(commitsIssued to romanBuffer)
                 romanBuffer = ""
+                lastState = null
                 transitionTo(KeyboardState.English)
             }
         }
@@ -502,7 +518,7 @@ class KhmerInputHandler(
     fun selectCandidate(index: Int) {
         if (keyboardState == KeyboardState.SuggestCharacter) {
             lastState?.candidates?.getOrNull(index)?.let { proxy.insertText(it) }
-            session.enterCharPick()
+            dispatcher.onSession { session.enterCharPick() }
             lastState = null
             onSuggestCharacterReset?.invoke()
             transitionTo(KeyboardState.SuggestCharacter)
@@ -843,6 +859,8 @@ class KhmerInputHandler(
         val leavingEnglish = keyboardState == KeyboardState.English
         if (leavingEnglish) shift.reset()
         keyboardState = state
+        // The next field starts from this; ✦ and Khmer both mean English is off.
+        if (leavingEnglish || state == KeyboardState.English) languageMode.isEnglish = state == KeyboardState.English
         onTransition?.invoke(state)
         if (leavingEnglish) onEnglishSuggestions?.invoke(emptyList())
         if (state == KeyboardState.English) refreshEnglishSuggestions()
