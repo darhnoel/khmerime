@@ -10,6 +10,8 @@ import com.khmerime.layout.KeyboardKeyAction
 import com.khmerime.layout.KeyboardLayer
 import com.khmerime.layout.KeyboardLayerSpec
 import com.khmerime.layout.KeyboardPresentationSpec
+import com.khmerime.layout.KeyRedraw
+import com.khmerime.layout.ShownKeys
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -470,5 +472,48 @@ class KeyboardPresentationSpecTest {
     fun rebuildInAnotherState_usesThatStatesLayer() {
         assertEquals(KeyboardLayer.Qwerty, KeyboardPresentationSpec.layerAfterRebuild(KeyboardLayer.Numeric, KeyboardState.English))
         assertEquals(KeyboardLayer.Qwerty, KeyboardPresentationSpec.layerAfterRebuild(KeyboardLayer.Symbols, KeyboardState.SuggestCharacter))
+    }
+
+    // ── A new field's handler behind the kept input view ──────────────────────
+
+    @Test
+    fun keysDrawnForAnotherStateRedrawForTheNewHandler() {
+        val off = ShiftState.Off
+        assertEquals(
+            KeyRedraw.State,
+            KeyboardPresentationSpec.redrawAfterFocus(ShownKeys(KeyboardState.English, off), KeyboardState.Qwerty, off),
+        )
+        assertEquals(
+            KeyRedraw.State,
+            KeyboardPresentationSpec.redrawAfterFocus(ShownKeys(KeyboardState.Qwerty, off), KeyboardState.English, off),
+        )
+        assertEquals(
+            KeyRedraw.State,
+            KeyboardPresentationSpec.redrawAfterFocus(ShownKeys(KeyboardState.SuggestCharacter, off), KeyboardState.Qwerty, off),
+        )
+    }
+
+    @Test
+    fun keysDrawnWithTheOldShiftAreRelabelled() {
+        assertEquals(
+            KeyRedraw.Relabel,
+            KeyboardPresentationSpec.redrawAfterFocus(
+                ShownKeys(KeyboardState.English, ShiftState.Locked), KeyboardState.English, ShiftState.Off,
+            ),
+        )
+    }
+
+    @Test
+    fun keysThatAlreadyMatchStayAsTheyAre() {
+        val off = ShiftState.Off
+        assertEquals(
+            KeyRedraw.None,
+            KeyboardPresentationSpec.redrawAfterFocus(ShownKeys(KeyboardState.Qwerty, off), KeyboardState.Qwerty, off),
+        )
+        assertEquals(
+            "before the input view exists there is nothing to redraw",
+            KeyRedraw.None,
+            KeyboardPresentationSpec.redrawAfterFocus(null, KeyboardState.English, off),
+        )
     }
 }
