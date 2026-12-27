@@ -32,6 +32,8 @@ product version described in [docs/release_automation.md](docs/release_automatio
 
 ### Changed
 
+- **Phrase ranking:** a phrase typed without spaces is now chosen by how well its neighbouring
+  words go together, on every keyboard. `nhomchongttov` gives ខ្ញុំចង់ទៅ.
 - **macOS:** ↑/↓ step one candidate and PageUp/PageDown move by page
   ([ADR-0020](docs/adr/0020-macos-arrows-step-pageupdown-pages.md)).
 - **iOS and Android:** the bottom keyboard row is rebalanced so both platforms match.

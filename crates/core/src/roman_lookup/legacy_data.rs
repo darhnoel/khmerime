@@ -582,6 +582,18 @@ impl LegacyData {
         &self.next_word
     }
 
+    pub(crate) fn next_word_unigram_count(&self, word: &str) -> u32 {
+        self.next_word.unigrams.get(word).copied().unwrap_or(0)
+    }
+
+    pub(crate) fn next_word_pair_count(&self, left: &str, right: &str) -> u32 {
+        self.next_word
+            .bigrams
+            .get(left)
+            .and_then(|row| row.iter().find(|(word, _)| word == right))
+            .map_or(0, |(_, count)| *count)
+    }
+
     pub(crate) fn infer_next_word_context_suffix(&self, text_before_caret: &str) -> Option<String> {
         if self.next_word.bigrams.is_empty() || self.next_word_max_context_chars == 0 {
             return None;
