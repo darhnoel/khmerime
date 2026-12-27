@@ -106,6 +106,18 @@ fn session_toggle_input_mode_clears_composition() {
     assert!(state.commit_text.is_none());
 }
 
+#[test]
+fn session_input_mode_survives_focus_changes() {
+    // IBus: bridge_input_mode_survives_focus_changes
+    let s = session();
+    s.toggle_input_mode();
+    s.deactivate();
+    s.activate();
+    let state = s.handle_event(107, 0x28, 0);
+    assert_eq!(state.commit_text, Some("ក".to_owned()));
+    assert_eq!(state.preedit, "");
+}
+
 // ── NIDA mode ─────────────────────────────────────────────────────────────────
 
 #[test]

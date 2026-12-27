@@ -40,6 +40,10 @@ class KeyboardViewController: UIInputViewController {
 
     // MARK: - Handler
 
+    // English stays on when the keyboard hides or another controller takes over, until EN is
+    // pressed again or the process ends.
+    static let languageMode = LanguageMode()
+
     private var handler: KeyboardInputHandler!
     private var latestRenderState = KeyboardViewController.emptyRenderState
     private var latestRomanHint = ""
@@ -269,7 +273,8 @@ class KeyboardViewController: UIInputViewController {
         logMemory("after KeyboardSession() vc=\(debugID) active=\(Self.activeDebugControllerCount)")
         // One handler for the app's field and the emoji search: the router says which it edits.
         let router = RoutingTextProxy(app: DocumentProxyWrapper(textDocumentProxy))
-        handler = KeyboardInputHandler(proxy: router, session: session)
+        handler = KeyboardInputHandler(proxy: router, session: session, languageMode: Self.languageMode)
+        handler.currentDocument = { [weak self] in self?.documentIdentifier }
         handler.personalWordsStore = personalWords
         handler.learnedWords = learnedWords
         handler.hasFullAccess = { [weak self] in self?.hasFullAccess ?? false }

@@ -1112,6 +1112,21 @@ mod tests {
         assert!(session.snapshot().preedit.is_empty());
     }
 
+    // The input mode belongs to the person, not the field: focus leaving and coming back keeps it.
+    #[test]
+    fn input_mode_survives_focus_changes() {
+        for mode in [InputMode::Roman, InputMode::Nida, InputMode::CharPick] {
+            let mut session = session();
+            session.focus_in();
+            session.process_command(SessionCommand::SetInputMode(mode));
+
+            session.focus_out();
+            session.focus_in();
+
+            assert_eq!(session.snapshot().input_mode, mode);
+        }
+    }
+
     #[test]
     fn char_pick_mode_typing_k_returns_relation_candidates() {
         let mut session = session();
