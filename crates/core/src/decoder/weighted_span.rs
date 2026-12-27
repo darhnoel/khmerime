@@ -71,6 +71,7 @@ struct ScoreBreakdown {
     segmentation: i32,
     context: i32,
     pos: i32,
+    pair: i32,
     history: i32,
 }
 
@@ -90,6 +91,7 @@ impl ScoreBreakdown {
             + self.segmentation * config.segmentation_score_weight
             + self.context * config.context_score_weight
             + self.pos * config.pos_score_weight
+            + self.pair * config.pair_score_weight
             + self.history * config.history_score_weight
     }
 }
@@ -280,21 +282,20 @@ impl WeightedSpanDecoder {
         started_at: super::DecodeTimer,
     ) -> Vec<BeamItem> {
         if let Some(ranges) = self.preferred_anchor_ranges(request, chars.len()) {
-            let mut beam = BeamItem::default();
+            let mut beams = vec![BeamItem::default()];
             for (start, end) in ranges {
                 if self.over_budget(started_at) {
                     return Vec::new();
                 }
                 let span = chars[start..end].iter().collect::<String>();
-                let Some(candidate) = self.rerank_span_candidates(start, end, &span).into_iter().next() else {
-                    return Vec::new();
-                };
-                beam = self.extend_beam(beam, &candidate, request);
+                beams = self.extend_beams(&beams, &self.rerank_span_candidates(start, end, &span), request);
             }
-            beam.scores.segmentation += 24_000;
-            beam.scores.segmentation += exact_anchor_path_bonus(request);
-            beam.scores.history += final_history_score(request.history, &beam.final_text());
-            return vec![beam];
+            for beam in &mut beams {
+                beam.scores.segmentation += 24_000;
+                beam.scores.segmentation += exact_anchor_path_bonus(request);
+                beam.scores.history += final_history_score(request.history, &beam.final_text());
+            }
+            return beams;
         }
 
         if !self.config.interactive_mode {
@@ -346,7 +347,7 @@ impl WeightedSpanDecoder {
             ranges.push((cursor, chars.len()));
         }
 
-        let mut beam = BeamItem::default();
+        let mut beams = vec![BeamItem::default()];
         for (start, end) in ranges {
             if self.over_budget(started_at) {
                 return Vec::new();
@@ -355,14 +356,39 @@ impl WeightedSpanDecoder {
                 return Vec::new();
             }
             let span = chars[start..end].iter().collect::<String>();
-            let Some(candidate) = self.rerank_span_candidates(start, end, &span).into_iter().next() else {
-                return Vec::new();
-            };
-            beam = self.extend_beam(beam, &candidate, request);
+            beams = self.extend_beams(&beams, &self.rerank_span_candidates(start, end, &span), request);
         }
-        beam.scores.segmentation += 12_000;
-        beam.scores.history += final_history_score(request.history, &beam.final_text());
-        vec![beam]
+        for beam in &mut beams {
+            beam.scores.segmentation += 12_000;
+            beam.scores.history += final_history_score(request.history, &beam.final_text());
+        }
+        beams
+    }
+
+    /// Every hypothesis followed by every candidate, best `beam_width` kept. Empty when the span
+    /// has no candidate, since the phrase then has no reading along these ranges. Without pair
+    /// scores nothing can tell the readings apart, so only the best candidate is followed.
+    fn extend_beams(
+        &self,
+        beams: &[BeamItem],
+        candidates: &[SpanCandidate],
+        request: &DecodeRequest<'_>,
+    ) -> Vec<BeamItem> {
+        let candidates = if self.config.pair_score_weight == 0 {
+            &candidates[..candidates.len().min(1)]
+        } else {
+            candidates
+        };
+        let mut extended = beams
+            .iter()
+            .flat_map(|beam| {
+                candidates
+                    .iter()
+                    .map(|candidate| self.extend_beam(beam.clone(), candidate, request))
+            })
+            .collect::<Vec<_>>();
+        prune_beam(&mut extended, self.config.beam_width, &self.config);
+        extended
     }
 
     fn build_span_lattice(
@@ -656,6 +682,9 @@ impl WeightedSpanDecoder {
         beam.scores.segmentation += segmentation_delta(candidate.input.chars().count(), candidate.edit_similarity);
         beam.scores.segmentation += composer_alignment_delta(request.composer, candidate.start, candidate.end);
         beam.scores.context += context_delta(self.data.as_ref(), beam.words.last(), &candidate.output);
+        if self.config.pair_score_weight != 0 {
+            beam.scores.pair += pair_delta(self.data.as_ref(), beam.words.last(), &candidate.output);
+        }
         beam.scores.pos += pos_delta(
             self.data.as_ref(),
             beam.last_tags.last().and_then(|tag| tag.as_deref()),
@@ -1182,6 +1211,33 @@ fn context_delta(data: &LegacyData, previous: Option<&String>, word: &str) -> i3
         })
         .unwrap_or(0);
     unigram_score + bigram_score
+}
+
+/// One khPOS pair counts as this many keyboard-corpus pairs: khPOS is small, so its counts are low.
+const KHPOS_PAIR_SCALE: u32 = 5;
+
+/// How strongly `word` belongs after `previous`. Two words that join into a known word are evidence
+/// as good as a counted pair (គ្រប់ + គ្រង), because the corpora write such words unsplit.
+fn pair_delta(data: &LegacyData, previous: Option<&String>, word: &str) -> i32 {
+    let Some(previous) = previous else {
+        return 0;
+    };
+    let joined = format!("{previous}{word}");
+    // An unknown word also reports a lexicon frequency of 1, so ask whether it is known first.
+    let joined_count = if data.has_target(&joined) {
+        data.target_frequency_for(&joined)
+    } else {
+        0
+    }
+    .max(data.next_word_unigram_count(&joined));
+    let khpos_count = data
+        .corpus_word_bigram_count(previous, word)
+        .saturating_mul(KHPOS_PAIR_SCALE);
+    let evidence = data
+        .next_word_pair_count(previous, word)
+        .saturating_add(khpos_count)
+        .saturating_add(joined_count);
+    ((f64::from(evidence) + 1.0).ln() * 480.0).round() as i32
 }
 
 // Heuristic POS/context transition score from observed tag unigram and bigram counts.
@@ -1721,5 +1777,56 @@ mod tests {
         assert!(pos_delta(&data, Some("PRO"), Some("VB")) > 0);
         assert!(pos_delta(&data, Some("PRO"), Some("JJ")) < 0);
         assert_eq!(pos_delta(&data, None, Some("VB")), 0);
+    }
+
+    // The keyboards type with `shadow_interactive`; these tests use it so they cover what phones do.
+    fn live_phrases(tsv: &str, pairs: &[(&str, &str, u32)], input: &str) -> Vec<String> {
+        Transliterator::from_tsv_str_with_word_pairs(tsv, pairs, DecoderConfig::shadow_interactive())
+            .unwrap()
+            .phrase_candidates(input, &HashMap::new())
+            .into_iter()
+            .map(|candidate| candidate.text)
+            .collect()
+    }
+
+    const WANT_TO_GO: &str = "nhom\tខ្ញុំ\nchong\tចុង\nchong\tចង់\nchong\tជង់\nttov\tទៅ\nchnam\tឆ្នាំ\n";
+
+    #[test]
+    fn live_typing_lists_every_reading_of_an_ambiguous_word() {
+        let phrases = live_phrases(WANT_TO_GO, &[], "nhomchongttov");
+        for reading in ["ខ្ញុំចុងទៅ", "ខ្ញុំចង់ទៅ", "ខ្ញុំជង់ទៅ"]
+        {
+            assert!(
+                phrases.iter().any(|phrase| phrase == reading),
+                "{reading} missing from {phrases:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn live_typing_ranks_the_reading_its_neighbours_support_first() {
+        for (supported, input, expected) in [
+            ("ចង់", "nhomchongttov", "ខ្ញុំចង់ទៅ"),
+            ("ចុង", "nhomchongttov", "ខ្ញុំចុងទៅ"),
+            ("ជង់", "nhomchongttov", "ខ្ញុំជង់ទៅ"),
+        ] {
+            let pairs = [("ខ្ញុំ", supported, 272), (supported, "ទៅ", 222)];
+            assert_eq!(live_phrases(WANT_TO_GO, &pairs, input)[0], expected);
+        }
+    }
+
+    #[test]
+    fn live_typing_reads_the_same_letters_differently_beside_another_word() {
+        let pairs = [("ខ្ញុំ", "ចង់", 272), ("ចង់", "ទៅ", 222), ("ចុង", "ឆ្នាំ", 348)];
+        assert_eq!(live_phrases(WANT_TO_GO, &pairs, "nhomchongttov")[0], "ខ្ញុំចង់ទៅ");
+        assert_eq!(live_phrases(WANT_TO_GO, &pairs, "chongchnam")[0], "ចុងឆ្នាំ");
+    }
+
+    #[test]
+    fn live_typing_prefers_two_words_that_join_into_a_known_word() {
+        let known = "krob\tគ្រប់\ngrong\tគ្រោង\ngrong\tគ្រង\nkrubkrong\tគ្រប់គ្រង\n";
+        assert_eq!(live_phrases(known, &[], "krobgrong")[0], "គ្រប់គ្រង");
+        let other = "krob\tគ្រប់\ngrong\tគ្រោង\ngrong\tគ្រង\nkrubkrong\tគ្រប់គ្រោង\n";
+        assert_eq!(live_phrases(other, &[], "krobgrong")[0], "គ្រប់គ្រោង");
     }
 }

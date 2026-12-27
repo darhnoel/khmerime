@@ -32,6 +32,8 @@ product version described in [docs/release_automation.md](docs/release_automatio
 
 ### Changed
 
+- **Phrase ranking:** a phrase typed without spaces is now chosen by how well its neighbouring
+  words go together, on every keyboard. `nhomchongttov` gives ខ្ញុំចង់ទៅ.
 - **macOS:** ↑/↓ step one candidate and PageUp/PageDown move by page
   ([ADR-0020](docs/adr/0020-macos-arrows-step-pageupdown-pages.md)).
 - **iOS and Android:** the bottom keyboard row is rebalanced so both platforms match.
@@ -62,6 +64,7 @@ product version described in [docs/release_automation.md](docs/release_automatio
   on across fields, app switches and closing the keyboard, until EN is pressed again. EN
   (and 123 on iOS) leaves ✦ fully, and ✦ ends with its field, so Space and Return no longer
   delete the next word typed.
+- **Lexicon data:** `chong` also finds ចង់.
 - **Lexicon data:** corrected roman keys and a cleaned English–Khmer seed lexicon.
 
 ## [1.0.0-rc.1] - 2026-07-04
