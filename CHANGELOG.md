@@ -58,6 +58,7 @@ product version described in [docs/release_automation.md](docs/release_automatio
 - **Linux:** the debounced refine runs off the IBus stdio pipe, so typing stays responsive.
 - **Android:** typing lag, keyboard flicker, keyboard-open jump, stale suggestions after an
   external clear, and Backspace on selected text.
+- **Lexicon data:** `chong` also finds ចង់.
 - **Lexicon data:** corrected roman keys and a cleaned English–Khmer seed lexicon.
 
 ## [1.0.0-rc.1] - 2026-07-04
