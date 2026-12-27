@@ -334,6 +334,24 @@ fn bridge_toggle_input_mode_clears_composition() {
 }
 
 #[test]
+fn bridge_input_mode_survives_focus_changes() {
+    let (child, mut stdin, mut stdout) = spawn_bridge();
+
+    send_command(&mut stdin, r#"{"cmd":"focus_in"}"#);
+    let _ = read_response(&mut stdout);
+    send_command(&mut stdin, r#"{"cmd":"toggle_input_mode"}"#);
+    let _ = read_response(&mut stdout);
+
+    for command in [r#"{"cmd":"focus_out"}"#, r#"{"cmd":"focus_in"}"#] {
+        send_command(&mut stdin, command);
+        let response = read_response(&mut stdout);
+        assert_eq!(response["snapshot"]["input_mode"], Value::String("nida".to_owned()));
+    }
+
+    shutdown_and_assert_ok(child, &mut stdin, &mut stdout);
+}
+
+#[test]
 fn bridge_nida_mode_commits_direct_khmer_key() {
     let (child, mut stdin, mut stdout) = spawn_bridge_with_args(&["--initial-input-mode", "nida"]);
 

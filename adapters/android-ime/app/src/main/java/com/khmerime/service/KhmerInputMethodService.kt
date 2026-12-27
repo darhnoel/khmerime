@@ -24,6 +24,7 @@ import com.khmerime.input.InputConnectionProxy
 import com.khmerime.input.resolveEnterBehavior
 import com.khmerime.input.KhmerInputHandler
 import com.khmerime.input.KhmerSpellEditor
+import com.khmerime.input.LanguageMode
 import com.khmerime.input.LearnedWordsStore
 import com.khmerime.input.LearnedWordsSync
 import com.khmerime.input.LearningPolicy
@@ -50,6 +51,8 @@ import com.khmerime.layout.KeyboardLayerSpec
 import com.khmerime.layout.SmartKeyTarget
 import com.khmerime.layout.SmartKeyTouchRule
 import com.khmerime.layout.KeyboardPresentationSpec
+import com.khmerime.layout.KeyRedraw
+import com.khmerime.layout.ShownKeys
 import com.khmerime.layout.KhmerInputChrome
 import com.khmerime.layout.KhmerInputChromePresentation
 import com.khmerime.layout.KeyViewFactory
@@ -154,6 +157,8 @@ class KhmerInputMethodService : InputMethodService() {
     private var rowTwoFirstKey: View? = null
     private var rowThreeFirstLetterKey: View? = null
     private var currentLayer = KeyboardLayer.Qwerty
+    // What the keys on screen show; null until the input view draws them.
+    private var shownKeys: ShownKeys? = null
     // The light/dark mode the current input view was built in, and the context its views use.
     private var keyboardDark = false
     private var keyboardContext: Context = this
@@ -225,7 +230,7 @@ class KhmerInputMethodService : InputMethodService() {
             proxy.buffer.onChange = ::renderEmojiSearch
             router = proxy
             val learningAllowed = LearningPolicy.allowsLearning(info.inputType, info.imeOptions)
-            handler = KhmerInputHandler(proxy, s, sessionDispatcher).also { h ->
+            handler = KhmerInputHandler(proxy, s, sessionDispatcher, languageMode = languageMode).also { h ->
                 h.enterBehavior = resolveEnterBehavior(info.imeOptions, info.inputType)
                 h.onRender = ::renderState
                 h.onPendingDecode = ::renderPendingDecode
@@ -238,6 +243,7 @@ class KhmerInputMethodService : InputMethodService() {
                 h.focusIn()
                 emojiSearch = EmojiSearchInput(h, proxy, learningAllowed)
             }
+            redrawKeysAfterFocus()
             syncPersonalWords()
         }, mainHandler)
     }
@@ -538,6 +544,18 @@ class KhmerInputMethodService : InputMethodService() {
             addGridRow(row, keys, factory, isQwertyLetterRow(layer, rowIndex, keys))
             container.addView(row)
         }
+        shownKeys = ShownKeys(state, shift)
+    }
+
+    // The input view is kept from field to field, so its keys may still show the previous
+    // handler's state (En lit, Shift on).
+    private fun redrawKeysAfterFocus() {
+        val h = handler ?: return
+        when (KeyboardPresentationSpec.redrawAfterFocus(shownKeys, h.keyboardState, h.shiftState)) {
+            KeyRedraw.None -> Unit
+            KeyRedraw.Relabel -> relabelKeyboardLayer()
+            KeyRedraw.State -> renderKeyboardState(h.keyboardState)
+        }
     }
 
     // English Shift changed: update keycaps in place rather than rebuilding, so a
@@ -554,6 +572,7 @@ class KhmerInputMethodService : InputMethodService() {
         pairs.forEach { (view, key) ->
             view.relabel(key, KeyboardPresentationSpec.isKeyActive(key, state, shift))
         }
+        shownKeys = ShownKeys(state, shift)
     }
 
     // The shown layer's key views paired with the keys they draw; null when they no longer match.
@@ -766,6 +785,11 @@ class KhmerInputMethodService : InputMethodService() {
         // The one queue for the shared session's work. Every handler gets it, so an old field's
         // queued reset runs before the next field's focus and keys.
         private val sessionDispatcher: KhmerDispatcher by lazy { QueuedDispatcher() }
+
+        // English or Khmer, for every handler: English stays on until EN is pressed again or the
+        // process ends.
+        private val languageMode = LanguageMode()
+
         // The one thread for the learned-words file, so its reads and writes stay in order and
         // the flash sync never runs on the main thread.
         private val learnedWordsIo: java.util.concurrent.Executor by lazy {

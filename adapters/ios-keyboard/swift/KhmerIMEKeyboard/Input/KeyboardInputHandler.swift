@@ -91,6 +91,8 @@ final class KeyboardInputHandler {
     let session: KeyboardSession
     private let dispatcher: KeyboardDispatcher
     private let modelRefineScheduler: ModelRefineScheduler
+    // Shared by every handler in the process, so English stays on from one field to the next.
+    private let languageMode: LanguageMode
 
     // MARK: - State
 
@@ -100,6 +102,7 @@ final class KeyboardInputHandler {
         // (onEnglishModeChanged redraws the keycaps anyway).
         didSet {
             guard oldValue != isEnglishMode else { return }
+            languageMode.isEnglish = isEnglishMode
             if isEnglishMode {
                 englishWord = Self.currentEnglishWord(proxy.documentContextBeforeInput ?? "")
                 refreshEnglishSuggestions()
@@ -163,6 +166,14 @@ final class KeyboardInputHandler {
     var personalWordsIO: (@escaping () -> Void) -> Void = { KeyboardInputHandler.personalWordsQueue.async(execute: $0) }
     static let personalWordsQueue = DispatchQueue(label: "com.khmerime.personal-words", qos: .userInitiated)
 
+    // A ✦ tap whose session work has not come back yet. Any other mode or layer tap clears it, so
+    // the late answer is ignored.
+    private var charPickPending = false
+    // The app field's identity: ✦ ends when another field takes the keyboard.
+    var currentDocument: () -> AnyHashable? = { nil }
+    // The field ✦ was turned on in.
+    private var charPickDocument: AnyHashable?
+
     // MARK: - UI Callbacks
 
     var onTransition: ((KeyboardState) -> Void)?
@@ -199,12 +210,15 @@ final class KeyboardInputHandler {
         proxy: TextProxy,
         session: KeyboardSession,
         dispatcher: KeyboardDispatcher = QueuedDispatcher(),
-        modelRefineScheduler: ModelRefineScheduler = DispatchModelRefineScheduler()
+        modelRefineScheduler: ModelRefineScheduler = DispatchModelRefineScheduler(),
+        languageMode: LanguageMode = LanguageMode()
     ) {
         self.proxy = proxy
         self.session = session
         self.dispatcher = dispatcher
         self.modelRefineScheduler = modelRefineScheduler
+        self.languageMode = languageMode
+        isEnglishMode = languageMode.isEnglish
     }
 
     // MARK: - Lifecycle
@@ -213,8 +227,17 @@ final class KeyboardInputHandler {
     private(set) var learningAllowed = true
 
     func focusIn() {
+        leaveCharPick()
+        // Another keyboard may have changed the language since this one was up.
+        let wasEnglish = isEnglishMode
+        isEnglishMode = languageMode.isEnglish
         let state = session.focusIn()
         render(state)
+        if isEnglishMode {
+            englishWord = Self.currentEnglishWord(proxy.documentContextBeforeInput ?? "")
+            refreshEnglishSuggestions()
+        }
+        if isEnglishMode || wasEnglish { onEnglishModeChanged?(isEnglishMode) }
     }
 
     func focusOut() {
@@ -224,6 +247,8 @@ final class KeyboardInputHandler {
 
     func textDidChange() {
         applyLearningGate()
+        // Focus can move to another field without the keyboard hiding.
+        if currentDocument() != charPickDocument { leaveCharPick() }
         if pendingEnglishDoubleSpaceCheck {
             pendingEnglishDoubleSpaceCheck = false
             if (proxy.documentContextBeforeInput ?? "").hasSuffix("  ") {
@@ -279,6 +304,7 @@ final class KeyboardInputHandler {
         if isEnglishMode {
             isEnglishMode = false
         } else {
+            leaveCharPick()
             // The roman stays in the field as literal text, with the caret after it.
             moveCaretToRomanEnd()
             dispatcher.onSession { [weak self] in
@@ -369,7 +395,11 @@ final class KeyboardInputHandler {
             dispatcher.onSession { [weak self] in
                 guard let self else { return }
                 let state = self.session.sendCharacter(ch)
-                self.dispatcher.onMain { [weak self] in self?.render(state) }
+                self.dispatcher.onMain { [weak self] in
+                    // ✦ may have ended while the lookup ran.
+                    guard let self, self.keyboardState == .charPick else { return }
+                    self.render(state)
+                }
             }
             return
         }
@@ -531,15 +561,7 @@ final class KeyboardInputHandler {
         if keyboardState == .charPick {
             if let current = lastState, !current.candidates.isEmpty {
                 proxy.insertText(current.candidates[0])
-                dispatcher.onSession { [weak self] in
-                    guard let self else { return }
-                    _ = self.session.enterCharPick()
-                    self.dispatcher.onMain { [weak self] in
-                        guard let self else { return }
-                        self.lastState = nil
-                        self.onStripClear?()
-                    }
-                }
+                restartCharPick()
             }
             return
         }
@@ -614,15 +636,7 @@ final class KeyboardInputHandler {
         refineTask?.cancel()
         if keyboardState == .charPick {
             if let current = lastState, !current.candidates.isEmpty {
-                dispatcher.onSession { [weak self] in
-                    guard let self else { return }
-                    _ = self.session.enterCharPick()
-                    self.dispatcher.onMain { [weak self] in
-                        guard let self else { return }
-                        self.lastState = nil
-                        self.onStripClear?()
-                    }
-                }
+                restartCharPick()
             } else {
                 proxy.deleteBackward()
             }
@@ -730,24 +744,19 @@ final class KeyboardInputHandler {
             onEnglishModeChanged?(false)
         }
         if keyboardState == .charPick {
-            dispatcher.onSession { [weak self] in
-                guard let self else { return }
-                _ = self.session.exitCharPick()
-                self.dispatcher.onMain { [weak self] in
-                    guard let self else { return }
-                    self.onStripClear?()
-                    self.transition(to: .qwerty)
-                }
-            }
+            transition(to: .qwerty)
             return
         }
         removeRomanFromField()
         romanBuffer = ""
+        charPickPending = true
+        charPickDocument = currentDocument()
         dispatcher.onSession { [weak self] in
             guard let self else { return }
             _ = self.session.enterCharPick()
             self.dispatcher.onMain { [weak self] in
-                guard let self else { return }
+                guard let self, self.charPickPending else { return }
+                self.charPickPending = false
                 self.lastState = nil
                 self.onStripClear?()
                 self.transition(to: .charPick)
@@ -809,15 +818,7 @@ final class KeyboardInputHandler {
             if let candidate = lastState?.candidates[safe: index] {
                 proxy.insertText(candidate)
             }
-            dispatcher.onSession { [weak self] in
-                guard let self else { return }
-                _ = self.session.enterCharPick()
-                self.dispatcher.onMain { [weak self] in
-                    guard let self else { return }
-                    self.lastState = nil
-                    self.onStripClear?()
-                }
-            }
+            restartCharPick()
             return
         }
         dispatcher.onSession { [weak self] in
@@ -831,13 +832,6 @@ final class KeyboardInputHandler {
     }
 
     func dismissPanel() {
-        if keyboardState == .charPick {
-            dispatcher.onSession { [weak self] in
-                guard let self else { return }
-                _ = self.session.exitCharPick()
-                self.dispatcher.onMain { [weak self] in self?.onStripClear?() }
-            }
-        }
         transition(to: .qwerty)
     }
 
@@ -1201,8 +1195,41 @@ final class KeyboardInputHandler {
     }
 
     private func transition(to newState: KeyboardState) {
+        if newState != .charPick { endCharPickSession() }
         keyboardState = newState
         onTransition?(newState)
+    }
+
+    // ✦ off, on screen and in the session; also a ✦ tap still on its way.
+    private func leaveCharPick() {
+        if keyboardState == .charPick {
+            transition(to: .qwerty)
+        } else {
+            endCharPickSession()
+        }
+    }
+
+    // The session half of leaving ✦, behind the lookups already on the session queue.
+    private func endCharPickSession() {
+        guard keyboardState == .charPick || charPickPending else { return }
+        charPickPending = false
+        dispatcher.onSession { [weak self] in _ = self?.session.exitCharPick() }
+        lastState = nil
+        onStripClear?()
+    }
+
+    // ✦ stays on with an empty lookup, ready for the next letter.
+    private func restartCharPick() {
+        dispatcher.onSession { [weak self] in
+            guard let self else { return }
+            _ = self.session.enterCharPick()
+            self.dispatcher.onMain { [weak self] in
+                // ✦ may have ended while the reset ran.
+                guard let self, self.keyboardState == .charPick else { return }
+                self.lastState = nil
+                self.onStripClear?()
+            }
+        }
     }
 }
 

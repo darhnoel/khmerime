@@ -60,6 +60,10 @@ product version described in [docs/release_automation.md](docs/release_automatio
 - **Linux:** the debounced refine runs off the IBus stdio pipe, so typing stays responsive.
 - **Android:** typing lag, keyboard flicker, keyboard-open jump, stale suggestions after an
   external clear, and Backspace on selected text.
+- **iOS and Android:** the lit language key always matches what the letters type. English stays
+  on across fields, app switches and closing the keyboard, until EN is pressed again. EN
+  (and 123 on iOS) leaves ✦ fully, and ✦ ends with its field, so Space and Return no longer
+  delete the next word typed.
 - **Lexicon data:** `chong` also finds ចង់.
 - **Lexicon data:** corrected roman keys and a cleaned English–Khmer seed lexicon.
 
