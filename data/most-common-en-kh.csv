@@ -91,7 +91,7 @@ activity,សកម្មភាព
 actor,តារាសម្ដែង
 actors,តារាសម្ដែង
 actress,តារាសម្តែង
-acts,សកម្ម
+acts,សកម្មភាព
 actual,ពិត
 actually,ពិត
 acute,ស្រួច
@@ -209,7 +209,7 @@ agree,យល់ព្រម
 agreed,យល់ព្រម
 agreement,កិច្ចព្រមព្រៀង
 agreements,កិច្ចព្រមព្រៀង
-agrees,យល់ព្រម៖
+agrees,យល់ព្រម
 agricultural,កសិកម្ម
 agriculture,កសិកម្ម
 ahead,ខាងមុខ
@@ -310,7 +310,7 @@ americas,អាមេរិក
 amino,អាស៊ីតអាមីណូ
 among,ក្នុងចំណោម
 amongst,រវាង
-amount,ចំនួនទឹកប្រាក់
+amount,ចំនួន
 amounts,បរិមាណ
 amplifier,ឧបករណ៍ពង្រីក
 amsterdam,អាំស្ទែដាំ
@@ -413,8 +413,8 @@ appraisal,ការវាយតម្លៃ
 appreciate,កោតសរសើរ
 appreciated,ដែលគួរឱ្យកោតសរសើរ
 appreciation,ការដឹងគុណ
-approach,វិធីសាស្រ្ត
-approaches,វិធីសាស្រ្ត
+approach,វិធីសាស្ត្រ
+approaches,វិធីសាស្ត្រ
 appropriate,សមរម្យ
 appropriations,មូលប្បទានប័ត្រ
 approval,ការយល់ព្រម
@@ -530,12 +530,12 @@ assumed,សន្មត់
 assumes,សន្មត់
 assuming,សន្មត
 assumption,ការសន្មត់
-assumptions,ការសន្មត់៖
+assumptions,ការសន្មត់
 assurance,ការធានា
 assure,ធានា
 assured,បានធានា
 asthma,ជម្ងឺហឺត
-astrology,ហោរាសាស្រ្ត
+astrology,ហោរាសាស្ត្រ
 astronomy,តារាវិទ្យា
 asylum,សិទ្ធិជ្រកកោន
 athletes,អត្តពលិក
@@ -659,8 +659,8 @@ balls,បាល់
 baltimore,បាល់ទីម័រ
 ban,ហាមប្រាម
 banana,ចេក
-band,ក្រុមតន្រ្តី
-bands,ក្រុមតន្រ្តី
+band,ក្រុមតន្ត្រី
+bands,ក្រុមតន្ត្រី
 bandwidth,កម្រិតបញ្ជូន
 bang,បន្ទុះ
 bangkok,បាងកក
@@ -685,7 +685,7 @@ barn,កូន
 barnes,ជង្រុក
 barrel,ធុង
 barrier,របាំង
-barriers,ឧបសគ្គ៖
+barriers,ឧបសគ្គ
 barry,បារី
 bars,បារ
 base,មូលដ្ឋាន
@@ -840,7 +840,7 @@ bio,ជីវ
 biodiversity,ជីវចម្រុះ
 biographies,ជីវប្រវត្តិ
 biography,ជីវប្រវត្តិ
-biological,ជីវសាស្រ្ត
+biological,ជីវសាស្ត្រ
 biology,ជីវវិទ្យា
 bios,BIOS
 biotechnology,ជីវបច្ចេកវិទ្យា
@@ -892,7 +892,7 @@ blowjob,ផ្លុំ
 blowjobs,ផ្លុំ
 blue,ខៀវ
 blues,ខៀវ
-bluetooth,ប៊្លូធូស
+bluetooth,ប្ល៊ូធូស
 blvd,មហាវិថីសម្រាប់ជិះកង់
 bmw,BMW
 board,វេទិកា
@@ -1034,7 +1034,7 @@ browser,កម្មវិធីរុករក
 browsers,កម្មវិធីរុករក
 browsing,ការរកមើល
 bruce,ប្រ៊ូស
-brunei,ប៊្រុយណេ
+brunei,ប្រ៊ុយណេ
 brunette,ត្នោតខ្ចី
 brush,ជក់
 brussels,ប្រ៊ូសសែល
@@ -1220,7 +1220,7 @@ casino,កាស៊ីណូ
 casinos,កាស៊ីណូ
 casio,ម៉ាស៊ីនគិតលេខកាសីយ៉ូ
 cassette,កាសែត
-cast,ដេញ
+cast,តួសម្ដែង
 casting,ការសម្ដែង
 castle,ប្រាសាទ
 casual,ធម្មតា
@@ -1256,7 +1256,6 @@ celebs,តារាល្បី
 cell,ក្រឡា
 cells,កោសិកា
 cellular,កោសិកា
-celtic,Name
 cement,ស៊ីម៉ងត៍
 cemetery,ស៊ីមេទ្រី
 census,ជំរឿន
@@ -1311,6 +1310,7 @@ chapter,ជំពូក
 chapters,ជំពូក
 char,ចារ
 character,តួអក្សរ
+character,តួអង្គ
 characteristic,លក្ខណៈ
 characteristics,លក្ខណៈ
 characterization,លក្ខណៈ
@@ -1427,7 +1427,7 @@ civil,ស៊ីវិល
 civilian,ស៊ីវិល
 civilization,អារ្យធម៌
 claim,ទាមទារ
-claimed,មិននៅទំនេរ
+claimed,បានអះអាង
 claims,ការទាមទារ
 clan,កុលសម្ព័ន្ធ
 clarity,ភាពច្បាស់លាស់នៃករណី
@@ -1491,7 +1491,6 @@ clubs,ក្លឹប
 cluster,ចង្កោម
 clusters,ចង្កោម
 cm,សង់ទីម៉ែត្រ
-cnet,
 cnn,ទូរទស្សន៍ស៊ីអិនអិន
 coach,គ្រូបង្វឹក
 coaches,គ្រូបង្វឹក
@@ -1604,7 +1603,6 @@ compact,បង្រួម
 companies,ក្រុមហ៊ុន
 companion,ដៃគូ
 company,ក្រុមហ៊ុន
-compaq,
 comparable,អាចប្រៀបធៀបបាន
 comparative,ការប្រៀបធៀប
 compare,ប្រៀបធៀប
@@ -1754,7 +1752,7 @@ consolidated,បញ្ចូលគ្នា
 consolidation,ការបង្រួបបង្រួម
 consortium,សម្ព័ន្ធ
 conspiracy,ការឃុបឃិតគ្នា
-const,(រដ្ឋធម្មនុញ្ញ
+const,រដ្ឋធម្មនុញ្ញ
 constant,ថេរ
 constantly,ជានិច្ច
 constitute,បង្កើត
@@ -2036,7 +2034,7 @@ dallas,ដាឡាស
 damage,ការខូចខាត
 damaged,ខូច
 damages,ការខូចខាត
-damn,ចង្រៃយ៏
+damn,ចង្រៃ
 dana,ដាណាអាស៊ី
 dance,រាំ
 dancing,រាំ
@@ -2203,7 +2201,7 @@ designer,អ្នករចនា
 designers,អ្នករចនា
 designing,ការរចនា
 designs,រចនា
-desirable,ចង់បាន៖
+desirable,ចង់បាន
 desire,បំណងប្រាថ្នា
 desired,ចង់បាន
 desk,តុ
@@ -2239,7 +2237,7 @@ developer,អ្នកអភិវឌ្ឍន៍
 developers,អ្នកអភិវឌ្ឍន៍
 developing,កំពុងអភិវឌ្ឍ
 development,ការអភិវឌ្ឍ
-developmental,ការអភិវឌ្ឍន៍៖
+developmental,ការអភិវឌ្ឍន៍
 developments,ការអភិវឌ្ឍ
 develops,បង្កើត
 deviant,ខុសប្រក្រតី
@@ -2253,7 +2251,7 @@ diagnosis,រោគវិនិច្ឆ័យ
 diagnostic,វិនិច្ឆ័យ
 diagram,ដ្យាក្រាម
 dial,ចុច
-dialog,គោលដប់
+dialog,ការសន្ទនា
 dialogue,ការសន្ទនា
 diameter,អង្កត់ផ្ចិត
 diamond,ពេជ្រ
@@ -2375,7 +2373,7 @@ distributors,អ្នកចែកចាយ
 district,ស្រុក
 districts,ស្រុក
 disturbed,រំខាន
-div,<div>
+div,div
 dive,លោតទឹក
 diverse,ចម្រុះ
 diversity,ភាពចម្រុះ
@@ -2646,7 +2644,7 @@ enable,បើក
 enabled,បានបើកដំណើរការ
 enables,បើក
 enabling,អនុញ្ញាត
-enclosed,ភ្ជាប់ជូន៖
+enclosed,ភ្ជាប់ជូន
 enclosure,ឯកសារភ្ជាប់
 encoding,បំលែង
 encounter,ជួប
@@ -2724,7 +2722,6 @@ environmental,បរិស្ថាន
 environments,បរិស្ថាន
 enzyme,អង់ស៊ីម
 epic,រឿងព្រេងនិទាន
-epinions,
 episode,វគ្គ
 episodes,ភាគ
 epson,អេបសុន
@@ -2895,7 +2892,7 @@ explicitly,យ៉ាងជាក់លាក់
 exploration,ការរុករក
 explore,រុករក
 explorer,អ្នករុករក
-exploring,ការសែ្វងរក
+exploring,ការស្វែងរក
 explosion,ការផ្ទុះ
 expo,ពិព័រណ៍
 export,នាំចេញ
@@ -2985,7 +2982,7 @@ fast,លឿន
 faster,លឿនជាង
 fastest,លឿនបំផុត
 fat,ខ្លាញ់
-fatal,ដែលនំាឱ្យស្លាប់
+fatal,ដែលនាំឱ្យស្លាប់
 fate,ជោគវាសនា
 father,ឪពុក
 fathers,ឪពុក
@@ -3077,6 +3074,7 @@ findings,ការរកឃើញ
 findlaw,ច្បាប់រកឃើញ
 finds,ស្វែងរក
 fine,ផាកពិន័យ
+fine,មិនអីទេ
 finest,ល្អបំផុត
 finger,ម្រាមដៃ
 fingering,ម្រាមដៃ
@@ -3088,15 +3086,16 @@ finite,កំណត់
 finland,ហ្វាំងឡង់
 finnish,ភាសាហ្វាំងឡង់
 fire,ភ្លើង
-fired,បានបាញ់-ត្រូវបានបណ្ដេញចេញ
-firefox,FirefoxName
+fired,បានបាញ់
+fired,ត្រូវបានបណ្ដេញចេញ
+firefox,Firefox
 fireplace,កន្លែងដុត
 fires,អគ្គីភ័យ
 firewall,ជញ្ជាំងភ្លើង
 firewire,ខ្សែភ្លើង
 firm,រឹងមាំ
 firms,ក្រុមហ៊ុន
-firmware,កម្មវិធីបង្កប់៖
+firmware,កម្មវិធីបង្កប់
 first,ដំបូង
 first,ទីមួយ
 fiscal,សារពើពន្ធ
@@ -3188,7 +3187,7 @@ forced,បង្ខំ
 forces,កងកម្លាំង
 ford,ហ្វដ
 forecast,ការព្យាករណ៍
-forecasts,ព្យាករណ៍:
+forecasts,ព្យាករណ៍
 foreign,បរទេស
 forest,ព្រៃ
 forestry,ព្រៃឈើ
@@ -3257,7 +3256,7 @@ freelance,អ្នកឯករាជ្យ
 freely,ដោយសេរី
 freeware,កម្មវិធីឥតគិតថ្លៃ
 freeze,កក
-freight,ការដឹកជញ្ជូនទំនិញ:
+freight,ការដឹកជញ្ជូនទំនិញ
 french,បារាំង
 frequencies,ប្រេកង់
 frequency,ប្រេកង់
@@ -3325,13 +3324,11 @@ galleries,វិចិត្រសាល
 gallery,វិចិត្រសាល
 gambling,ល្បែងស៊ីសង
 game,ហ្គេម
-gamecube,
 games,ហ្គេម
 gamespot,កន្លែងលេងហ្គេម
 gaming,ការលេងហ្គេម
 gamma,ហ្គាម៉ា
 gang,ក្រុម
-gangbang,
 gap,គម្លាត
 gaps,ចន្លោះ
 garage,យានដ្ឋាន
@@ -3439,7 +3436,7 @@ golf,កីឡាវាយកូនហ្គោល
 gone,ទៅ
 gonna,នឹង
 good,ល្អ
-goods,ល្អ
+goods,ទំនិញ
 google,ហ្គូហ្គល
 gordon,ហ្គរដុន
 gorgeous,ស្រស់ស្អាត
@@ -3464,10 +3461,10 @@ gradually,ជាបន្តបន្ទាប់
 graduate,បញ្ចប់ការសិក្សា
 graduated,បានបញ្ចប់ការសិក្សា
 graduates,បញ្ចប់ការសិក្សា
-graduation,បញ្ចប់ការសិក្សា?
+graduation,បញ្ចប់ការសិក្សា
 graham,ហ្គ្រាហាម
 grain,អាហារគ្រាប់ធញ្ញជាតិ
-grammar,អាល្លឺម៉ង់
+grammar,វេយ្យាករណ៍
 grams,ក្រាម
 grand,ធំ
 granny,ជីដូន
@@ -3790,11 +3787,10 @@ houston,ហ៊ូស្តុន
 how,របៀប
 however,ទោះយ៉ាងណា
 howto,របៀបធ្វើ
-hp,[HP]
+hp,HP
 hr,ម៉ោង
 href,ម៉ោង
 hrs,ម៉ោង
-html,
 http,http
 hub,មជ្ឈមណ្ឌល
 huge,ដ៏ធំ
@@ -3804,7 +3800,7 @@ hugo,hugo
 hull,សំបកប៉ោង
 human,មនុស្ស
 humanitarian,អង្គការមនុស្សធម៌
-humanities,វិទ្យាសាស្រ្តមនុស្សសាស្ត្រ
+humanities,វិទ្យាសាស្ត្រមនុស្សសាស្ត្រ
 humanity,មនុស្សជាតិ
 humans,មនុស្ស
 humidity,សំណើម
@@ -3814,7 +3810,7 @@ hundreds,រាប់រយ
 hungarian,ភាសាហុងគ្រី
 hungary,ហុងគ្រី
 hunger,ភាពអត់ឃ្លាន
-hungry,បើអ្នកឃ្លាន?
+hungry,ឃ្លាន
 hunt,បរបាញ់
 hunter,អ្នកប្រមាញ់
 hunting,ការបរបាញ់
@@ -3824,7 +3820,7 @@ husband,ប្តី
 hybrid,កូនកាត់
 hydraulic,ធារាសាស្ត្រ
 hydrocodone,អ៊ីដ្រូកូដូន
-hydrogen,អុីដ្រូសែន
+hydrogen,អ៊ីដ្រូសែន
 hygiene,អនាម័យ
 hypothesis,សម្មតិកម្ម
 hypothetical,សម្មតិកម្ម
@@ -3905,7 +3901,7 @@ inappropriate,មិនសមរម្យ
 inbox,ប្រអប់ទទួល
 incentives,ការលើកទឹកចិត្ត
 inch,អ៊ីញ
-inches,អុិនឈ៍
+inches,អ៊ិនឈ៍
 incidence,ឧប្បត្តិហេតុ
 incident,ឧប្បត្តិហេតុ
 incidents,ឧប្បត្តិហេតុ
@@ -3913,7 +3909,7 @@ include,រួមបញ្ចូល
 included,រួមបញ្ចូល
 includes,រួមបញ្ចូល
 including,រួមទាំង
-inclusion,បញ្ចូល៖
+inclusion,បញ្ចូល
 inclusive,ដែលប្រកបដោយបរិយាប័ន្ន
 income,ប្រាក់ចំណូល
 incoming,ចូល
@@ -4022,7 +4018,7 @@ insights,ការយល់ដឹង
 inspection,ការត្រួតពិនិត្យ
 inspections,ការត្រួតពិនិត្យ
 inspector,កម្មវិធីត្រួតពិនិត្យ
-inspiration,សែ្វងរកការបំផុសគំនិត
+inspiration,ការបំផុសគំនិត
 inspired,បំផុសគំនិត
 install,ដំឡើង
 installation,ការដំឡើង
@@ -4064,7 +4060,7 @@ intel,ចារកម្ម
 intellectual,បញ្ញា
 intelligence,បញ្ញា
 intelligent,ឆ្លាតវៃ
-intend,មាន
+intend,មានបំណង
 intended,មានបំណង
 intense,ខ្លាំងក្លា
 intensity,ប្រពលភាព
@@ -4123,7 +4119,7 @@ investigated,បានស៊ើបអង្កេត
 investigation,ការស៊ើបអង្កេត
 investigations,ការស៊ើបអង្កេត
 investigator,អ្នកស៊ើបអង្កេត
-investigators,អ្នកស៊ើបអង្កេត៖
+investigators,អ្នកស៊ើបអង្កេត
 investing,ការវិនិយោគ
 investment,ការវិនិយោគ
 investments,ការវិនិយោគ
@@ -4152,7 +4148,7 @@ iraqi,អ៊ីរ៉ាក់
 ireland,អៀរឡង់
 irish,អៀរឡង់
 iron,ជាតិដែក
-irrigation,ប្រព័ន្ធធារាសាស្រ្ត
+irrigation,ប្រព័ន្ធធារាសាស្ត្រ
 islam,ឥស្លាម
 islamic,អ៊ីស្លាម
 island,កោះ
@@ -4178,7 +4174,7 @@ item,ធាតុ
 items,ធាតុ
 itself,ខ្លួនវាផ្ទាល់
 itunes,កម្មវិធីiTunes
-ivory,ភ្លុកcolor
+ivory,ភ្លុក
 jacket,អាវ
 jackets,អាវធំ
 jacob,យ៉ាកុប
@@ -4359,7 +4355,7 @@ lap,ភ្លៅ
 laptop,កុំព្យូទ័រយួរដៃ
 laptops,កុំព្យូទ័រយួរដៃ
 large,ធំ
-largely,យ៉ាងធំ
+largely,ភាគច្រើន
 larger,ធំជាង
 largest,ធំជាងគេ
 larry,ឡារី
@@ -4434,7 +4430,7 @@ legendary,រឿងព្រេងនិទាន
 legends,រឿងព្រេង
 legislation,ច្បាប់
 legislative,នីតិបញ្ញត្តិ
-legislature,ក្រុមប្រឹក្សារដ្ឋធម្មនុញ្ញ
+legislature,ស្ថាប័ននីតិបញ្ញត្តិ
 legitimate,ផលប្រយោជន៍ស្របច្បាប់
 legs,ជើង
 leisure,ការកំសាន្ត
@@ -4539,7 +4535,7 @@ listings,បញ្ជី
 lists,បញ្ជី
 lite,តូច
 literacy,អក្ខរកម្ម
-literally,តាមលំដាប់លំដោយ
+literally,តាមន័យត្រង់
 literary,អក្សរសាស្ត្រ
 literature,អក្សរសិល្ប៍
 lithuania,លីទុយអានី
@@ -4553,8 +4549,6 @@ liverpool,លីវើភូល
 lives,រស់នៅ
 livestock,បសុសត្វ
 living,រស់នៅ
-ll,ល
-llc,ក្រុមហ៊ុនស៊ីលូកុនអិលអិលស៊ី
 lo,ឡូ
 load,ផ្ទុក
 loaded,ផ្ទុក
@@ -4606,7 +4600,6 @@ loop,រង្វិលជុំ
 loops,រង្វិលជុំ
 loose,រលុង
 lord,ព្រះអម្ចាស់
-los,ចាញ់
 lose,ចាញ់
 losing,ចាញ់
 loss,ការបាត់បង់
@@ -4661,7 +4654,7 @@ magic,វេទមន្ត
 magical,វេទមន្ត
 magnet,មេដែក
 magnetic,ម៉ាញេទិក
-magnificent,អស្ចារ្យមែន!
+magnificent,អស្ចារ្យមែន
 magnitude,ទំហំ
 maiden,maiden
 mail,សំបុត្រ
@@ -4669,7 +4662,7 @@ mailed,បានផ្ញើតាមប្រៃសណីយ៍
 mailing,ការផ្ញើសំបុត្រ
 mailman,អ្នកផ្ញើសំបុត្រ
 mails,សំបុត្រ
-mailto,mailto:
+mailto,mailto
 main,សំខាន់
 mainland,មីនឡែន
 mainly,ជាចម្បង
@@ -4691,7 +4684,7 @@ malawi,ម៉ាឡាវី
 malaysia,ម៉ាឡេស៊ី
 maldives,ម៉ាល់ឌីវ
 male,បុរស
-males,បុរស៖
+males,បុរស
 mali,ម៉ាលី
 mall,ផ្សារ
 malpractice,ការប្រព្រឹត្តមិនត្រឹមត្រូវ
@@ -4875,9 +4868,9 @@ metallica,លោហធាតុ
 metals,លោហ
 meter,ម៉ែត្រ
 meters,ម៉ែត្រ
-method,វិធីសាស្រ្ត
-methodology,វិធីសាស្រ្ត
-methods,វិធីសាស្រ្ត
+method,វិធីសាស្ត្រ
+methodology,វិធីសាស្ត្រ
+methods,វិធីសាស្ត្រ
 metres,ម៉ែត្រ
 metric,ប្រព័ន្ធម៉ែត្រ
 metro,មេត្រូ
@@ -5108,7 +5101,6 @@ muslim,មូស្លីម
 muslims,មូស្លីម
 must,ត្រូវតែ
 mutual,ទៅវិញទៅមក
-muze,
 mw,មេហ្គាវ៉ាត់
 my,របស់ខ្ញុំ
 myanmar,មីយ៉ាន់ម៉ា
@@ -5144,7 +5136,7 @@ nationwide,ទូទាំងប្រទេស
 native,ជនជាតិដើម
 nato,ណាតូ
 natural,ធម្មជាតិ
-naturally,ចាស៎?
+naturally,តាមធម្មជាតិ
 naturals,ធម្មជាតិ
 nature,ធម្មជាតិ
 naughty,អាក្រក់
@@ -5488,7 +5480,6 @@ pack,កញ្ចប់
 package,កញ្ចប់
 packages,កញ្ចប់
 packaging,ការវេចខ្ចប់
-packard,កញ្ចប់
 packed,បានវេចខ្ចប់
 packet,កញ្ចប់
 packets,កញ្ចប់
@@ -5526,7 +5517,7 @@ paperback,ក្រដាសប្រាក់
 paperbacks,ក្រដាសប្រាក់
 papers,ក្រដាស
 para,ប៉ារ៉ា
-parade,ការប្រគុំតន្រ្តី
+parade,ការប្រគុំតន្ត្រី
 paradise,ឋានសួគ៌
 paragraph,កថាខណ្ឌ
 paragraphs,កថាខណ្ឌ
@@ -5607,7 +5598,6 @@ payday,ថ្ងៃបើកប្រាក់ខែ
 paying,ការបង់ប្រាក់
 payment,ការទូទាត់
 payments,ការទូទាត់
-paypal,
 payroll,ការបើកប្រាក់ខែ
 pays,បង់
 pc,កុំព្យូទ័រ
@@ -5629,7 +5619,7 @@ pencil,ខ្មៅដៃ
 pendant,ទ្រនាប់
 pending,កំពុងរង់ចាំ
 penetration,ការជ្រៀតចូល
-penguin,ផេនឃ្វីនName
+penguin,ផេនឃ្វីន
 peninsula,ឧបទ្វីប
 penis,លិង្គ
 pennsylvania,រដ្ឋPennsylvania
@@ -5696,7 +5686,6 @@ phase,ដំណាក់កាល
 phases,ដំណាក់កាល
 phd,បណ្ឌិត
 phenomenon,បាតុភូត
-phentermine,
 phi,ភី
 phil,ហ្វីល
 philadelphia,ហ្វីឡាដែលហ្វៀ
@@ -5729,7 +5718,6 @@ physiology,សរីរវិទ្យា
 pi,3.14
 piano,ព្យាណូ
 pic,រូបភាព
-pichunter,
 pick,រើស
 picked,រើស
 picking,ជ្រើសរើស
@@ -5755,7 +5743,7 @@ pins,ម្ជុល
 pioneer,អ្នកត្រួសត្រាយ
 pipe,បំពង់
 pipeline,បំពង់
-pipes,បំពង់Comment
+pipes,បំពង់
 pirates,ចោរសមុទ្រ
 pissing,ហត់
 pit,រណ្តៅ
@@ -6055,7 +6043,7 @@ products,ផលិតផល
 profession,វិជ្ជាជីវៈ
 professional,វិជ្ជាជីវៈ
 professionals,អ្នកជំនាញ
-professor,សាស្រ្តាចារ្យ
+professor,សាស្ត្រាចារ្យ
 profile,ប្រវត្តិរូប
 profiles,ប្រវត្តិរូប
 profit,ប្រាក់ចំណេញ
@@ -6072,7 +6060,7 @@ progressive,រីកចម្រើន
 prohibited,ហាមឃាត់
 project,គម្រោង
 projected,បានព្យាករណ៍
-projection,ការតភ្ជាប់
+projection,ការបញ្ចាំង
 projector,ម៉ាស៊ីនបញ្ចាំងស្លាយ
 projectors,ម៉ាស៊ីនបញ្ចាំងស្លាយ
 projects,គម្រោង
@@ -6440,7 +6428,7 @@ relations,ទំនាក់ទំនង
 relationship,ទំនាក់ទំនង
 relationships,ទំនាក់ទំនង
 relative,សាច់ញាតិ
-relatively,ទាក់ទង
+relatively,គួរសម
 relatives,សាច់ញាតិ
 relax,សម្រាកលំហែ
 relaxation,បន្ធូរអារម្មណ៍
@@ -6612,7 +6600,7 @@ retreat,ដកថយ
 retrieval,ការទាញយកមកវិញ
 retrieve,ទៅយក
 retrieved,បានទាញយក
-retro,ត្រឡប់វិញDescription
+retro,ត្រឡប់វិញ
 return,ត្រឡប់
 returned,បានត្រឡប់មកវិញ
 returning,ត្រឡប់មកវិញ
@@ -6773,7 +6761,7 @@ salary,ប្រាក់ខែ
 sale,ការលក់
 sales,ការលក់
 sally,សាលី
-salmon,ស្លាទុំcolor
+salmon,ស្លាទុំ
 salon,សាឡុង
 salt,អំបិល
 salvador,សាល់វ៉ាឌ័រ
@@ -6849,7 +6837,7 @@ sci,វិទ្យាសាស្ត្រ
 science,វិទ្យាសាស្ត្រ
 sciences,វិទ្យាសាស្ត្រ
 scientific,វិទ្យាសាស្ត្រ
-scientist,អ្នកវិទ្យាសាស្រ្ត
+scientist,អ្នកវិទ្យាសាស្ត្រ
 scientists,អ្នកវិទ្យាសាស្ត្រ
 scoop,កុំចូកទឹកកកដោយប្រើ
 scope,វិសាលភាព
@@ -6896,7 +6884,7 @@ seats,កៅអី
 seattle,ស៊ីថល
 second,ទីពីរ
 secondary,អនុវិទ្យាល័យ
-seconds,ទីពីរ
+seconds,វិនាទី
 secret,សម្ងាត់
 secretariat,លេខាធិការដ្ឋាន
 secretary,លេខា
@@ -6996,7 +6984,7 @@ settled,ដោះស្រាយ
 settlement,ការតាំងទីលំនៅ
 setup,រៀបចំ
 seven,ប្រាំពីរ
-seventh,ទីប្រាំពីរ!
+seventh,ទីប្រាំពីរ
 several,ជាច្រើន
 severe,ធ្ងន់ធ្ងរ
 sewing,ដេរ
@@ -7010,7 +6998,7 @@ shades,ស្រមោល
 shadow,ស្រមោល
 shadows,រាក់
 shaft,សោចាក់
-shake,រង្គោះរង្គើរ?
+shake,រង្គោះរង្គើរ
 shakespeare,វីលីមហ្សេកស្ពែរ
 shakira,សាគីរ៉ា
 shall,ត្រូវ
@@ -7040,7 +7028,6 @@ sheffield,ទីក្រុងស៊ីហ្វីលដ៍
 shelf,ធ្នើ
 shell,សែល
 shelter,ជំរក
-shemale,ស្រ្ដី
 shemales,កូនចៀម
 shepherd,អ្នកគង្វាល
 sheriff,សាលាសង្កាត់
@@ -7457,7 +7444,7 @@ streets,ផ្លូវ
 strength,កម្លាំង
 strengthen,ពង្រឹង
 strengthening,ពង្រឹង
-strengths,ភាពខ្លាំង៖
+strengths,ភាពខ្លាំង
 stress,ភាពតានតឹង
 stretch,លាត
 strict,រឹងមាំ
@@ -7877,7 +7864,6 @@ thumb,មេដៃ
 thumbnail,រូបភាពតូច
 thumbnails,កូនរូបភាព
 thumbs,មេដៃ
-thumbzilla,
 thunder,ផ្គររន្ទះ
 thursday,ថ្ងៃព្រហស្បតិ៍
 thus,ដូច្នេះ
@@ -7894,7 +7880,7 @@ tiger,ខ្លា
 tigers,ខ្លា
 tight,តឹង
 til,រហូតដល់
-tile,ក្រឡាក្បឿងkajongg
+tile,ក្រឡាក្បឿង
 tiles,ក្រឡា
 till,រហូតដល់
 timber,ឈើ
@@ -7953,7 +7939,7 @@ toolbox,ប្រអប់ឧបករណ៍
 toolkit,កញ្ចប់ឧបករណ៍
 tools,ឧបករណ៍
 tooth,ធ្មេញ
-top,លើស
+top,កំពូល
 topic,ប្រធានបទ
 topics,ប្រធានបទ
 topless,ដែលគ្មានអាវ
@@ -7968,7 +7954,7 @@ touch,ប៉ះ
 touched,ប៉ះ
 tough,តឹង
 tour,ដំណើរកំសាន្ត
-touring,ដំណើរកម្សាន្ត៖
+touring,ដំណើរកម្សាន្ត
 tourism,ទេសចរណ៍
 tourist,អ្នកទេសចរ
 tournament,ការប្រកួត
@@ -8019,7 +8005,6 @@ training,ការបណ្តុះបណ្តាល
 trains,រថភ្លើង
 tramadol,ថ្នាំTramadol
 trance,អណ្ដែតអណ្ដូង
-tranny,
 trans,ឆ្លង
 transaction,ប្រតិបត្តិការ
 transactions,ប្រតិបត្តិការ
@@ -8168,7 +8153,7 @@ ultram,ultram
 unable,មិនអាច
 unauthorized,គ្មានការអនុញ្ញាត
 unavailable,មិនមាន
-uncertainty,ភាពមិនប្រាកដប្រជា៖
+uncertainty,ភាពមិនប្រាកដប្រជា
 uncle,លោកពូ
 undefined,មិនបានកំណត់
 under,ក្រោម
@@ -8189,7 +8174,6 @@ unified,បង្រួបបង្រួម
 uniform,ឯកសណ្ឋាន
 union,សហជីព
 unions,ប្រជុំ
-uniprotkb,
 unique,ប្លែក
 unit,ឯកតា
 united,សហ
@@ -8329,7 +8313,6 @@ versus,ទល់នឹង
 vertex,ចំណុចកំពុលមុំ
 vertical,បញ្ឈរ
 very,ខ្លាំង
-verzeichnis,
 vessel,នាវា
 vessels,នាវា
 veteran,អតីតយុទ្ធជន
@@ -8452,10 +8435,9 @@ wanting,ចង់បាន
 wants,ចង់
 war,សង្គ្រាម
 warcraft,យន្តហោះចម្បាំង
-ward,
 ware,ទំនិញ
 warehouse,ឃ្លាំង
-warm,ក្តៅ
+warm,កក់ក្តៅ
 warming,ការឡើងកម្ដៅ
 warned,ព្រមាន
 warner,អ្នកព្រមាន
@@ -8674,7 +8656,7 @@ writings,សំណេរ
 written,សរសេរ
 wrong,ខុស
 wrote,បានសរសេរ
-www,QShortcut
+www,WWW
 wyoming,វីយ៉ូមីង
 yacht,កាណូត
 yahoo,យ៉ាហ៊ូ
