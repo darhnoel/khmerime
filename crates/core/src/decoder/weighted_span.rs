@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
-use crate::roman_lookup::{char_ngrams, roman_search_variants, LegacyData, RankedEntryView};
+use crate::roman_lookup::{char_ngrams, is_exact_match_only, roman_search_variants, LegacyData, RankedEntryView};
 
 use super::{
     elapsed_decode_us, provider_for_mode, start_decode_timer, DecodeCandidate, DecodeFailure, DecodeRequest,
@@ -521,7 +521,7 @@ impl WeightedSpanDecoder {
         let mut alias_only = HashMap::<usize, RetrievalSignals>::new();
 
         for key in search_keys {
-            for entry_index in self.data.ranked_exact_entry_ids(key) {
+            for entry_index in self.variant_exact_entry_ids(key, raw_key) {
                 let signal = exact_signals.entry(entry_index).or_insert_with(|| RetrievalSignals {
                     raw_exact_hit: false,
                     exact_hit: false,
@@ -561,9 +561,11 @@ impl WeightedSpanDecoder {
         }
 
         let mut signals = HashMap::<usize, RetrievalSignals>::new();
+        // One counter per entry: common letter pairs match tens of thousands of entries.
+        let mut gram_hits = vec![0usize; self.data.ranked_entry_count()];
 
         for key in search_keys {
-            for entry_index in self.data.ranked_exact_entry_ids(key) {
+            for entry_index in self.variant_exact_entry_ids(key, raw_key) {
                 signals.entry(entry_index).or_insert_with(|| RetrievalSignals {
                     raw_exact_hit: false,
                     exact_hit: false,
@@ -588,23 +590,41 @@ impl WeightedSpanDecoder {
             }
             for gram in char_ngrams(key, 2) {
                 for entry_index in self.data.ranked_gram_entry_ids(&gram) {
-                    signals
-                        .entry(entry_index)
-                        .or_insert_with(|| RetrievalSignals {
-                            raw_exact_hit: false,
-                            exact_hit: false,
-                            alias_hit: false,
-                            gram_hits: 0,
-                        })
-                        .gram_hits += 1;
+                    gram_hits[entry_index] += 1;
                 }
             }
         }
 
-        let mut ranked = signals.into_iter().collect::<Vec<_>>();
-        ranked.sort_by(|left, right| compare_retrieval_hits(left, right, data));
-        ranked.truncate(self.config.beam_retrieval_shortlist);
+        let mut ranked = gram_hits
+            .into_iter()
+            .enumerate()
+            .filter_map(|(entry_index, gram_hits)| {
+                let mut signal = signals.remove(&entry_index);
+                if gram_hits > 0 && signal.is_none() {
+                    signal = Some(RetrievalSignals {
+                        raw_exact_hit: false,
+                        exact_hit: false,
+                        alias_hit: false,
+                        gram_hits: 0,
+                    });
+                }
+                signal.map(|signal| (entry_index, RetrievalSignals { gram_hits, ..signal }))
+            })
+            .collect::<Vec<_>>();
+        keep_first_sorted(&mut ranked, self.config.beam_retrieval_shortlist, |left, right| {
+            compare_retrieval_hits(left, right, data)
+        });
         ranked
+    }
+
+    // Entries stored under `key`, a spelling variant of the typed text. English words are left
+    // out unless `key` is the typed text itself.
+    fn variant_exact_entry_ids(&self, key: &str, raw_key: &str) -> Vec<usize> {
+        let mut ids = self.data.ranked_exact_entry_ids(key);
+        if key != raw_key {
+            ids.retain(|id| !is_exact_match_only(self.data.ranked_entry(*id).frequency_lang()));
+        }
+        ids
     }
 
     fn score_span_candidate(
@@ -683,7 +703,10 @@ impl WeightedSpanDecoder {
         beam.scores.segmentation += composer_alignment_delta(request.composer, candidate.start, candidate.end);
         beam.scores.context += context_delta(self.data.as_ref(), beam.words.last(), &candidate.output);
         if self.config.pair_score_weight != 0 {
-            beam.scores.pair += pair_delta(self.data.as_ref(), beam.words.last(), &candidate.output);
+            // Neighbours choose between words that fit the typed letters; a word that fits them
+            // loosely earns that much less of the credit.
+            let pair = pair_delta(self.data.as_ref(), beam.words.last(), &candidate.output);
+            beam.scores.pair += (f64::from(pair) * candidate.edit_similarity).round() as i32;
         }
         beam.scores.pos += pos_delta(
             self.data.as_ref(),
@@ -1133,13 +1156,21 @@ fn compare_span_candidates(left: &SpanCandidate, right: &SpanCandidate) -> std::
         .then_with(|| left.output.cmp(&right.output))
 }
 
+/// Same result as sorting `items` and keeping the first `limit`. Fuzzy retrieval matches tens of
+/// thousands of entries to keep a handful, and sorting them all took most of the decode time.
+fn keep_first_sorted<T>(items: &mut Vec<T>, limit: usize, compare: impl Fn(&T, &T) -> std::cmp::Ordering) {
+    if limit > 0 && items.len() > limit {
+        items.select_nth_unstable_by(limit - 1, &compare);
+    }
+    items.truncate(limit);
+    items.sort_by(compare);
+}
+
 fn compare_retrieval_hits(
     left: &(usize, RetrievalSignals),
     right: &(usize, RetrievalSignals),
     data: &LegacyData,
 ) -> std::cmp::Ordering {
-    let left_entry = data.ranked_entry(left.0);
-    let right_entry = data.ranked_entry(right.0);
     let left_signal = &left.1;
     let right_signal = &right.1;
 
@@ -1149,10 +1180,17 @@ fn compare_retrieval_hits(
         .then_with(|| right_signal.exact_hit.cmp(&left_signal.exact_hit))
         .then_with(|| right_signal.alias_hit.cmp(&left_signal.alias_hit))
         .then_with(|| right_signal.gram_hits.cmp(&left_signal.gram_hits))
-        .then_with(|| right_entry.frequency().cmp(&left_entry.frequency()))
-        .then_with(|| left_entry.canonical_roman().cmp(right_entry.canonical_roman()))
-        .then_with(|| left_entry.target().cmp(right_entry.target()))
-        .then_with(|| left_entry.frequency_lang().cmp(right_entry.frequency_lang()))
+        .then_with(|| {
+            // Loaded only on a tie: the match counts settle most comparisons.
+            let left_entry = data.ranked_entry(left.0);
+            let right_entry = data.ranked_entry(right.0);
+            right_entry
+                .frequency()
+                .cmp(&left_entry.frequency())
+                .then_with(|| left_entry.canonical_roman().cmp(right_entry.canonical_roman()))
+                .then_with(|| left_entry.target().cmp(right_entry.target()))
+                .then_with(|| left_entry.frequency_lang().cmp(right_entry.frequency_lang()))
+        })
 }
 
 fn frequency_prior(frequency: u32) -> i32 {
@@ -1406,8 +1444,9 @@ fn weighted_similarity(left: &str, right: &str) -> f64 {
         curr[0] = (row + 1) as f64;
         for (col, &left_char) in left_chars.iter().enumerate() {
             let substitution = prev[col] + substitution_cost(left_char, right_char);
-            let deletion = prev[col + 1] + deletion_cost(left_char, left_chars.get(col.wrapping_sub(1)).copied());
-            let insertion = curr[col] + insertion_cost(right_char, right_chars.get(row.wrapping_sub(1)).copied());
+            // Moving down a row uses up `right_char`; moving along the row uses up `left_char`.
+            let insertion = prev[col + 1] + insertion_cost(right_char, right_chars.get(row.wrapping_sub(1)).copied());
+            let deletion = curr[col] + deletion_cost(left_char, left_chars.get(col.wrapping_sub(1)).copied());
             curr[col + 1] = substitution.min(deletion).min(insertion);
         }
         std::mem::swap(&mut prev, &mut curr);
@@ -1485,7 +1524,10 @@ mod tests {
     use std::collections::HashMap;
     use std::sync::{Arc, OnceLock};
 
-    use super::{beam_item_to_candidate, context_delta, pos_delta, BeamItem, SpanCandidate, WeightedSpanDecoder};
+    use super::{
+        beam_item_to_candidate, context_delta, pos_delta, weighted_similarity, BeamItem, SpanCandidate,
+        WeightedSpanDecoder, CHUNK_EDIT_FLOOR,
+    };
     use crate::decoder::{DecoderConfig, DecoderMode};
     use crate::roman_lookup::{LegacyData, RankedLexicon, Transliterator};
 
@@ -1753,6 +1795,32 @@ mod tests {
                 .map(String::as_str),
             Some("ស្រណោះ")
         );
+    }
+
+    #[test]
+    fn keep_first_sorted_matches_a_full_sort() {
+        let items = (0..500).map(|n| (n * 7919) % 501).collect::<Vec<i32>>();
+        let mut sorted = items.clone();
+        sorted.sort();
+        for limit in [0, 1, 8, 499, 500, 900] {
+            let mut kept = items.clone();
+            super::keep_first_sorted(&mut kept, limit, i32::cmp);
+            assert_eq!(kept, sorted[..limit.min(sorted.len())], "limit {limit}");
+        }
+    }
+
+    #[test]
+    fn a_doubled_letter_does_not_make_a_much_longer_word_similar() {
+        // "bbumgur" is a search form of the typed text "pumgur".
+        let long_word = "ttulpreahbonggumjahnhoamkraomlaongtthulipreahbat";
+        assert!(weighted_similarity("bbumgur", long_word) < CHUNK_EDIT_FLOOR);
+        assert!(weighted_similarity(long_word, "bbumgur") < CHUNK_EDIT_FLOOR);
+    }
+
+    #[test]
+    fn a_doubled_letter_itself_stays_cheap() {
+        assert!(weighted_similarity("bbum", "bum") > 0.95);
+        assert!(weighted_similarity("bum", "bbum") > 0.95);
     }
 
     #[test]

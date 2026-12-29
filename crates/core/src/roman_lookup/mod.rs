@@ -40,7 +40,7 @@ pub use next_word::{NEXT_WORD_PAIR_BLOCKLIST, WAYS_TO_START};
 pub use types::{AppliedSuggestion, Entry, LexiconError, Result, SharedTransliteratorData, Transliterator};
 
 pub(crate) use legacy_data::RankedEntryView;
-pub(crate) use normalization::{char_ngrams, normalize, roman_search_variants};
+pub(crate) use normalization::{char_ngrams, is_exact_match_only, normalize, roman_search_variants};
 pub(crate) use types::{LegacyData, RankedLexicon, RankedLexiconEntry};
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -702,6 +702,35 @@ mod tests {
         let suggestions = transliterator.suggest("quality", &HashMap::new());
         assert!(suggestions.iter().any(|candidate| candidate == "គុណភាព"));
         assert_eq!(suggestions.last().map(String::as_str), Some("quality"));
+    }
+
+    #[test]
+    fn english_words_are_suggested_only_when_typed_exactly() {
+        for mode in [crate::decoder::DecoderMode::Legacy, crate::decoder::DecoderMode::Wfst] {
+            let transliterator =
+                Transliterator::from_default_data_with_config(DecoderConfig::default().with_mode(mode)).unwrap();
+            let suggests = |input: &str, target: &str| {
+                transliterator
+                    .suggest(input, &HashMap::new())
+                    .iter()
+                    .any(|candidate| candidate == target)
+            };
+
+            for (english, target) in [("broke", "ខូច"), ("extra", "បន្ថែម"), ("quality", "គុណភាព")]
+            {
+                assert!(suggests(english, target), "{mode:?}: {english}");
+            }
+            for (near_miss, target) in [
+                ("brok", "ខូច"),
+                ("brokee", "ខូច"),
+                ("brorke", "ខូច"),
+                ("extr", "បន្ថែម"),
+                ("qualit", "គុណភាព"),
+                ("qualitty", "គុណភាព"),
+            ] {
+                assert!(!suggests(near_miss, target), "{mode:?}: {near_miss}");
+            }
+        }
     }
 
     #[test]

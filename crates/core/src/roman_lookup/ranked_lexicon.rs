@@ -60,10 +60,15 @@ impl RankedLexicon {
             if normalized_key.is_empty() {
                 continue;
             }
-            let alias_keys = roman_search_variants(&entry.roman)
-                .into_iter()
-                .filter(|key| key != &normalized_key)
-                .collect::<Vec<_>>();
+            let exact_match_only = is_exact_match_only(&entry.frequency_lang);
+            let alias_keys = if exact_match_only {
+                Vec::new()
+            } else {
+                roman_search_variants(&entry.roman)
+                    .into_iter()
+                    .filter(|key| key != &normalized_key)
+                    .collect::<Vec<_>>()
+            };
             let (first_tag, last_tag) = boundary_tags_for_target(&entry.target, &corpus_stats);
             let ranked_entry = RankedLexiconEntry {
                 target: entry.target.clone(),
@@ -86,7 +91,9 @@ impl RankedLexicon {
                 push_grams(&mut ranked.gram_index, &key, entry_index);
                 ranked.alias_index.entry(key.clone()).or_default().push(entry_index);
             }
-            push_grams(&mut ranked.gram_index, &normalized_key, entry_index);
+            if !exact_match_only {
+                push_grams(&mut ranked.gram_index, &normalized_key, entry_index);
+            }
             ranked.entries.push(ranked_entry);
         }
         log_stage("entry_indexes", elapsed_stage_ms(started));
