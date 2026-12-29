@@ -8,19 +8,22 @@ use super::{
     DecodeResult, DecodeSegment, Decoder, DecoderConfig, SpanProposal, SpanProposalProvider, SpanProposalRequest,
 };
 
-/// Test-only counter of how many times the Weighted Span decoder has run. Lets tests assert the
-/// per-keystroke decode budget (e.g. one recompute must not run Weighted Span twice). Compiled in
-/// all builds — one relaxed atomic increment per decode is negligible — but only read from tests.
-pub static WEIGHTED_SPAN_DECODE_CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+// Test-only counter of how many times the Weighted Span decoder has run. Lets tests assert the
+// per-keystroke decode budget (e.g. one recompute must not run Weighted Span twice). Compiled in
+// all builds — one increment per decode is negligible — but only read from tests. Each thread has
+// its own count, so tests running in parallel do not raise each other's.
+std::thread_local! {
+    static WEIGHTED_SPAN_DECODE_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 
 /// Reset the decode counter to zero. Test-only helper.
 pub fn reset_weighted_span_decode_calls() {
-    WEIGHTED_SPAN_DECODE_CALLS.store(0, std::sync::atomic::Ordering::Relaxed);
+    WEIGHTED_SPAN_DECODE_CALLS.set(0);
 }
 
 /// Read the decode counter. Test-only helper.
 pub fn weighted_span_decode_calls() -> usize {
-    WEIGHTED_SPAN_DECODE_CALLS.load(std::sync::atomic::Ordering::Relaxed)
+    WEIGHTED_SPAN_DECODE_CALLS.get()
 }
 
 const MIN_SPAN_LEN: usize = 3;
@@ -1051,7 +1054,7 @@ impl Decoder for WeightedSpanDecoder {
     }
 
     fn decode(&self, request: &DecodeRequest<'_>) -> DecodeResult {
-        WEIGHTED_SPAN_DECODE_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        WEIGHTED_SPAN_DECODE_CALLS.set(WEIGHTED_SPAN_DECODE_CALLS.get() + 1);
         let started_at = start_decode_timer();
         if request.composer.normalized.is_empty() {
             return DecodeResult::failed(self.name(), DecodeFailure::EmptyResult, elapsed_decode_us(started_at));
