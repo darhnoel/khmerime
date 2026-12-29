@@ -40,6 +40,6 @@ final class IdleToolSpecTests: XCTestCase {
     // The strings the app already ships.
     func test_accessibilityLabels_areTheShippedKhmerStrings() {
         XCTAssertEqual(IdleToolSpec.tools(voice: true).map(IdleToolSpec.accessibilityLabel),
-                       ["Next Keyboard", "រូបរាង", "ការកំណត់", "ពាក្យរក្សាទុក", "Voice typing"])
+                       ["Next Keyboard", "រូបរាង", "ការកំណត់", "ពាក្យរក្សាទុក", VoiceCopy.start])
     }
 }

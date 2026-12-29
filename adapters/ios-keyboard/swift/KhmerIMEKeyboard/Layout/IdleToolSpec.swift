@@ -39,7 +39,7 @@ enum IdleToolSpec {
         case .appearance: return "រូបរាង"
         case .settings: return "ការកំណត់"
         case .savedWords: return "ពាក្យរក្សាទុក"
-        case .voice: return "Voice typing"
+        case .voice: return VoiceCopy.start
         }
     }
 }

@@ -35,6 +35,8 @@ enum ForgetUi: Equatable {
     case card(ForgetTarget)
     // `target` was forgotten; Undo puts it back.
     case notice(ForgetTarget)
+    // A sentence with no Undo, from another part of the keyboard.
+    case message(String)
 }
 
 final class ForgetFlow {
@@ -101,11 +103,16 @@ final class ForgetFlow {
             guard let self, token == self.generation, let undo else { return }
             self.restore = undo
             self.show(.notice(target))
-            self.cancelExpiry = self.schedule(forgetUndoInterval) { [weak self] in
-                guard let self, token == self.generation else { return }
-                self.reset()
-            }
+            self.expire(token)
         }
+    }
+
+    // Shows `text` where the notice goes, for as long; a key or a changed field ends it too.
+    func tell(_ text: String) {
+        reset()
+        openedContext = context()
+        show(.message(text))
+        expire(generation)
     }
 
     // មិនធ្វើវិញ on the notice.
@@ -140,6 +147,13 @@ final class ForgetFlow {
         reset()
         openedContext = context()
         show(.card(target))
+    }
+
+    private func expire(_ token: Int) {
+        cancelExpiry = schedule(forgetUndoInterval) { [weak self] in
+            guard let self, token == self.generation else { return }
+            self.reset()
+        }
     }
 
     private func show(_ next: ForgetUi) {

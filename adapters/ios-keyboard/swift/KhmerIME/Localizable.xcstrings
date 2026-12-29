@@ -320,6 +320,17 @@
         }
       }
     },
+    "settings.item.licences": {
+      "extractionState": "manual",
+      "localizations": {
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "អាជ្ញាបណ្ណ"
+          }
+        }
+      }
+    },
     "settings.item.nextWord": {
       "extractionState": "manual",
       "localizations": {
@@ -580,6 +591,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "សរសេរកន្សោមពាក្យតែម្ដង"
+          }
+        }
+      }
+    },
+    "voice.private": {
+      "extractionState": "manual",
+      "localizations": {
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "សំឡេងរបស់អ្នកនៅតែក្នុងទូរស័ព្ទនេះប៉ុណ្ណោះ។"
+          }
+        }
+      }
+    },
+    "voice.ready": {
+      "extractionState": "manual",
+      "localizations": {
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "រួចរាល់! សូមត្រឡប់ទៅកន្លែងដែលអ្នកកំពុងវាយ រួចចុចមីក្រូហ្វូនម្ដងទៀត។"
+          }
+        }
+      }
+    },
+    "voice.refused": {
+      "extractionState": "manual",
+      "localizations": {
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "សូមបើក Microphone ក្នុងការកំណត់ ដើម្បីវាយដោយសំឡេង។"
+          }
+        }
+      }
+    },
+    "voice.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "វាយដោយសំឡេង"
           }
         }
       }

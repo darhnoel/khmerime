@@ -460,7 +460,7 @@ class KeyboardViewController: UIInputViewController {
 
     private func startVoice() {
         guard let support = VoiceSupport.installed else { return }
-        guard support.isAllowed(self) else { return openApp(.settings) }
+        guard support.microphoneAllowed() else { return openApp(.microphone) }
         // The microphone also sits over the emoji panel, which makes way.
         if emojiMode != .closed { emoji?.abcTapped() }
         if voice == nil { voice = makeVoice(support) }
@@ -482,7 +482,11 @@ class KeyboardViewController: UIInputViewController {
             if dictation?.isShowingWords == true { self?.followSpokenWordsAtAPause() }
         }
         recognizer.onSettled = { [weak dictation] in dictation?.heard(settled: $0) }
-        recognizer.onFailed = { [weak dictation] in dictation?.failed() }
+        recognizer.onFailed = { [weak self, weak dictation] why in
+            dictation?.failed()
+            // Allowed once, then turned off in the phone's Settings.
+            if why == .microphoneNotAllowed { self?.openApp(.microphone) }
+        }
         recognizer.onLevel = { [weak self, weak dictation] level in
             guard let dictation else { return }
             dictation.heard(level: level)
@@ -598,11 +602,11 @@ class KeyboardViewController: UIInputViewController {
             let next = appearancePreference.appearance.next
             appearancePreference.set(next)
             applyAppearance(next)
-        case .voice:
+        case .voice, .settings, .savedWords:
+            // iOS then lets the keyboard open nothing and record nothing.
+            guard hasFullAccess else { forgetFlow?.tell(VoiceCopy.needsFullAccess); return }
             endForget()
-            startVoice()
-        case .settings, .savedWords:
-            if let link = AppLink(tool: tool) { openApp(link) }
+            if let link = AppLink(tool: tool) { openApp(link) } else { startVoice() }
         }
     }
 

@@ -30,9 +30,9 @@ final class VoiceRecorderView: UIView {
             for: .normal
         )
         cancelButton.tintColor = .label
-        cancelButton.accessibilityLabel = "Discard"
+        cancelButton.accessibilityLabel = VoiceCopy.discard
         cancelButton.addAction(UIAction { [weak self] _ in self?.onCancel?() }, for: .touchUpInside)
-        stopButton.accessibilityLabel = "Stop"
+        stopButton.accessibilityLabel = VoiceCopy.stop
         stopButton.addAction(UIAction { [weak self] _ in self?.onStop?() }, for: .touchUpInside)
         time.font = .monospacedDigitSystemFont(ofSize: 14, weight: .regular)
         time.textColor = .label

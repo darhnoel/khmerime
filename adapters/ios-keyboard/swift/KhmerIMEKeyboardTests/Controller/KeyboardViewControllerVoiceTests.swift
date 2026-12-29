@@ -3,6 +3,14 @@ import XCTest
 @testable import KhmerIMEKeyboard
 
 // Voice typing in the running keyboard: the recorder takes the tool pill's place and the keys stay.
+// Answers for Full Access, which only iOS can turn on, and notes what the keyboard opens.
+private final class TestKeyboard: KeyboardViewController {
+    var fullAccess = true
+    private(set) var opened: [AppLink] = []
+    override var hasFullAccess: Bool { fullAccess }
+    override func openApp(_ link: AppLink) { opened.append(link) }
+}
+
 final class KeyboardViewControllerVoiceTests: XCTestCase {
 
     private var recognizer: FakeVoiceRecognizer!
@@ -13,7 +21,7 @@ final class KeyboardViewControllerVoiceTests: XCTestCase {
         recognizer = FakeVoiceRecognizer()
         allowed = true
         VoiceSupport.installed = VoiceSupport(
-            isAllowed: { [unowned self] _ in allowed },
+            microphoneAllowed: { [unowned self] in allowed },
             makeRecognizer: { [unowned self] _ in recognizer }
         )
     }
@@ -23,8 +31,8 @@ final class KeyboardViewControllerVoiceTests: XCTestCase {
         super.tearDown()
     }
 
-    private func makeController() -> KeyboardViewController {
-        let controller = KeyboardViewController()
+    private func makeController() -> TestKeyboard {
+        let controller = TestKeyboard()
         controller.loadViewIfNeeded()
         controller.viewWillAppear(false)
         controller.viewDidAppear(false)
@@ -131,12 +139,76 @@ final class KeyboardViewControllerVoiceTests: XCTestCase {
         c.viewDidDisappear(false)
     }
 
-    func test_withoutPermission_nothingIsRecorded() {
+    // The app asks for the microphone; nothing asks before the tap.
+    func test_microphoneNotAllowedYet_opensTheAppToAsk() {
         allowed = false
         let c = makeController()
+        XCTAssertEqual(c.opened, [])
         c.idleToolTapped(.voice)
+        XCTAssertEqual(c.opened, [.microphone])
         XCTAssertEqual(recognizer.calls, [])
         XCTAssertFalse(isShown(recorder(c)))
+    }
+
+    // Allowed once, then turned off in the phone's Settings.
+    func test_microphoneRefusedAtTheStart_opensTheApp() {
+        let c = makeController()
+        c.idleToolTapped(.voice)
+        recognizer.onFailed(.microphoneNotAllowed)
+        XCTAssertEqual(c.opened, [.microphone])
+        XCTAssertFalse(isShown(recorder(c)))
+        XCTAssertTrue(pillShown(c))
+    }
+
+    func test_anotherFailure_opensNothing() {
+        let c = makeController()
+        c.idleToolTapped(.voice)
+        recognizer.onFailed(.other)
+        XCTAssertEqual(c.opened, [])
+        XCTAssertTrue(pillShown(c))
+    }
+
+    // iOS lets the keyboard open nothing and record nothing then.
+    func test_withoutFullAccess_theToolsSaySo() {
+        let c = makeController()
+        c.fullAccess = false
+        for tool in [IdleTool.voice, .settings, .savedWords] {
+            c.idleToolTapped(tool)
+            let card = c.view.allDescendants(ofType: ForgetCardView.self).first
+            XCTAssertTrue(isShown(card), "\(tool)")
+            XCTAssertEqual(card?.noticeMessage, VoiceCopy.needsFullAccess)
+            c.letterTapped(UIButton()) // any key ends it
+            XCTAssertFalse(isShown(card), "\(tool)")
+        }
+        XCTAssertEqual(c.opened, [])
+        XCTAssertEqual(recognizer.calls, [])
+    }
+
+    func test_withoutFullAccess_theLookStillChanges() {
+        let c = makeController()
+        c.fullAccess = false
+        c.idleToolTapped(.appearance)
+        XCTAssertFalse(isShown(c.view.allDescendants(ofType: ForgetCardView.self).first))
+    }
+
+    // One row in English, and the emoji panel: the message has a row to sit in.
+    func test_withoutFullAccess_theMessageShowsInEveryLayout() {
+        let c = makeController()
+        c.fullAccess = false
+        func noticeHeight() -> CGFloat {
+            c.view.frame = CGRect(x: 0, y: 0, width: 375, height: c.keyboardHeightConstant ?? 0)
+            c.view.layoutIfNeeded()
+            return c.view.allDescendants(ofType: ForgetCardView.self).first?.noticeFrame.height ?? 0
+        }
+        c.idleToolTapped(.voice)
+        XCTAssertGreaterThan(noticeHeight(), 30)
+        c.toggleEnglishTapped()
+        defer { c.toggleEnglishTapped() }
+        c.idleToolTapped(.voice)
+        XCTAssertGreaterThan(noticeHeight(), 30)
+        c.emojiTapped()
+        c.idleToolTapped(.voice)
+        XCTAssertGreaterThan(noticeHeight(), 30)
     }
 
     func test_theTimeReadsLikeAClock() {

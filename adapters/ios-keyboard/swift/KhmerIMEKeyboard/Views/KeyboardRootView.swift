@@ -357,6 +357,8 @@ final class KeyboardRootView: UIView {
             forgetCardView.showCard(under: anchor)
         case .notice(let target):
             forgetCardView.showNotice(word: target.word, over: candidateRowView)
+        case .message(let text):
+            forgetCardView.showMessage(text, over: candidateRowView)
         }
     }
 

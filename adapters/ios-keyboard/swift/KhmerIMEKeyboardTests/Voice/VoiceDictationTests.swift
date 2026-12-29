@@ -237,7 +237,7 @@ final class FakeVoiceRecognizer: VoiceRecognizer {
     var onPartial: (String) -> Void = { _ in }
     var onSettled: (String) -> Void = { _ in }
     var onLevel: (Float) -> Void = { _ in }
-    var onFailed: () -> Void = {}
+    var onFailed: (VoiceFailure) -> Void = { _ in }
     func start() { calls.append("start") }
     func settle() { calls.append("settle") }
     func restart() { calls.append("restart") }
