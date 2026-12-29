@@ -31,6 +31,9 @@ class KhmerInputHandler(
 
     // The roman of the word being typed; empty when nothing is composing.
     val composingRoman: String get() = romanBuffer
+
+    // Nothing of the keyboard's own is in the field or on its way there.
+    val isSettled: Boolean get() = romanBuffer.isEmpty() && commitsInFlight == 0
     private var lastState: KhmerRenderState? = null
 
     // Debounced, off-hot-path model refine (Smart mode only). Renders through the

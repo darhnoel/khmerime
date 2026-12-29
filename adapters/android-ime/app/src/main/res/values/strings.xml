@@ -92,4 +92,9 @@
     <!-- Emoji panel accessibility labels (English for now; Khmer wording to be confirmed). -->
     <string name="emoji_search">Search emoji</string>
     <string name="emoji_back">Back</string>
+
+    <!-- Voice typing accessibility labels (English for now; Khmer wording to be confirmed). -->
+    <string name="voice_start">Voice typing</string>
+    <string name="voice_stop">Stop</string>
+    <string name="voice_cancel">Discard</string>
 </resources>

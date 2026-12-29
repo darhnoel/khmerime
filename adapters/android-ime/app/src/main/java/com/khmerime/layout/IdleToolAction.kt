@@ -13,6 +13,7 @@ sealed interface IdleToolAction {
     data class SetAppearance(val appearance: KeyboardAppearance) : IdleToolAction
     data object OpenSettings : IdleToolAction
     data object OpenSavedWords : IdleToolAction
+    data object StartVoice : IdleToolAction
 }
 
 fun idleToolAction(tool: IdleTool, current: KeyboardAppearance): IdleToolAction = when (tool) {
@@ -20,4 +21,5 @@ fun idleToolAction(tool: IdleTool, current: KeyboardAppearance): IdleToolAction 
     IdleTool.Appearance -> IdleToolAction.SetAppearance(current.next())
     IdleTool.Settings -> IdleToolAction.OpenSettings
     IdleTool.SavedWords -> IdleToolAction.OpenSavedWords
+    IdleTool.Voice -> IdleToolAction.StartVoice
 }
