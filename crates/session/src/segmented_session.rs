@@ -669,6 +669,35 @@ mod tests {
         assert!(!snap.segment_edit_active, "focus_segment must not enter edit mode");
     }
 
+    // "pumgur" once matched a 40-letter royal phrase, and "brorkaek" matched the English "broke".
+    #[test]
+    fn long_typed_text_is_previewed_word_by_word() {
+        let mut config = DecoderConfig::shadow_interactive();
+        config.wfst_max_latency_ms = u64::MAX;
+        let live = Transliterator::from_default_data_with_config(config).expect("default data");
+        let mut session = ImeSession::new(live, HashMap::new());
+        session.focus_in();
+
+        type_ascii(&mut session, "pumgurmeanneakbrorkaek");
+
+        let snapshot = session.snapshot();
+        let parts = snapshot
+            .segment_preview
+            .iter()
+            .map(|part| (part.input.as_str(), part.output.as_str()))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            parts,
+            [
+                ("pum", "ពុំ"),
+                ("gur", "គួរ"),
+                ("mean", "មាន"),
+                ("neak", "អ្នក"),
+                ("brorkaek", "ប្រកែក")
+            ]
+        );
+    }
+
     #[test]
     fn focus_segment_out_of_range_is_a_noop() {
         let mut session = session();

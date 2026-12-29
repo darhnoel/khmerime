@@ -2239,9 +2239,9 @@ vikhar,វិការ,77,km,generated,draft,tonle:s1; reverse=2en; weak_coverag
 vikor,វិការ,77,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=1; rank=3; beams=10; score=-0.3204; collision=1; existing_targets=វិករ
 samrith,សម្រិត,77,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=2; rank=2; beams=10; score=-0.2748
 somrith,សម្រិត,77,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=2; rank=1; beams=10; score=-0.2648
-austalia,អូស្រ្តាលី,77,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=2; rank=3; beams=10; score=-0.2985
-oustalia,អូស្រ្តាលី,77,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=2; rank=1; beams=10; score=-0.2833
-oustralia,អូស្រ្តាលី,77,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=2; rank=2; beams=10; score=-0.2841
+austalia,អូស្ត្រាលី,77,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=2; rank=3; beams=10; score=-0.2985
+oustalia,អូស្ត្រាលី,77,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=2; rank=1; beams=10; score=-0.2833
+oustralia,អូស្ត្រាលី,77,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=2; rank=2; beams=10; score=-0.2841
 oul,អួល,77,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=1; rank=3; beams=10; score=-0.5652
 ual,អួល,77,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=1; rank=2; beams=10; score=-0.3943
 au,អ៊ូ,77,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=1; rank=2; beams=10; score=-0.4218
@@ -2628,7 +2628,7 @@ langg,ឡាំង,57,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=1;
 long,ឡាំង,57,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=1; rank=2; beams=10; score=-0.2223; collision=1; existing_targets=លង|លង់|លួង|ឡូង
 aakastheato,អាកាសធាតុ,57,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=1; rank=2; beams=10; score=-0.2063
 oakastheat,អាកាសធាតុ,57,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=1; rank=3; beams=10; score=-0.2312
-afryc,អាហ្រ្វិក,57,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=2; rank=3; beams=10; score=-0.3916
+afryc,អាហ្វ្រិក,57,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=2; rank=3; beams=10; score=-0.3916
 am,អ៊ំ,57,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=2; rank=2; beams=10; score=-0.3022; collision=1; existing_targets=អម
 ong,អ៊ំ,57,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=2; rank=3; beams=10; score=-1.0863; collision=1; existing_targets=អង|អង់|អង្គ|អុង
 khhtat,ខ្ទាត,56,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=2; rank=3; beams=10; score=-0.3627
@@ -20103,9 +20103,9 @@ sosmaan,សុស្ម័ន,1,km,generated,draft,tonle:s1; reverse=2en; weak_c
 sosman,សុស្ម័ន,1,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=1; rank=3; beams=10; score=-0.3040
 sohrit,សុហ្ឫទ,1,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=1; rank=2; beams=10; score=-0.2907
 sohrith,សុហ្ឫទ,1,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=1; rank=3; beams=10; score=-0.3119
-seili,សុីលី,1,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=1; rank=1; beams=10; score=-0.1649
-seily,សុីលី,1,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=1; rank=3; beams=10; score=-0.3148
-seyli,សុីលី,1,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=1; rank=2; beams=10; score=-0.2969
+seili,ស៊ីលី,1,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=1; rank=1; beams=10; score=-0.1649
+seily,ស៊ីលី,1,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=1; rank=3; beams=10; score=-0.3148
+seyli,ស៊ីលី,1,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=1; rank=2; beams=10; score=-0.2969
 soamangvor,សុំអង្វរ,1,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=1; rank=1; beams=10; score=-0.1979
 soamaongvor,សុំអង្វរ,1,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=1; rank=3; beams=10; score=-0.2400
 soamongvor,សុំអង្វរ,1,km,generated,draft,tonle:s1; reverse=2en; weak_coverage=1; rank=2; beams=10; score=-0.2141

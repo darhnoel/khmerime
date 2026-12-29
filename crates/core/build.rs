@@ -29,7 +29,7 @@ mod dictionary_image_format;
 mod normalization;
 
 use dictionary_image_format::*;
-use normalization::{normalize, roman_search_variants};
+use normalization::{is_exact_match_only, normalize, roman_search_variants, ENGLISH_LANG};
 
 #[derive(Clone, Copy)]
 enum LexiconSourceFormat {
@@ -53,6 +53,10 @@ impl BuildLexiconEntry {
             frequency,
             frequency_lang,
         }
+    }
+
+    fn english(roman: String, target: String) -> Self {
+        Self::new(roman, target, 1, ENGLISH_LANG.to_owned())
     }
 
     fn default_frequency(roman: String, target: String) -> Self {
@@ -722,16 +726,18 @@ fn compile_dictionary_image(
         // Same construction as RankedLexiconEntry.alias_keys (roman_search_variants
         // minus the normalized key) so score_forms matches the heap path exactly.
         let mut this_entry_alias_ids = Vec::<u32>::new();
-        for key in roman_search_variants(&entry.roman)
-            .into_iter()
-            .filter(|key| key != &normalized_key)
-        {
-            let alias_key_id = interner.intern(&key)?;
-            this_entry_alias_ids.push(alias_key_id);
-            push_dictionary_grams(&mut gram_index, &key, entry_id);
-            alias_index.entry(key).or_default().push(entry_id);
+        if !is_exact_match_only(&entry.frequency_lang) {
+            for key in roman_search_variants(&entry.roman)
+                .into_iter()
+                .filter(|key| key != &normalized_key)
+            {
+                let alias_key_id = interner.intern(&key)?;
+                this_entry_alias_ids.push(alias_key_id);
+                push_dictionary_grams(&mut gram_index, &key, entry_id);
+                alias_index.entry(key).or_default().push(entry_id);
+            }
+            push_dictionary_grams(&mut gram_index, &normalized_key, entry_id);
         }
-        push_dictionary_grams(&mut gram_index, &normalized_key, entry_id);
 
         let (first_tag_id, last_tag_id) = boundary_tag_ids(
             &entry.target,
@@ -890,10 +896,12 @@ fn build_legacy_dictionary_indexes(
     let mut by_target = BTreeMap::<String, Vec<String>>::new();
 
     for entry in entries {
-        by_roman
-            .entry(entry.roman.clone())
-            .or_default()
-            .push(entry.target.clone());
+        if !is_exact_match_only(&entry.frequency_lang) {
+            by_roman
+                .entry(entry.roman.clone())
+                .or_default()
+                .push(entry.target.clone());
+        }
         by_normalized
             .entry(normalize(&entry.roman))
             .or_default()
@@ -1191,7 +1199,7 @@ fn parse_additional_csv_entries(source: &str) -> Vec<BuildLexiconEntry> {
         if roman.is_empty() || target.is_empty() {
             continue;
         }
-        entries.push(BuildLexiconEntry::default_frequency(roman, target));
+        entries.push(BuildLexiconEntry::english(roman, target));
     }
 
     entries

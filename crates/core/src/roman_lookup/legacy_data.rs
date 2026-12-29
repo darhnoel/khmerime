@@ -257,10 +257,13 @@ impl LegacyData {
         let mut by_target = HashMap::<String, Vec<String>>::new();
         let target_frequency = target_frequency_map(entries, None);
         for entry in entries {
-            by_roman
-                .entry(entry.roman.clone())
-                .or_insert_with(Vec::new)
-                .push(entry.target.clone());
+            // `by_roman` serves fuzzy and prefix matches; `by_normalized` serves exact ones.
+            if !is_exact_match_only(&entry.frequency_lang) {
+                by_roman
+                    .entry(entry.roman.clone())
+                    .or_insert_with(Vec::new)
+                    .push(entry.target.clone());
+            }
             by_normalized
                 .entry(normalize(&entry.roman))
                 .or_insert_with(Vec::new)
@@ -315,7 +318,7 @@ impl LegacyData {
             target_frequency,
             roman_normalized,
             roman_prefix_index,
-            roman_keys: entries.iter().map(|entry| entry.roman.clone()).collect::<Vec<_>>(),
+            roman_keys: fuzzy_roman_keys(entries),
         }
     }
 
@@ -328,6 +331,13 @@ impl LegacyData {
     // (custom/CLI lexicons). The image and heap entry-id spaces are identical (see
     // dictionary_image_matches_ranked_retrieval_indexes), so callers index the same
     // way regardless of source.
+    pub(crate) fn ranked_entry_count(&self) -> usize {
+        match self.dictionary_image {
+            Some(image) => image.entry_count(),
+            None => self.ranked.entries.len(),
+        }
+    }
+
     pub(crate) fn ranked_entry(&self, entry_id: usize) -> RankedEntryView<'_> {
         if let Some(image) = self.dictionary_image {
             let id = entry_id as u32;
@@ -492,6 +502,22 @@ impl LegacyData {
                     visit_index += 1;
                 }
             }
+        }
+
+        for target in self.exact_targets(&normalized) {
+            push_candidate(
+                &mut suggestions,
+                &mut seen,
+                &target,
+                CandidateMeta {
+                    exact_match: true,
+                    frequency: self.target_frequency_for(&target),
+                    target_len: target.chars().count(),
+                    roman_len: normalized.chars().count(),
+                    visit_index,
+                },
+            );
+            visit_index += 1;
         }
 
         for roman in romans {
@@ -855,6 +881,14 @@ fn is_khmer_char(ch: char) -> bool {
     ('\u{1780}'..='\u{17ff}').contains(&ch) || ('\u{19e0}'..='\u{19ff}').contains(&ch)
 }
 
+fn fuzzy_roman_keys(entries: &[Entry]) -> Vec<String> {
+    entries
+        .iter()
+        .filter(|entry| !is_exact_match_only(&entry.frequency_lang))
+        .map(|entry| entry.roman.clone())
+        .collect()
+}
+
 fn target_frequency_map(entries: &[Entry], corpus_stats: Option<&CorpusStats>) -> HashMap<String, u32> {
     let mut frequency = HashMap::<String, u32>::new();
     for entry in entries {
@@ -961,7 +995,7 @@ impl LegacyLookupMaps {
             target_frequency: HashMap::new(),
             roman_normalized: HashMap::new(),
             roman_prefix_index: HashMap::new(),
-            roman_keys: entries.iter().map(|entry| entry.roman.clone()).collect(),
+            roman_keys: fuzzy_roman_keys(entries),
         }
     }
 }

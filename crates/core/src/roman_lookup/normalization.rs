@@ -1,5 +1,14 @@
 use std::collections::HashSet;
 
+/// `frequency_lang` of entries whose key is an English word, such as `broke` for ខូច.
+pub(crate) const ENGLISH_LANG: &str = "en";
+
+/// English words are suggested only when the typed text is exactly that word. A near miss is
+/// far more likely to be romanized Khmer, so they get no spelling variants and no fuzzy match.
+pub(crate) fn is_exact_match_only(frequency_lang: &str) -> bool {
+    frequency_lang == ENGLISH_LANG
+}
+
 pub(crate) fn map_next_word_context_token(previous_token: &str) -> String {
     let token = previous_token.trim();
     if token.is_empty() {

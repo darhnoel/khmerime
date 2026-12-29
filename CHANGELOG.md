@@ -64,7 +64,12 @@ product version described in [docs/release_automation.md](docs/release_automatio
   on across fields, app switches and closing the keyboard, until EN is pressed again. EN
   (and 123 on iOS) leaves ✦ fully, and ✦ ends with its field, so Space and Return no longer
   delete the next word typed.
+- **Phrase suggestions:** a short spelling no longer matches a much longer word, an English word
+  is suggested only when typed exactly, and long phrases keep their word-by-word preview.
+  `pumgurmeanneakbrorkaek` gives ពុំគួរមានអ្នកប្រកែក.
 - **Lexicon data:** `chong` also finds ចង់.
+- **Lexicon data:** Khmer words are stored in the standard character order, and wrong or leftover
+  entries in the English–Khmer list are corrected or removed.
 - **Lexicon data:** corrected roman keys and a cleaned English–Khmer seed lexicon.
 
 ## [1.0.0-rc.1] - 2026-07-04
