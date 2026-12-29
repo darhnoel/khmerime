@@ -68,6 +68,8 @@ product version described in [docs/release_automation.md](docs/release_automatio
   is suggested only when typed exactly, and long phrases keep their word-by-word preview.
   `pumgurmeanneakbrorkaek` gives ពុំគួរមានអ្នកប្រកែក.
 - **Lexicon data:** `chong` also finds ចង់.
+- **Lexicon data:** `kanhjob` gives កញ្ចប់; កញ្ចក់ stays at `kanhjork`.
+- **Lexicon data:** the words for “yes” rank second: បាទ at `bat`, ចាស at `chas`.
 - **Lexicon data:** Khmer words are stored in the standard character order, and wrong or leftover
   entries in the English–Khmer list are corrected or removed.
 - **Lexicon data:** corrected roman keys and a cleaned English–Khmer seed lexicon.

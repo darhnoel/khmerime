@@ -147,6 +147,26 @@ mod tests {
     }
 
     #[test]
+    fn kanhjob_is_the_package_and_kanhjork_the_glass() {
+        let t = Transliterator::from_default_data().unwrap();
+        for (roman, first) in [("kanhjob", "កញ្ចប់"), ("kanhjork", "កញ្ចក់")] {
+            assert_eq!(
+                t.suggest(roman, &Default::default()).first().map(String::as_str),
+                Some(first),
+                "{roman}"
+            );
+        }
+    }
+
+    #[test]
+    fn both_words_for_yes_come_second_to_their_everyday_homophones() {
+        let t = Transliterator::from_default_data().unwrap();
+        for (roman, top) in [("bat", ["បាត់", "បាទ"]), ("chas", ["ចាស់", "ចាស"])] {
+            assert_eq!(t.suggest(roman, &Default::default())[..2], top, "{roman}");
+        }
+    }
+
+    #[test]
     fn next_word_predictions_keep_only_lexicon_words_in_count_order() {
         let t = transliterator_with_next_word(
             &[("khnhom", "ខ្ញុំ"), ("tov", "ទៅ"), ("chong", "ចង់")],
