@@ -217,6 +217,11 @@ targets:
       - path: KhmerIMEKeyboard/Views/StripView.swift
       - path: KhmerIMEKeyboard/Views/SpellStripView.swift
       - path: KhmerIMEKeyboard/Views/SpellKeyAreaView.swift
+      - path: KhmerIMEKeyboard/Views/VoiceRecorderView.swift
+      - path: KhmerIMEKeyboard/Voice/Loudness.swift
+      - path: KhmerIMEKeyboard/Voice/MarkedTextVoiceField.swift
+      - path: KhmerIMEKeyboard/Voice/VoiceDictation.swift
+      - path: KhmerIMEKeyboard/Voice/VoiceSupport.swift
       - path: KhmerIMEKeyboard/Views/EmojiPanelView.swift
       - path: KhmerIMEKeyboard/Views/EmojiSearchViews.swift
       - path: KhmerIMEKeyboard/Generated/khmerime_ios_keyboard.swift

@@ -36,6 +36,10 @@ final class KeyboardRootView: UIView {
     // English between words: the idle tool pill, centred over the candidate row (the one
     // English row), so the globe is there in English too. Hidden in every other presentation.
     let englishToolPill = IdleToolPillView()
+    // Voice typing: takes the tool pill's place, over row 1 in Khmer and the one row in English.
+    let voiceRecorderView = VoiceRecorderView()
+    private lazy var voiceOverStrip = voiceRecorderView.centerYAnchor.constraint(equalTo: stripView.centerYAnchor, constant: -0.25)
+    private lazy var voiceOverCandidateRow = voiceRecorderView.centerYAnchor.constraint(equalTo: candidateRowView.centerYAnchor)
     // The emoji views, built on the first ☺ tap (installEmojiViews): the panel over the key
     // area, its search bar over row 2, and the search field over row 1.
     private(set) var emojiPanelView: EmojiPanelView?
@@ -134,6 +138,15 @@ final class KeyboardRootView: UIView {
         NSLayoutConstraint.activate([
             englishToolPill.centerXAnchor.constraint(equalTo: candidateRowView.centerXAnchor),
             englishToolPill.centerYAnchor.constraint(equalTo: candidateRowView.centerYAnchor),
+        ])
+
+        voiceRecorderView.isHidden = true
+        voiceRecorderView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(voiceRecorderView)
+        NSLayoutConstraint.activate([
+            voiceRecorderView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            voiceRecorderView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            voiceOverStrip,
         ])
 
         forgetCardView.translatesAutoresizingMaskIntoConstraints = false
@@ -284,6 +297,18 @@ final class KeyboardRootView: UIView {
                 onWordLongPress(item, self.candidateRowView.convert(chipFrame, to: self))
             }
         }
+    }
+
+    enum VoiceRow { case strip, candidateRow }
+
+    // Puts the voice recorder where the tool pill is, or takes it away (nil).
+    func showVoiceRecorder(over row: VoiceRow?) {
+        voiceRecorderView.isHidden = row == nil
+        guard let row else { return }
+        (row == .strip ? voiceOverCandidateRow : voiceOverStrip).isActive = false
+        (row == .strip ? voiceOverStrip : voiceOverCandidateRow).isActive = true
+        stripDisplay.clear()
+        englishToolPill.isHidden = true
     }
 
     // Suggest Character with no candidates: both rows stay empty at their usual height.
