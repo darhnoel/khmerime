@@ -67,6 +67,11 @@ targets:
       - path: KhmerIMEKeyboard/Input/SmartModePreference.swift
       - path: KhmerIMEKeyboard/Input/NextWordPreference.swift
       - path: KhmerIMEKeyboard/Input/KeyboardAppearancePreference.swift
+      - path: KhmerIMEKeyboard/Input/MicrophonePreference.swift
+      # The licences page shows every LICENSE-*.txt in the app.
+      - path: ../../../data/emoji/LICENSE-UNICODE.txt
+        group: EmojiData
+        buildPhase: resources
       # The saved personal words file (App Group container): the keyboard saves words, the app's
       # saved-words list reads and edits them.
       - path: KhmerIMEKeyboard/Input/PersonalWordsStore.swift
@@ -217,6 +222,12 @@ targets:
       - path: KhmerIMEKeyboard/Views/StripView.swift
       - path: KhmerIMEKeyboard/Views/SpellStripView.swift
       - path: KhmerIMEKeyboard/Views/SpellKeyAreaView.swift
+      - path: KhmerIMEKeyboard/Views/VoiceRecorderView.swift
+      - path: KhmerIMEKeyboard/Voice/Loudness.swift
+      - path: KhmerIMEKeyboard/Voice/VoiceCopy.swift
+      - path: KhmerIMEKeyboard/Voice/MarkedTextVoiceField.swift
+      - path: KhmerIMEKeyboard/Voice/VoiceDictation.swift
+      - path: KhmerIMEKeyboard/Voice/VoiceSupport.swift
       - path: KhmerIMEKeyboard/Views/EmojiPanelView.swift
       - path: KhmerIMEKeyboard/Views/EmojiSearchViews.swift
       - path: KhmerIMEKeyboard/Generated/khmerime_ios_keyboard.swift

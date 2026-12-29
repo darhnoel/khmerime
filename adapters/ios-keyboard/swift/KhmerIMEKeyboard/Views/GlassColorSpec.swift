@@ -49,6 +49,18 @@ enum GlassColorSpec {
         UIColor(red: 0xE9/255, green: 0x8A/255, blue: 0x4E/255, alpha: 1)
     }
 
+    // The voice recorder: its rim, sound wave and stop button share one plain grey, and the
+    // square on the stop button is its opposite. The same as Android's.
+    static func voiceAccent(isDark: Bool) -> UIColor {
+        isDark
+            ? UIColor(red: 240/255, green: 240/255, blue: 245/255, alpha: 1)
+            : UIColor(red: 28/255, green: 28/255, blue: 30/255, alpha: 1)
+    }
+
+    static func voiceStopMark(isDark: Bool) -> UIColor {
+        isDark ? UIColor(red: 20/255, green: 20/255, blue: 24/255, alpha: 1) : .white
+    }
+
     // The small muted hint in a key's top-right corner (the digits on Q–P). Android parity.
     static func keyHintTextColor(isDark: Bool) -> UIColor {
         isDark

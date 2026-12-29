@@ -5,17 +5,25 @@ import UIKit
 // in Silk Veil (ink bar, amber selection).
 final class DashboardTabController: UITabBarController {
 
-    // Shows where `link` points: the Settings tab, with the saved words list on top for ✎. The
-    // stack is cleared first, so opening the same link again never stacks screens.
+    // Shows where `link` points: the Settings tab, with the saved words list on top for ✎ or
+    // the microphone page for the microphone. The stack is cleared first, so opening the same link
+    // again never stacks screens.
     func show(_ link: AppLink) {
         let route = link.route
         presentedViewController?.dismiss(animated: false)
         navigationController?.popToRootViewController(animated: false)
         selectedIndex = route.tab.rawValue
-        guard route.pushesSavedWords else { return }
+        let page: UIViewController
+        switch route.page {
+        case .savedWords: page = SavedWordsViewController()
+        case .microphone:
+            guard let access = VoiceAccess.installed else { return }
+            page = MicrophoneViewController(access: access)
+        case nil: return
+        }
         // The back button shows the arrow only (the dashboard has no title to show).
         navigationItem.backButtonDisplayMode = .minimal
-        navigationController?.pushViewController(SavedWordsViewController(), animated: true)
+        navigationController?.pushViewController(page, animated: true)
     }
 
     override func viewDidLoad() {

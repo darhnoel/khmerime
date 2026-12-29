@@ -71,6 +71,34 @@ final class ForgetCardViewTests: XCTestCase {
         XCTAssertFalse(view.point(inside: CGPoint(x: 10, y: 200), with: nil))
     }
 
+    func test_message_hasNoUndo_andLetsKeysThrough() {
+        let (view, row) = makeView()
+        var undos = 0
+        view.onUndo = { undos += 1 }
+        view.showNotice(word: "ទៅ", over: row)
+        view.showMessage(VoiceCopy.needsFullAccess, over: row)
+        view.layoutIfNeeded()
+
+        XCTAssertEqual(view.noticeFrame, row.frame)
+        XCTAssertEqual(view.noticeMessage, VoiceCopy.needsFullAccess)
+        XCTAssertEqual(view.undoFrame.width, 0)
+        view.handleTap(at: CGPoint(x: 380, y: 20))
+        XCTAssertEqual(undos, 0)
+        XCTAssertFalse(view.point(inside: CGPoint(x: 100, y: 200), with: nil))
+    }
+
+    // The whole sentence is readable on the narrowest phone.
+    func test_message_fitsAnIPhoneSE() {
+        let host = UIView(frame: CGRect(x: 0, y: 0, width: 375, height: 300))
+        let row = UIView(frame: CGRect(x: 0, y: 0, width: 375, height: 44))
+        host.addSubview(row)
+        let view = ForgetCardView(frame: host.bounds)
+        host.addSubview(view)
+        view.showMessage(VoiceCopy.needsFullAccess, over: row)
+        view.layoutIfNeeded()
+        XCTAssertGreaterThanOrEqual(view.messageScale, 0.75)
+    }
+
     func test_notice_undoTapRunsUndo() {
         let (view, row) = makeView()
         var undos = 0

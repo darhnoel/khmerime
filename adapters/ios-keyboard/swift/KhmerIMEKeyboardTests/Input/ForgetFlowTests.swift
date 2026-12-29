@@ -68,6 +68,24 @@ final class ForgetFlowTests: XCTestCase {
         XCTAssertTrue(restored.isEmpty, "the Undo went with the notice")
     }
 
+    func test_message_showsAlone_andGoesAwayByItself() {
+        _ = flow.longPress(learned)
+        flow.tell("ក")
+        XCTAssertEqual(flow.ui, .message("ក"))
+        flow.confirm()
+        flow.undo()
+        XCTAssertTrue(forgotten.isEmpty && restored.isEmpty, "the card is gone")
+        timers.fireAll()
+        XCTAssertEqual(flow.ui, .hidden)
+    }
+
+    func test_message_endsWithTheNextKey() {
+        flow.tell("ក")
+        flow.reset()
+        XCTAssertEqual(flow.ui, .hidden)
+        XCTAssertTrue(timers.pending.isEmpty)
+    }
+
     func test_builtinItem_longPress_showsNoCard() {
         XCTAssertFalse(flow.longPress(builtin))
 

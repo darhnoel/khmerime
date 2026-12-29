@@ -129,6 +129,8 @@ final class KeyboardInputHandler {
     private var fieldPlan: [(roman: String, cursor: Int)] = []
     // Commits whose Khmer has not reached the field yet; the slide waits for them.
     private var commitsInFlight = 0
+    // Nothing of the keyboard's own is in the field or on its way there.
+    var isSettled: Bool { romanBuffer.isEmpty && commitsInFlight == 0 }
     // Slide steps over the app's text caret. The proxy's context lags the caret, so each step
     // records the UTF-16 caret position it expects (`caretPlan`); `caretShown` is the position
     // the context last showed and `caretTextLength` the text length it showed it for.

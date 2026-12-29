@@ -16,6 +16,7 @@ import com.khmerime.input.KeyboardAppearance
 import com.khmerime.layout.IdleTool
 import com.khmerime.layout.IdleToolIcon
 import com.khmerime.layout.IdleToolSpec
+import com.khmerime.voice.VoiceSupport
 
 // IdleToolPillView
 // ================
@@ -49,9 +50,10 @@ class IdleToolPillView @JvmOverloads constructor(
     fun show(appearance: KeyboardAppearance, onTap: (IdleTool) -> Unit) {
         visibility = VISIBLE
         this.onTap = onTap
-        if (buttons.size == IdleToolSpec.tools.size) {
+        val tools = IdleToolSpec.tools(voice = VoiceSupport.installed != null)
+        if (buttons.size == tools.size) {
             if (appearance != this.appearance) {
-                IdleToolSpec.tools.forEachIndexed { index, tool ->
+                tools.forEachIndexed { index, tool ->
                     if (tool == IdleTool.Appearance) {
                         buttons[index].setImageResource(drawableFor(IdleToolSpec.icon(tool, appearance)))
                     }
@@ -64,7 +66,7 @@ class IdleToolPillView @JvmOverloads constructor(
         buttons.clear()
         dividers.clear()
         this.appearance = appearance
-        IdleToolSpec.tools.forEachIndexed { index, tool ->
+        tools.forEachIndexed { index, tool ->
             if (index > 0) {
                 val divider = View(context)
                 dividers.add(divider)
@@ -98,6 +100,7 @@ class IdleToolPillView @JvmOverloads constructor(
         IdleToolIcon.Moon -> R.drawable.ic_tool_moon
         IdleToolIcon.Gear -> R.drawable.ic_tool_gear
         IdleToolIcon.Pencil -> R.drawable.ic_tool_pencil
+        IdleToolIcon.Microphone -> R.drawable.ic_tool_microphone
     }
 
     // The pill's fill, rim, icon tint and dividers, in the keyboard's current theme.

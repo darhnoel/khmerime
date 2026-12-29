@@ -71,6 +71,13 @@ class KeyboardViewController: UIInputViewController {
     // search; nil while the keyboard is torn down. Its views and data come on the first ☺ tap.
     private var emoji: EmojiFlow?
     var emojiMode: EmojiMode { emoji?.mode ?? .closed }
+    // Voice typing, made on the first microphone tap; nil in a build without a speech engine.
+    private var voice: VoiceDictation?
+    private var voiceDocument: AnyHashable?
+    private var voiceIsActive: Bool { voice?.isActive == true }
+    private var followSpokenWords: DispatchWorkItem?
+    private static let spokenWordsPause: TimeInterval = 0.5
+    private static let englishTypingPause: TimeInterval = 0.7
 
     // MARK: - Layout
 
@@ -163,6 +170,7 @@ class KeyboardViewController: UIInputViewController {
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         logMemory("viewWillDisappear vc=\(debugID) active=\(Self.activeDebugControllerCount)")
+        voice?.abandon()
         endForget()
         emoji?.close()
         handler?.saveLearnedWords()
@@ -231,7 +239,14 @@ class KeyboardViewController: UIInputViewController {
 
     override func textDidChange(_ textInput: UITextInput?) {
         emoji?.textDidChange()
-        handler?.textDidChange()
+        if voiceIsActive, documentIdentifier != voiceDocument { voice?.abandon() }
+        voice?.fieldChanged()
+        if voice?.isShowingWords == true, handler?.isSettled == true {
+            followSpokenWordsAtAPause()
+        } else {
+            followSpokenWords?.cancel()
+            handler?.textDidChange()
+        }
         forgetFlow?.textChanged()
     }
 
@@ -301,6 +316,9 @@ class KeyboardViewController: UIInputViewController {
             emoji.close()
         }
         emoji = nil
+        voice?.abandon()
+        voice = nil
+        followSpokenWords?.cancel()
         endForget()
         forgetFlow = nil
         forgetAnchor = .zero
@@ -380,7 +398,8 @@ class KeyboardViewController: UIInputViewController {
         // latestRenderState until it closes (onTransition redraws then).
         let presentation = KeyboardChrome.presentation(
             isEnglish: handler.isEnglishMode,
-            typingEnglishWord: handler.isTypingEnglishWord,
+            // A spoken English word is no typed word: the recorder stays.
+            typingEnglishWord: handler.isTypingEnglishWord && !voiceIsActive,
             keyboardState: keyboardState,
             romanHint: romanHint,
             state: state,
@@ -401,7 +420,7 @@ class KeyboardViewController: UIInputViewController {
                 onTool: { [weak self] tool in self?.idleToolTapped(tool) },
                 onWordTapped: { [weak self] word in
                     self?.endForget()
-                    self?.handler?.acceptPrediction(word)
+                    self?.voiceFirst { self?.handler?.acceptPrediction(word) }
                 },
                 onWordLongPress: { [weak self] item, anchor in
                     self?.forgetAnchor = anchor
@@ -430,12 +449,101 @@ class KeyboardViewController: UIInputViewController {
                 query: emoji.display, results: emoji.results
             ) { [weak self] picked in self?.emoji?.select(picked) }
         }
+        switch presentation {
+        case .quickAccess where voiceIsActive: rootView?.showVoiceRecorder(over: .strip)
+        case .englishIdle where voiceIsActive: rootView?.showVoiceRecorder(over: .candidateRow)
+        default: rootView?.showVoiceRecorder(over: nil)
+        }
+    }
+
+    // MARK: - Voice typing
+
+    private func startVoice() {
+        guard let support = VoiceSupport.installed else { return }
+        guard support.microphoneAllowed() else { return openApp(.microphone) }
+        // The microphone also sits over the emoji panel, which makes way.
+        if emojiMode != .closed { emoji?.abcTapped() }
+        if voice == nil { voice = makeVoice(support) }
+        voiceDocument = documentIdentifier
+        voice?.start()
+    }
+
+    private func makeVoice(_ support: VoiceSupport) -> VoiceDictation {
+        let recognizer = support.makeRecognizer(view)
+        let dictation = VoiceDictation(
+            recognizer: recognizer,
+            field: MarkedTextVoiceField(textDocumentProxy),
+            canWrite: { [weak self] in self?.handler?.isSettled == true },
+            now: { ProcessInfo.processInfo.systemUptime },
+            onActiveChange: { [weak self] in self?.voiceChanged(active: $0) }
+        )
+        recognizer.onPartial = { [weak self, weak dictation] text in
+            dictation?.heard(partial: text)
+            if dictation?.isShowingWords == true { self?.followSpokenWordsAtAPause() }
+        }
+        recognizer.onSettled = { [weak dictation] in dictation?.heard(settled: $0) }
+        recognizer.onFailed = { [weak self, weak dictation] why in
+            dictation?.failed()
+            // Allowed once, then turned off in the phone's Settings.
+            if why == .microphoneNotAllowed { self?.openApp(.microphone) }
+        }
+        recognizer.onLevel = { [weak self, weak dictation] level in
+            guard let dictation else { return }
+            dictation.heard(level: level)
+            self?.rootView?.voiceRecorderView.addBar(dictation.loudness.height)
+            self?.rootView?.voiceRecorderView.setElapsed(dictation.elapsed)
+        }
+        return dictation
+    }
+
+    // The recorder comes or goes.
+    private func voiceChanged(active: Bool) {
+        guard let handler, let rootView else { return }
+        if active {
+            let recorder = rootView.voiceRecorderView
+            recorder.reset()
+            recorder.onStop = { [weak self] in self?.voice?.stop() }
+            recorder.onCancel = { [weak self] in self?.voice?.cancel() }
+        }
+        renderChrome(state: latestRenderState, romanHint: latestRomanHint)
+        if !active {
+            followSpokenWords?.cancel()
+            handler.refreshNextWordRow()
+        }
+    }
+
+    // Spoken words change the text all the time; the next-word row follows at a pause, so it
+    // holds still while the person talks.
+    private func followSpokenWordsAtAPause() {
+        followSpokenWords?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.handler?.textDidChange() }
+        followSpokenWords = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.spokenWordsPause, execute: work)
+    }
+
+    // Words said before a key land before it.
+    private func voiceFirst(_ key: @escaping () -> Void) {
+        if let voice { voice.beforeKey(key) } else { key() }
+    }
+
+    // The emoji panel and Suggest Character need the rows the recorder uses.
+    private func stopVoiceThen(_ action: @escaping () -> Void) {
+        if let voice { voice.stopThen(action) } else { action() }
+    }
+
+    // English letters go straight into the field, so voice waits for the word to end.
+    private func typeKey(_ key: @escaping (KeyboardInputHandler) -> Void) {
+        voiceFirst { [weak self] in
+            guard let self, let handler else { return }
+            key(handler)
+            if handler.isEnglishMode { voice?.holdOff(Self.englishTypingPause) }
+        }
     }
 
     // MARK: - Emoji panel
 
     // ☺: opens the panel (from search, back to the panel).
-    @objc func emojiTapped() { endForget(); emoji?.emojiKeyTapped() }
+    @objc func emojiTapped() { endForget(); stopVoiceThen { [weak self] in self?.emoji?.emojiKeyTapped() } }
 
     private func wireEmoji(router: RoutingTextProxy) {
         let flow = EmojiFlow(router: router)
@@ -494,8 +602,11 @@ class KeyboardViewController: UIInputViewController {
             let next = appearancePreference.appearance.next
             appearancePreference.set(next)
             applyAppearance(next)
-        case .settings, .savedWords:
-            if let link = AppLink(tool: tool) { openApp(link) }
+        case .voice, .settings, .savedWords:
+            // iOS then lets the keyboard open nothing and record nothing.
+            guard hasFullAccess else { forgetFlow?.tell(VoiceCopy.needsFullAccess); return }
+            endForget()
+            if let link = AppLink(tool: tool) { openApp(link) } else { startVoice() }
         }
     }
 
@@ -530,24 +641,24 @@ class KeyboardViewController: UIInputViewController {
 
     // Every key and every tap outside the Forget card ends the card and the notice first, so a
     // forget never runs on a context that has moved on.
-    @objc func toggleEnglishTapped()   { endForget(); handler?.toggleEnglish() }
+    @objc func toggleEnglishTapped()   { endForget(); voiceFirst { [weak self] in self?.handler?.toggleEnglish() } }
 
     @objc func letterTapped(_ sender: UIButton) {
         endForget()
         guard let ch = sender.title(for: .normal)?.lowercased(), !ch.isEmpty else { return }
-        handler?.sendChar(ch)
+        typeKey { $0.sendChar(ch) }
     }
 
     @objc func literalKeyTapped(_ sender: UIButton) {
         endForget()
         guard let ch = sender.title(for: .normal), !ch.isEmpty else { return }
-        handler?.sendLiteralKeycap(ch)
+        typeKey { $0.sendLiteralKeycap(ch) }
     }
 
-    @objc func backspaceTapped()   { endForget(); handler?.backspaceTapped() }
-    @objc func spaceTapped()       { endForget(); handler?.spaceTapped() }
-    @objc func returnTapped()      { endForget(); handler?.returnTapped() }
-    @objc func togglePanelTapped() { endForget(); handler?.togglePanel() }
+    @objc func backspaceTapped()   { endForget(); voiceFirst { [weak self] in self?.handler?.backspaceTapped() } }
+    @objc func spaceTapped()       { endForget(); voiceFirst { [weak self] in self?.handler?.spaceTapped() } }
+    @objc func returnTapped()      { endForget(); voiceFirst { [weak self] in self?.handler?.returnTapped() } }
+    @objc func togglePanelTapped() { endForget(); stopVoiceThen { [weak self] in self?.handler?.togglePanel() } }
     @objc func shiftTapped()       { endForget(); handler?.tapShift(now: ProcessInfo.processInfo.systemUptime) }
 
     // English mode turns ✦ into Shift and follows its case on the letter keys;
@@ -635,6 +746,7 @@ class KeyboardViewController: UIInputViewController {
         }
         stripView.onSpellTapped = { [weak self] in
             self?.endForget()
+            self?.voice?.stop()
             self?.handler?.openSpellMode()
         }
 
@@ -680,8 +792,7 @@ class KeyboardViewController: UIInputViewController {
                 self?.handler?.commitPhrase(at: index)
             },
             idleRowLongPress: { [weak self] in
-                self?.endForget()
-                self?.handler?.togglePanel()
+                self?.togglePanelTapped()
             }
         )
 
@@ -715,8 +826,11 @@ class KeyboardViewController: UIInputViewController {
             .compactMap { $0 as? UIButton }
             .map { key in
                 SpaceSlideGesture(button: key, haptic: slideHaptic) { [weak self] direction in
-                    self?.endForget()
-                    return self?.handler?.moveCursor(direction) ?? false
+                    guard let self else { return false }
+                    endForget()
+                    guard voiceIsActive else { return handler?.moveCursor(direction) ?? false }
+                    voiceFirst { [weak self] in _ = self?.handler?.moveCursor(direction) }
+                    return true
                 }
             }
     }
@@ -734,7 +848,7 @@ class KeyboardViewController: UIInputViewController {
             .forEach { key in
                 key.onHintLongPress = { [weak self] hint in
                     self?.endForget()
-                    self?.handler?.sendLiteralKeycap(hint)
+                    self?.voiceFirst { self?.handler?.sendLiteralKeycap(hint) }
                 }
             }
     }
@@ -745,14 +859,13 @@ class KeyboardViewController: UIInputViewController {
 
     private func wireBackspace(_ btn: BackspaceButton) {
         btn.onTap = { [weak self] in
-            self?.endForget()
-            self?.handler?.backspaceTapped()
+            self?.backspaceTapped()
         }
         btn.onHoldFire = { [weak self] in
             self?.endForget()
-            self?.handler?.backspaceHoldFired()
+            self?.voiceFirst { self?.handler?.backspaceHoldFired() }
         }
-        btn.onHoldEnd  = { [weak self] in self?.handler?.backspaceHoldEnded() }
+        btn.onHoldEnd  = { [weak self] in self?.voiceFirst { self?.handler?.backspaceHoldEnded() } }
     }
 
     // Wire every globe key (one per layer) to UIKit's built-in next-keyboard

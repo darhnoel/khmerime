@@ -92,4 +92,9 @@
     <!-- Emoji panel accessibility labels (English for now; Khmer wording to be confirmed). -->
     <string name="emoji_search">Search emoji</string>
     <string name="emoji_back">Back</string>
+
+    <!-- Voice typing accessibility labels (Khmer wording to be confirmed); the same as iOS VoiceCopy. -->
+    <string name="voice_start">វាយដោយសំឡេង</string>
+    <string name="voice_stop">បញ្ឈប់</string>
+    <string name="voice_cancel">បោះបង់</string>
 </resources>

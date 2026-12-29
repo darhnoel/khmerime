@@ -7,7 +7,8 @@ import UIKit
 // the keyboard has no room below. While it shows it takes every touch: a tap on it forgets, a tap
 // anywhere else closes it. The notice covers the row the word sat in and reads
 // "បានបំភ្លេច X · មិនធ្វើវិញ"; a long word shortens so Undo always fits. Touches outside the
-// notice reach the keys. ForgetFlow decides what shows; this view draws it and reports taps.
+// notice reach the keys. A plain message takes the notice's place with no Undo. ForgetFlow decides
+// what shows; this view draws it and reports taps.
 
 final class ForgetCardView: UIView {
 
@@ -68,6 +69,16 @@ final class ForgetCardView: UIView {
         setNeedsLayout()
     }
 
+    // `text` alone over `row`: no Undo, and smaller when it is wide.
+    func showMessage(_ text: String, over row: UIView) {
+        messageLabel.text = text
+        undoLabel.text = nil
+        noticeRow = row
+        show(.notice)
+        setNeedsLayout()
+        UIAccessibility.post(notification: .announcement, argument: text)
+    }
+
     func hide() {
         noticeRow = nil
         show(.hidden)
@@ -89,6 +100,8 @@ final class ForgetCardView: UIView {
     var cardFrame: CGRect { cardView.frame }
     var noticeFrame: CGRect { noticeView.frame }
     var noticeMessage: String? { messageLabel.text }
+    // How far a wide message is shrunk to fit; 1 at full size.
+    var messageScale: CGFloat { min(1, messageLabel.frame.width / max(1, messageLabel.intrinsicContentSize.width)) }
     var undoTitle: String? { undoLabel.text }
     var undoFrame: CGRect { undoLabel.frame.offsetBy(dx: noticeView.frame.minX, dy: noticeView.frame.minY) }
     var undoFittingWidth: CGFloat { undoLabel.intrinsicContentSize.width }
@@ -136,6 +149,18 @@ final class ForgetCardView: UIView {
         guard mode == .notice, let row = noticeRow else { return }
         let frame = row.convert(row.bounds, to: self)
         noticeView.frame = frame
+        let hasUndo = undoLabel.text != nil
+        dotLabel.isHidden = !hasUndo
+        undoLabel.isHidden = !hasUndo
+        messageLabel.adjustsFontSizeToFitWidth = !hasUndo
+        messageLabel.minimumScaleFactor = hasUndo ? 0 : 0.7
+        guard hasUndo else {
+            let room = frame.width - 2 * Self.noticeInset
+            let width = min(messageLabel.intrinsicContentSize.width, room)
+            messageLabel.frame = CGRect(x: (frame.width - width) / 2, y: 0, width: width, height: frame.height)
+            undoLabel.frame = .zero
+            return
+        }
         let undoWidth = undoLabel.intrinsicContentSize.width + 2 * Self.undoSlop
         let dotWidth = dotLabel.intrinsicContentSize.width
         let room = max(0, frame.width - 2 * Self.noticeInset - dotWidth - undoWidth)

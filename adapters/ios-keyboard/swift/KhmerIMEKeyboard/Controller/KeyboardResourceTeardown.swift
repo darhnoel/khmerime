@@ -97,6 +97,11 @@ enum KeyboardResourceTeardown {
             searchField.onBack = nil
         }
 
+        if let recorder = view as? VoiceRecorderView {
+            recorder.onCancel = nil
+            recorder.onStop = nil
+        }
+
         if let wheel = view as? PhraseWheelView {
             wheel.onPhraseSelected = nil
             wheel.onPhraseCommitted = nil

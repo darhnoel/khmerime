@@ -82,7 +82,15 @@ import com.khmerime.views.SuggestionStyle
 import com.khmerime.views.TouchForwardingSpacer
 import com.khmerime.views.TouchRegionForwarder
 import com.khmerime.views.ViewPool
+import com.khmerime.views.VoiceRecorderView
+import com.khmerime.voice.InputConnectionVoiceField
+import com.khmerime.voice.MicRecognizer
+import com.khmerime.voice.VoiceDictation
+import com.khmerime.voice.VoiceSupport
 import com.khmerime.R
+import android.Manifest
+import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.drawable.ColorDrawable
@@ -135,6 +143,18 @@ class KhmerInputMethodService : InputMethodService() {
     private var candidateScroll: View? = null
     private var englishToolPill: IdleToolPillView? = null
     private var showingIdleKhmerTray = false
+
+    // Voice typing, null in a build without a speech engine. The recorder takes the tool pill's
+    // place while it is on: row 1 in Khmer, the one row in English.
+    private var voiceRow: View? = null
+    private var voiceRecorder: VoiceRecorderView? = null
+    private var englishVoiceRecorder: VoiceRecorderView? = null
+    private var voice: VoiceDictation? = null
+    private val voiceActive: Boolean get() = voice?.isActive == true
+    private val followSpokenWords = Runnable { handler?.externalTextDidChange() }
+
+    // While voice typing is on, a spoken English word is no typed word: the recorder stays.
+    private val typingEnglishWord: Boolean get() = !voiceActive && handler?.isTypingEnglishWord == true
 
     // The emoji panel (☺) and its search. `router` is the handler's proxy: the app's field, or the
     // search buffer while searching. The catalog loads on the first ☺ tap, off the main thread.
@@ -209,6 +229,8 @@ class KhmerInputMethodService : InputMethodService() {
 
     override fun onStartInput(info: EditorInfo, restarting: Boolean) {
         super.onStartInput(info, restarting)
+        // A restart keeps the field, so voice typing goes on; another field ends it.
+        if (!restarting) voice?.abandon()
         // A restart (same view, new field state) skips onFinishInput/onFinishInputView, so spell
         // mode is closed here too, and so is the emoji panel.
         leaveSpellMode()
@@ -245,6 +267,7 @@ class KhmerInputMethodService : InputMethodService() {
             }
             redrawKeysAfterFocus()
             syncPersonalWords()
+            voice?.fieldChanged()
         }, mainHandler)
     }
 
@@ -252,6 +275,7 @@ class KhmerInputMethodService : InputMethodService() {
     // in the input package. See CONTEXT.md "Editor Action".
 
     override fun onFinishInput() {
+        voice?.abandon()
         leaveSpellMode()
         emojiEvent(EmojiPanelEvent.InputRestarted)
         handler?.focusOut()
@@ -271,7 +295,15 @@ class KhmerInputMethodService : InputMethodService() {
         super.onUpdateSelection(
             oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd,
         )
-        handler?.externalTextDidChange()
+        voice?.fieldChanged()
+        mainHandler.removeCallbacks(followSpokenWords)
+        // Spoken words move the caret all the time; the next-word row follows at a pause, so it
+        // holds still while the person talks.
+        if (voiceActive && handler?.isSettled == true) {
+            mainHandler.postDelayed(followSpokenWords, SPOKEN_WORDS_PAUSE_MS)
+        } else {
+            handler?.externalTextDidChange()
+        }
         forgetFlow.textChanged()
     }
 
@@ -313,6 +345,9 @@ class KhmerInputMethodService : InputMethodService() {
         englishToolPill = root.findViewById<IdleToolPillView>(R.id.english_tool_pill).also { pill ->
             pill.onGlobeLongPress = ::showKeyboardPicker
         }
+        voiceRow = root.findViewById(R.id.voice_row)
+        voiceRecorder = root.findViewById<VoiceRecorderView>(R.id.voice_recorder).also(::wireRecorder)
+        englishVoiceRecorder = root.findViewById<VoiceRecorderView>(R.id.english_voice_recorder).also(::wireRecorder)
         keyboardLayer = root.findViewById(R.id.keyboard_layer)
         emojiSearchTop = root.findViewById(R.id.emoji_search_top)
         root.findViewById<ChevronBackView>(R.id.emoji_search_back).onTap = { emojiEvent(EmojiPanelEvent.Back) }
@@ -456,6 +491,7 @@ class KhmerInputMethodService : InputMethodService() {
         (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        voice?.abandon()
         forgetFlow.reset()
         leaveSpellMode()
         emojiEvent(EmojiPanelEvent.InputRestarted)
@@ -668,18 +704,25 @@ class KhmerInputMethodService : InputMethodService() {
         val view = factory.makeKeyView(keyboardContext, key) { handleKey(key) }
         if (view is GlassKeyView) view.resting = KeyboardPresentationSpec.isKeyResting(key, smartKeyResting)
         if (view is BackspaceKeyView) {
-            view.onHoldFire = { handler?.backspaceHoldFired() }
-            view.onHoldEnd = { handler?.backspaceHoldEnded() }
+            view.onHoldFire = { voiceFirst { handler?.backspaceHoldFired() } }
+            view.onHoldEnd = { voiceFirst { handler?.backspaceHoldEnded() } }
         }
         // Long-press a hinted letter key inserts its hint (a digit or a Khmer mark), committing any word in progress first.
         if (view is GlassKeyView && key.action == KeyboardKeyAction.Insert) {
-            view.onHintLongPress = { hint -> handler?.sendLiteralKeycap(hint) }
+            view.onHintLongPress = { hint -> voiceFirst { handler?.sendLiteralKeycap(hint) } }
         }
         // Sliding on the space bar moves the cursor. With TalkBack on, space stays tap-only.
         if (view is GlassKeyView && key.action == KeyboardKeyAction.Space &&
             getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled != true
         ) {
-            view.onSlideStep = { handler?.moveCursor(it) ?: false }
+            view.onSlideStep = { step ->
+                if (voiceActive) {
+                    voiceFirst { handler?.moveCursor(step) }
+                    true
+                } else {
+                    handler?.moveCursor(step) ?: false
+                }
+            }
         }
         // Keypress preview bubble on letter keys only (iOS parity — no bubble over
         // space/backspace/return/toggles).
@@ -706,6 +749,33 @@ class KhmerInputMethodService : InputMethodService() {
         }
 
     private fun handleKey(key: KeyboardKey) {
+        val v = voice
+        if (v == null || !v.isActive) return pressKey(key)
+        when (key.action) {
+            // These only change what the keys show.
+            KeyboardKeyAction.SwitchToQwerty,
+            KeyboardKeyAction.SwitchToNumeric,
+            KeyboardKeyAction.SwitchToSymbols,
+            KeyboardKeyAction.Shift -> pressKey(key)
+            // The emoji panel and Suggest Character need the rows the recorder uses.
+            KeyboardKeyAction.Emoji,
+            KeyboardKeyAction.TogglePanel -> v.stopThen { pressKey(key) }
+            else -> v.beforeKey {
+                pressKey(key)
+                // English letters go straight into the field, so voice waits for the word to end.
+                if (key.action == KeyboardKeyAction.Insert && handler?.keyboardState == KeyboardState.English) {
+                    v.holdOff(ENGLISH_TYPING_PAUSE_MS)
+                }
+            }
+        }
+    }
+
+    // Words said before a key land before it.
+    private fun voiceFirst(key: () -> Unit) {
+        voice?.beforeKey(key) ?: key()
+    }
+
+    private fun pressKey(key: KeyboardKey) {
         // A key press ends the Undo notice; the row goes back to what the keys make of it.
         forgetFlow.reset()
         when (key.action) {
@@ -759,6 +829,9 @@ class KhmerInputMethodService : InputMethodService() {
     private fun Int.dp(): Int = (this * resources.displayMetrics.density).toInt()
 
     private companion object {
+        const val ENGLISH_TYPING_PAUSE_MS = 700L
+        const val SPOKEN_WORDS_PAUSE_MS = 500L
+
         // Reference dimensions for QwertyCharacterGridLayout. The layout is pure ratios
         // of the letter-key width, so any representative row width yields exact spacer /
         // edge-control weights; these approximate a typical phone row.
@@ -785,6 +858,10 @@ class KhmerInputMethodService : InputMethodService() {
         // The one queue for the shared session's work. Every handler gets it, so an old field's
         // queued reset runs before the next field's focus and keys.
         private val sessionDispatcher: KhmerDispatcher by lazy { QueuedDispatcher() }
+
+        // One microphone and speech engine for the process; the service instance that listens
+        // sets itself as the listener.
+        private var sharedMicrophone: MicRecognizer? = null
 
         // English or Khmer, for every handler: English stays on until EN is pressed again or the
         // process ends.
@@ -827,7 +904,7 @@ class KhmerInputMethodService : InputMethodService() {
         candidateChipPool.sync(0)
         showingIdleKhmerTray = false
         val presentation = KhmerInputChrome.presentation(
-            state, "", KhmerRenderState(), typingEnglishWord = handler?.isTypingEnglishWord == true,
+            state, "", KhmerRenderState(), typingEnglishWord = typingEnglishWord,
         )
         applyChrome(presentation)
         when (presentation) {
@@ -840,6 +917,7 @@ class KhmerInputMethodService : InputMethodService() {
 
     private fun applyChrome(presentation: KhmerInputChromePresentation) {
         restKeys(presentation)
+        hideRecorders()
         preeditStrip?.visibility = when (presentation) {
             KhmerInputChromePresentation.QuickAccess,
             KhmerInputChromePresentation.Composition -> View.VISIBLE
@@ -899,7 +977,7 @@ class KhmerInputMethodService : InputMethodService() {
             restKeys(
                 KhmerInputChrome.presentation(
                     keyboardState, KeyboardPresentationSpec.preeditText(keyboardState, state), state,
-                    typingEnglishWord = handler?.isTypingEnglishWord == true,
+                    typingEnglishWord = typingEnglishWord,
                 ),
             )
             emojiSearchState = state
@@ -917,7 +995,7 @@ class KhmerInputMethodService : InputMethodService() {
         val keyboardState = handler?.keyboardState
         val romanHint = KeyboardPresentationSpec.preeditText(keyboardState, state)
         val presentation = KhmerInputChrome.presentation(
-            keyboardState, romanHint, state, typingEnglishWord = handler?.isTypingEnglishWord == true,
+            keyboardState, romanHint, state, typingEnglishWord = typingEnglishWord,
         )
         applyChrome(presentation)
 
@@ -993,7 +1071,7 @@ class KhmerInputMethodService : InputMethodService() {
     // Between words the row holds the tool pill instead (showEnglishIdle).
     private fun renderEnglishSuggestions(words: List<String>) {
         if (handler?.keyboardState != KeyboardState.English || spelling != null || emojiMode != EmojiPanelMode.Closed) return
-        if (handler?.isTypingEnglishWord != true) {
+        if (!typingEnglishWord) {
             applyChrome(KhmerInputChromePresentation.EnglishIdle)
             showEnglishIdle()
             return
@@ -1014,16 +1092,28 @@ class KhmerInputMethodService : InputMethodService() {
     private fun showEnglishIdle() {
         showingIdleKhmerTray = false
         candidateChipPool.sync(0)
+        if (voiceActive) {
+            englishToolPill?.hide()
+            englishVoiceRecorder?.visibility = View.VISIBLE
+            return
+        }
+        englishVoiceRecorder?.visibility = View.GONE
         englishToolPill?.show(KeyboardAppearancePreference.get(this), ::onIdleTool)
     }
 
-    // Idle Khmer: row 1 holds the tool pill, row 2 the next words (the starter words when none are
+    // Idle Khmer: row 1 holds the tool pill (the recorder while voice typing is on), row 2 the next words (the starter words when none are
     // predicted). Row 2 is empty while the row is not loaded yet; it redraws when the row arrives.
     private fun renderIdleKhmerTray() {
         showingIdleKhmerTray = true
-        preeditStrip?.visibility = View.VISIBLE
         candidateScroll?.visibility = View.VISIBLE
-        preeditStrip?.showIdleTools(KeyboardAppearancePreference.get(this), ::onIdleTool)
+        if (voiceActive) {
+            preeditStrip?.visibility = View.GONE
+            voiceRow?.visibility = View.VISIBLE
+        } else {
+            hideRecorders()
+            preeditStrip?.visibility = View.VISIBLE
+            preeditStrip?.showIdleTools(KeyboardAppearancePreference.get(this), ::onIdleTool)
+        }
         when (val content = SuggestionRowSpec.content(nextWordRow, NextWordPreference.isEnabled(this))) {
             is RowContent.Words -> {
                 val chips = syncCandidateChips(content.items.size)
@@ -1037,7 +1127,7 @@ class KhmerInputMethodService : InputMethodService() {
                         } else {
                             null
                         },
-                        onClick = { handler?.acceptPrediction(item.text) },
+                        onClick = { voiceFirst { handler?.acceptPrediction(item.text) } },
                     )
                 }
             }
@@ -1062,7 +1152,83 @@ class KhmerInputMethodService : InputMethodService() {
             IdleToolAction.NextKeyboard -> switchToNextKeyboard()
             is IdleToolAction.SetAppearance -> applyAppearance(action.appearance)
             IdleToolAction.OpenSettings, IdleToolAction.OpenSavedWords -> openApp(action)
+            IdleToolAction.StartVoice -> startVoice()
         }
+    }
+
+    // ── Voice typing ───────────────────────────────────────────────────────────
+
+    private fun wireRecorder(recorder: VoiceRecorderView) {
+        recorder.onStop = { voice?.stop() }
+        recorder.onCancel = { voice?.cancel() }
+    }
+
+    private fun hideRecorders() {
+        voiceRow?.visibility = View.GONE
+        englishVoiceRecorder?.visibility = View.GONE
+    }
+
+    private fun startVoice() {
+        val support = VoiceSupport.installed ?: return
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            startActivity(Intent(this, support.permissionScreen).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        }
+        // The microphone also sits over the emoji panel, which makes way.
+        emojiEvent(EmojiPanelEvent.Abc)
+        val v = voice ?: makeVoice(support).also { voice = it }
+        v.start()
+    }
+
+    private fun makeVoice(support: VoiceSupport): VoiceDictation {
+        val microphone = sharedMicrophone ?: MicRecognizer(support.engine(applicationContext), mainHandler).also { sharedMicrophone = it }
+        val dictation = VoiceDictation(
+            recognizer = microphone,
+            field = { currentInputConnection?.let(::InputConnectionVoiceField) },
+            canWrite = { handler?.isSettled == true },
+            now = SystemClock::uptimeMillis,
+            onActiveChange = ::showVoice,
+        )
+        microphone.listener = object : MicRecognizer.Listener {
+            override fun onPartial(text: String) = dictation.onPartial(text)
+            override fun onSettled(text: String) = dictation.onSettled(text)
+            override fun onFailed() = dictation.onFailed()
+            override fun onLevel(level: Float) {
+                dictation.onLevel(level)
+                for (recorder in listOfNotNull(voiceRecorder, englishVoiceRecorder)) {
+                    recorder.addBar(dictation.loudness.height)
+                    recorder.setElapsed(dictation.elapsedMs)
+                }
+            }
+        }
+        return dictation
+    }
+
+    // The recorder comes or goes. Music pauses meanwhile, so the microphone hears the person.
+    private fun showVoice(active: Boolean) {
+        val audio = getSystemService(AudioManager::class.java)
+        @Suppress("DEPRECATION")
+        if (active) {
+            voiceRecorder?.reset()
+            englishVoiceRecorder?.reset()
+            audio?.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+        } else {
+            audio?.abandonAudioFocus(null)
+        }
+        if (spelling != null || emojiMode != EmojiPanelMode.Closed) return
+        when {
+            handler?.keyboardState == KeyboardState.English -> {
+                applyChrome(KhmerInputChromePresentation.EnglishIdle)
+                showEnglishIdle()
+            }
+            showingIdleKhmerTray -> renderIdleKhmerTray()
+        }
+        if (!active) handler?.refreshNextWordRow()
+    }
+
+    override fun onDestroy() {
+        voice?.abandon()
+        super.onDestroy()
     }
 
     // Saves the look and rebuilds the input view in it. The rebuilt view takes the same layout as
@@ -1253,6 +1419,7 @@ class KhmerInputMethodService : InputMethodService() {
     private fun openSpellMode() {
         val h = handler ?: return
         if (spelling != null || emojiMode != EmojiPanelMode.Closed) return
+        voice?.stop()
         forgetFlow.reset()
         h.spellTarget { target ->
             // Nothing to spell any more: the composition went away, the field changed, or the

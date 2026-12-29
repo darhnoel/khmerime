@@ -25,6 +25,9 @@ product version described in [docs/release_automation.md](docs/release_automatio
   [ADR-0022](docs/adr/0022-next-keyboard-globe-always-visible.md)).
 - **Mobile apps:** Standard/Smart toggle, swipeable Tips and Characters carousels with roman
   chips per character, and an iOS App Store release pipeline.
+- **Voice typing recorder** on iOS and Android, shown in builds that ship a speech engine. On
+  iOS the app asks for the microphone at the first tap, and a tool that needs Full Access says so.
+- **iOS:** Settings lists the licences of the third-party work inside the app.
 - **Web editor (beta):** a focused document workspace with spell review, saved words, color
   palettes, and the core of a flick keyboard.
 - **Lexicon:** the RAC Khmer Dictionary staging pipeline and lexicon-editor bulk tools; the

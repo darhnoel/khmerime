@@ -96,6 +96,9 @@ adapters/macos-imk/swift/**/*.xcuserstate
 /adapters/android-ime/app/src/main/java/com/khmerime/input/AiModelProvider.kt
 /adapters/android-ime/app/src/main/assets/tonle/
 /adapters/android-ime/app/src/debug/AndroidManifest.xml
+# Android voice overlay: a speech engine and its model staged into the tree by a voice build.
+/adapters/android-ime/app/src/main/java/com/khmerime/voice/Kiri*.kt
+/adapters/android-ime/app/src/main/assets/kiri/
 
 # AI Windows/Linux overlay (reserved): fused AI artifacts + model assets the private
 # `ai.mk` will drop into the public tree. Never committed here. Final names are set when

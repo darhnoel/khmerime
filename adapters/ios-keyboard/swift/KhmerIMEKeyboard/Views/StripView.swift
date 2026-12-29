@@ -276,7 +276,7 @@ final class StripView: UIView, KeyboardStripDisplaying {
 }
 
 // The idle tool pill (row 1 of the idle Khmer keyboard; the English row between words): the key
-// glass and border, a radius of half its height, and four icon segments split by thin dividers. Each segment is its own touch target.
+// glass and border, a radius of half its height, and its icon segments split by thin dividers. Each segment is its own touch target.
 final class IdleToolPillView: UIView {
 
     static let height: CGFloat = 44
@@ -305,7 +305,7 @@ final class IdleToolPillView: UIView {
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
 
-        for (index, tool) in IdleToolSpec.tools.enumerated() {
+        for (index, tool) in IdleToolSpec.tools(voice: VoiceSupport.installed != nil).enumerated() {
             if index > 0 {
                 let divider = UIView()
                 divider.translatesAutoresizingMaskIntoConstraints = false

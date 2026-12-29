@@ -40,6 +40,14 @@ object GlassColorSpec {
 
     fun toggleActiveTextColor(): Int = argb(255, 20, 20, 24)
 
+    // The voice recorder: its rim, sound wave and stop button share one plain grey, and the
+    // square on the stop button is its opposite.
+    fun voiceAccent(isDark: Boolean): Int =
+        if (isDark) argb(255, 240, 240, 245) else argb(255, 28, 28, 30)
+
+    fun voiceStopMark(isDark: Boolean): Int =
+        if (isDark) argb(255, 20, 20, 24) else argb(255, 255, 255, 255)
+
     // iOS .label: pure black / white.
     fun keyTextColor(isDark: Boolean): Int =
         if (isDark) argb(255, 255, 255, 255) else argb(255, 0, 0, 0)

@@ -14,6 +14,7 @@ final class AppLinkTests: XCTestCase {
     func test_appLink_urls() {
         XCTAssertEqual(AppLink.settings.url.absoluteString, "khmerime://settings")
         XCTAssertEqual(AppLink.savedWords.url.absoluteString, "khmerime://saved-words")
+        XCTAssertEqual(AppLink.microphone.url.absoluteString, "khmerime://microphone")
     }
 
     func test_appLink_parsesItsOwnURLsOnly() {
@@ -25,7 +26,7 @@ final class AppLinkTests: XCTestCase {
     }
 
     func test_appLink_roundTripsThroughItsURL() {
-        for link in [AppLink.settings, .savedWords] {
+        for link in [AppLink.settings, .savedWords, .microphone] {
             XCTAssertEqual(AppLink(url: link.url), link)
         }
     }
@@ -38,11 +39,15 @@ final class AppLinkTests: XCTestCase {
 
     // The Dashboard's tab order is Settings, Tips, Characters, Support.
     func test_settingsLink_landsOnTheSettingsTabWithoutPushing() {
-        XCTAssertEqual(AppLink.settings.route, AppLinkRoute(tab: .settings, pushesSavedWords: false))
+        XCTAssertEqual(AppLink.settings.route, AppLinkRoute(tab: .settings, page: nil))
     }
 
     func test_savedWordsLink_landsOnTheSettingsTabAndPushesSavedWords() {
-        XCTAssertEqual(AppLink.savedWords.route, AppLinkRoute(tab: .settings, pushesSavedWords: true))
+        XCTAssertEqual(AppLink.savedWords.route, AppLinkRoute(tab: .settings, page: .savedWords))
+    }
+
+    func test_microphoneLink_landsOnTheSettingsTabAndAsks() {
+        XCTAssertEqual(AppLink.microphone.route, AppLinkRoute(tab: .settings, page: .microphone))
     }
 
     func test_settingsTabIsFirst() {

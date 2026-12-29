@@ -10,7 +10,7 @@ final class SettingsViewController: UITableViewController {
 
     private struct Item {
         // What sits at the trailing edge of the row.
-        enum Kind { case detail, smartModeSwitch, nextWordSwitch, appearanceChoice, savedWords, clearHistory }
+        enum Kind { case detail, smartModeSwitch, nextWordSwitch, appearanceChoice, savedWords, clearHistory, licences }
 
         let title: String
         let detail: String
@@ -52,7 +52,9 @@ final class SettingsViewController: UITableViewController {
         Section(header: String(localized: "settings.section.data"),
                 items: [Item(title: String(localized: "settings.item.clearHistory"), detail: "", isMuted: false, kind: .clearHistory)]),
         Section(header: String(localized: "settings.section.about"),
-                items: [Item(title: String(localized: "settings.item.version"), detail: SettingsViewController.versionString, isMuted: false)]),
+                items: [Item(title: String(localized: "settings.item.version"), detail: SettingsViewController.versionString, isMuted: false)]
+                    + (VoiceAccess.installed.map { [Item(title: String(localized: "voice.title"), detail: $0.engine, isMuted: false)] } ?? [])
+                    + [Item(title: String(localized: "settings.item.licences"), detail: "", isMuted: false, kind: .licences)]),
     ] }
 
     init() { super.init(style: .insetGrouped) }
@@ -97,7 +99,7 @@ final class SettingsViewController: UITableViewController {
         switch item.kind {
         case .detail:
             break
-        case .savedWords:
+        case .savedWords, .licences:
             cell.selectionStyle = .default
             cell.accessoryType = .disclosureIndicator
         case .clearHistory:
@@ -135,6 +137,9 @@ final class SettingsViewController: UITableViewController {
             navigationController?.pushViewController(SavedWordsViewController(), animated: true)
         case .clearHistory:
             confirmClearHistory()
+        case .licences:
+            tabBarController?.navigationItem.backButtonDisplayMode = .minimal
+            navigationController?.pushViewController(LicencesViewController(), animated: true)
         default:
             break
         }
